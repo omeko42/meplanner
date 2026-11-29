@@ -4353,7 +4353,7 @@ function WeddingAppContent() {
               <button
                 type="button"
                 onClick={handleOpenLandingPage}
-                className="fixed bottom-4 left-4 z-50 inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-full bg-stone-900/90 hover:bg-stone-900 text-[#FAF3E3] border border-[#D4AF37]/50 text-[11px] font-extrabold shadow-lg backdrop-blur-md transition-all"
+                className="hidden md:inline-flex fixed bottom-5 left-5 z-30 items-center gap-1.5 px-3.5 py-2 rounded-full bg-stone-950/90 hover:bg-stone-900 text-[#FAF3E3] border border-[#D4AF37]/40 text-[11px] font-semibold shadow-lg backdrop-blur-md transition-all cursor-pointer"
                 title="Kembali ke Katalog"
               >
                 <span>&larr; Katalog</span>
