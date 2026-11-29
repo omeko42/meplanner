@@ -5654,14 +5654,14 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
             type="button"
             onClick={() => setIsCheckoutPageOpen(false)}
             className="flex items-center gap-2.5 shrink-0 cursor-pointer group"
-            title="MEPlanner — My Event Planner"
+            title="MEPlan.biz.id"
           >
             <WeddingRingsIcon
               className="w-8 h-8 transition-transform duration-200 group-hover:scale-105"
               logoUrl={(primarySettings as any).brandLogoUrl}
             />
             <span className="font-sans text-[16px] font-bold tracking-tight text-stone-950">
-              ME<span className="text-[#8B6914]">Planner</span>
+              ME<span className="text-[#8B6914]">Plan</span>
             </span>
           </button>
 
@@ -5706,14 +5706,13 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                 setGuestCodeInput('');
                 setIsGuestLookupModalOpen(true);
               }}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-[12px] font-medium text-stone-600 hover:bg-stone-100 hover:text-stone-950 transition-colors cursor-pointer"
+              className="hidden sm:inline-flex items-center rounded-xl px-2.5 py-2 text-[12px] font-medium text-stone-600 hover:bg-stone-100 hover:text-stone-950 transition-colors cursor-pointer"
               title={
                 lang === 'ID'
                   ? 'Buka undangan dengan kode akses'
                   : 'Open invitation with access code'
               }
             >
-              <KeyRound className="w-3.5 h-3.5 text-[#8B6914] shrink-0" />
               <span>{lang === 'ID' ? 'Cek Undangan' : 'Invitation'}</span>
             </button>
 
@@ -5727,10 +5726,9 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                     activeCatalogTheme?.id
                   )
                 }
-                className="hidden lg:inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-[12px] font-medium text-stone-600 hover:bg-stone-100 hover:text-stone-950 transition-colors cursor-pointer"
+                className="hidden lg:inline-flex items-center rounded-xl px-2.5 py-2 text-[12px] font-medium text-stone-600 hover:bg-stone-100 hover:text-stone-950 transition-colors cursor-pointer"
               >
-                <FlaskConical className="w-3.5 h-3.5 text-[#8B6914]" />
-                <span>{lang === 'ID' ? 'Coba Demo' : 'Try Demo'}</span>
+                <span>{lang === 'ID' ? 'Demo' : 'Demo'}</span>
               </button>
             )}
 
@@ -6979,75 +6977,22 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                 className="pointer-events-none absolute inset-x-0 top-0 h-[360px] bg-[radial-gradient(ellipse_60%_50%_at_50%_-15%,rgba(197,160,89,0.14),transparent)]"
               />
               <div className="relative max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-                {/* Left 7 Cols */}
+                {/* Left 7 Cols — Clean Editorial Copy Without Clutter Above Headline */}
                 <div className="lg:col-span-7 text-left space-y-6">
-                  {/* Segmented 5-Category Switcher */}
-                  <div className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-stone-200/90 bg-white/90 p-1 shadow-2xs">
-                    {(
-                      [
-                        {
-                          id: 'WEDDING' as const,
-                          label: lang === 'ID' ? 'Pernikahan' : 'Wedding',
-                        },
-                        {
-                          id: 'BIRTHDAY' as const,
-                          label: lang === 'ID' ? 'Ulang Tahun' : 'Birthday',
-                        },
-                        {
-                          id: 'GRADUATION' as const,
-                          label: lang === 'ID' ? 'Wisuda' : 'Graduation',
-                        },
-                        {
-                          id: 'MEETING' as const,
-                          label: lang === 'ID' ? 'Rapat Resmi' : 'Summit',
-                        },
-                        {
-                          id: 'GALA_DINNER' as const,
-                          label: 'Gala Dinner',
-                        },
-                      ] as const
-                    ).map((cat) => {
-                      const isCatActive = simEventType === cat.id;
-                      return (
-                        <button
-                          key={cat.id}
-                          type="button"
-                          onClick={() => {
-                            setCatalogEventFilter(cat.id);
-                            setSimEventType(cat.id);
-                            const firstTheme = MULTI_EVENT_THEME_CATALOG.find(
-                              (t) => t.eventType === cat.id
-                            );
-                            if (firstTheme) {
-                              setSelectedCatalogThemeId(firstTheme.id);
-                              setSelectedDemoClientId(
-                                firstTheme.dummyClientId
-                              );
-                              setSimThemeOverride(firstTheme.themePreset);
-                            }
-                          }}
-                          className={`px-3 py-1.5 rounded-xl text-[12px] font-semibold transition-all cursor-pointer ${
-                            isCatActive
-                              ? 'bg-stone-950 text-white shadow-2xs'
-                              : 'text-stone-600 hover:text-stone-950 hover:bg-stone-100/80'
-                          }`}
-                        >
-                          {cat.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#8B6914]">
+                    MEPlan.biz.id
+                  </p>
 
                   <h1 className="font-editorial text-3xl sm:text-5xl lg:text-[50px] font-bold text-stone-950 leading-[1.1] tracking-tight">
                     {lang === 'ID'
-                      ? 'Undangan eksklusif, tamu VIP, dan persiapan acara dalam satu ruang kerja.'
-                      : 'Exclusive invitations, VIP guests, and event planning in one workspace.'}
+                      ? 'Undangan digital eksklusif dan persiapan acara dalam satu tempat.'
+                      : 'Exclusive digital invitations and event planning in one place.'}
                   </h1>
 
                   <p className="text-stone-600 text-[15px] leading-relaxed max-w-lg">
                     {lang === 'ID'
-                      ? 'Pilih desain dari katalog tema, atur daftar tamu & konfirmasi kehadiran, kelola anggaran, hingga kirim undangan personal via WhatsApp tanpa repot.'
-                      : 'Choose from curated catalog themes, manage guest lists & RSVPs, track event budgets, and send personal WhatsApp invitations effortlessly.'}
+                      ? 'Pilih tema, atur tamu & RSVP, pantau anggaran, hingga kirim undangan personal via WhatsApp.'
+                      : 'Pick a theme, manage guests & RSVPs, track budgets, and share personal invitations effortlessly.'}
                   </p>
 
                   {/* Crisp 3-Action CTA Row */}
@@ -7073,12 +7018,9 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                             activeCatalogTheme?.id
                           )
                         }
-                        className="inline-flex items-center gap-1.5 px-5 py-3 rounded-2xl border border-[#C5A059]/45 bg-[#FAF3E3]/70 hover:bg-[#FAF3E3] text-[#8B6914] font-semibold text-[13px] transition-all cursor-pointer"
+                        className="px-5 py-3 rounded-2xl border border-[#C5A059]/45 bg-[#FAF3E3]/70 hover:bg-[#FAF3E3] text-[#8B6914] font-semibold text-[13px] transition-all cursor-pointer"
                       >
-                        <FlaskConical className="w-3.5 h-3.5" />
-                        <span>
-                          {lang === 'ID' ? 'Coba Demo' : 'Try Demo'}
-                        </span>
+                        {lang === 'ID' ? 'Coba Demo' : 'Try Demo'}
                       </button>
                     )}
 
@@ -7091,7 +7033,7 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                       }
                       className="px-5 py-3 rounded-2xl border border-stone-300/90 bg-white hover:border-stone-400 text-stone-800 font-semibold text-[13px] transition-all cursor-pointer"
                     >
-                      {lang === 'ID' ? 'Lihat Katalog' : 'Browse Themes'}
+                      {lang === 'ID' ? 'Lihat Tema' : 'Browse Themes'}
                     </button>
                   </div>
 
@@ -7113,8 +7055,8 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                       </p>
                       <p className="text-[11px] text-stone-500 mt-0.5">
                         {lang === 'ID'
-                          ? 'Sinkron langsung ke acara'
-                          : 'Live studio sync'}
+                          ? 'Langsung pakai & ubah kapan saja'
+                          : 'Ready to customize anytime'}
                       </p>
                     </div>
                     <div>
@@ -7123,14 +7065,14 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                       </p>
                       <p className="text-[11px] text-stone-500 mt-0.5">
                         {lang === 'ID'
-                          ? 'Tautan unik per tamu'
+                          ? 'Tautan khusus tiap tamu'
                           : 'Personal guest links'}
                       </p>
                     </div>
                   </div>
                 </div>
 
-                {/* Right 5 Cols — Realistic iPhone 15 Pro Mockup Frame */}
+                {/* Right 5 Cols — iPhone Mockup Frame + Event Switcher Below Phone */}
                 <div className="lg:col-span-5 flex flex-col items-center">
                   {(() => {
                     const categoryThemes = MULTI_EVENT_THEME_CATALOG.filter(
@@ -7169,7 +7111,7 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                         </div>
 
                         {/* Champagne Gold Pagination Dots Below Phone */}
-                        <div className="flex justify-center items-center gap-2 mt-5">
+                        <div className="flex justify-center items-center gap-2 mt-4">
                           {heroThemes.map((tItem) => {
                             const isDotActive =
                               currentPhoneTheme?.id === tItem.id;
@@ -7184,12 +7126,70 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                                   setSimThemeOverride(tItem.themePreset);
                                 }}
                                 title={tItem.name}
-                                className={`h-2.5 rounded-full transition-all cursor-pointer ${
+                                className={`h-2 rounded-full transition-all cursor-pointer ${
                                   isDotActive
-                                    ? 'w-7 bg-[#8B6914]'
-                                    : 'w-2.5 bg-stone-300 hover:bg-stone-400'
+                                    ? 'w-6 bg-[#8B6914]'
+                                    : 'w-2 bg-stone-300 hover:bg-stone-400'
                                 }`}
                               />
+                            );
+                          })}
+                        </div>
+
+                        {/* Exclusive Event Category Switcher Positioned Below Phone Mockup */}
+                        <div className="mt-4 inline-flex flex-wrap justify-center items-center gap-1 rounded-2xl border border-stone-200/90 bg-white/95 p-1 shadow-2xs max-w-full">
+                          {(
+                            [
+                              {
+                                id: 'WEDDING' as const,
+                                label: lang === 'ID' ? 'Pernikahan' : 'Wedding',
+                              },
+                              {
+                                id: 'BIRTHDAY' as const,
+                                label: lang === 'ID' ? 'Ulang Tahun' : 'Birthday',
+                              },
+                              {
+                                id: 'GRADUATION' as const,
+                                label: lang === 'ID' ? 'Wisuda' : 'Graduation',
+                              },
+                              {
+                                id: 'MEETING' as const,
+                                label: lang === 'ID' ? 'Rapat' : 'Summit',
+                              },
+                              {
+                                id: 'GALA_DINNER' as const,
+                                label: 'Gala',
+                              },
+                            ] as const
+                          ).map((cat) => {
+                            const isCatActive = simEventType === cat.id;
+                            return (
+                              <button
+                                key={cat.id}
+                                type="button"
+                                onClick={() => {
+                                  setCatalogEventFilter(cat.id);
+                                  setSimEventType(cat.id);
+                                  const firstTheme =
+                                    MULTI_EVENT_THEME_CATALOG.find(
+                                      (t) => t.eventType === cat.id
+                                    );
+                                  if (firstTheme) {
+                                    setSelectedCatalogThemeId(firstTheme.id);
+                                    setSelectedDemoClientId(
+                                      firstTheme.dummyClientId
+                                    );
+                                    setSimThemeOverride(firstTheme.themePreset);
+                                  }
+                                }}
+                                className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold transition-all cursor-pointer ${
+                                  isCatActive
+                                    ? 'bg-stone-950 text-white shadow-2xs'
+                                    : 'text-stone-600 hover:text-stone-950 hover:bg-stone-100/80'
+                                }`}
+                              >
+                                {cat.label}
+                              </button>
                             );
                           })}
                         </div>
@@ -7999,115 +7999,99 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                       href="https://github.com/omeko42/meplanner/issues"
                       target="_blank"
                       rel="noreferrer"
-                      className="w-full py-3 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs inline-flex items-center justify-center gap-2 shadow-2xs transition-all"
+                      className="w-full py-3 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 shadow-2xs transition-all"
                     >
                       <span>
-                        {lang === 'ID'
-                          ? 'Pusat Bantuan & Laporan Bug (GitHub)'
-                          : 'Help Center & Issue Tracker (GitHub)'}
+                        {lang === 'ID' ? 'Pusat Bantuan' : 'Help Center'}
                       </span>
                       <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
                     </a>
                     <button
                       type="button"
                       onClick={() => openGoogleOnboardingModal('GRATIS')}
-                      className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#FAF3E3] border border-[#D4AF37]/60 text-[#8B6914] font-bold text-xs inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                      className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#FAF3E3] border border-[#D4AF37]/60 text-[#8B6914] font-bold text-xs transition-all cursor-pointer"
                     >
-                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        {lang === 'ID'
-                          ? 'Buat Undangan Gratis Sekarang'
-                          : 'Create Free Invitation Now'}
-                      </span>
+                      {lang === 'ID'
+                        ? 'Buat Undangan Gratis'
+                        : 'Create Free Invitation'}
                     </button>
                   </div>
                 </div>
               </div>
 
-              {/* Ecosystem: Program Affiliate & Kontribusi Open-Source GitHub */}
+              {/* Ecosystem: Program Affiliate & Contribute */}
               <div
                 id="affiliate"
                 className="scroll-mt-24 pt-4 grid grid-cols-1 md:grid-cols-2 gap-4"
               >
-                <div className="rounded-3xl border border-[#D4AF37]/40 bg-gradient-to-br from-[#FFFDF9] via-[#FAF6EE] to-[#F3E9D2]/60 p-6 sm:p-7 flex flex-col justify-between gap-4 shadow-2xs">
-                  <div className="space-y-2">
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white border border-[#D4AF37]/45 font-mono text-[10px] font-bold uppercase tracking-wider text-[#8B6914]">
+                <div className="rounded-3xl border border-[#D4AF37]/40 bg-gradient-to-br from-[#FFFDF9] via-[#FAF6EE] to-[#F3E9D2]/60 p-6 flex flex-col justify-between gap-4 shadow-2xs">
+                  <div className="space-y-1.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#8B6914]">
+                      {lang === 'ID' ? 'Program Affiliate' : 'Affiliate Program'}
+                    </p>
+                    <h3 className="font-editorial text-xl font-bold text-stone-900">
                       {lang === 'ID'
-                        ? 'PROGRAM AFFILIATE & MITRA EO'
-                        : 'AFFILIATE & EO PARTNER PROGRAM'}
-                    </span>
-                    <h3 className="font-editorial text-xl sm:text-2xl font-bold text-stone-900">
-                      {lang === 'ID'
-                        ? 'Komisi 20% untuk Setiap Referensi Lisensi'
-                        : 'Earn 20% Commission on Every License Referral'}
+                        ? 'Komisi 20% untuk setiap referensi.'
+                        : 'Earn 20% on every referral.'}
                     </h3>
-                    <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
+                    <p className="text-xs text-stone-600 leading-relaxed">
                       {lang === 'ID'
-                        ? 'Cocok untuk Wedding Organizer, Event Organizer, fotografer, vendor cetak, maupun kreator konten. Bagikan tautan referensi Anda dan dapatkan komisi otomatis setiap kali klien mengaktifkan paket berbayar.'
-                        : 'Built for Wedding Organizers, Event Planners, photographers, print vendors, and creators. Share your referral link and earn commission on every paid license upgrade.'}
+                        ? 'Bagikan tautan referensi ke klien, rekan WO/EO, atau audiens Anda dan dapatkan komisi tiap paket aktif.'
+                        : 'Share your link with clients or your audience and earn commission on every paid plan.'}
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
                       onClick={() => openGoogleOnboardingModal('MITRA_SILVER')}
-                      className="px-4 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                      className="px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-semibold text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
-                      <span>
-                        {lang === 'ID'
-                          ? 'Gabung Program Affiliate'
-                          : 'Join Affiliate Program'}
-                      </span>
+                      <span>{lang === 'ID' ? 'Gabung Affiliate' : 'Join Affiliate'}</span>
                       <ArrowUpRight className="w-3.5 h-3.5" />
                     </button>
                     <a
                       href="#paket"
-                      className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#FAF3E3] border border-[#D4AF37]/45 text-[#8B6914] font-bold text-xs transition-colors"
+                      className="px-4 py-2 rounded-xl bg-white hover:bg-[#FAF3E3] border border-[#D4AF37]/45 text-[#8B6914] font-semibold text-xs transition-colors"
                     >
-                      {lang === 'ID' ? 'Lihat Paket Mitra' : 'View Partner Tiers'}
+                      {lang === 'ID' ? 'Paket Mitra' : 'Partner Plans'}
                     </a>
                   </div>
                 </div>
 
-                <div className="rounded-3xl border border-stone-800 bg-[#0D1117] text-zinc-200 p-6 sm:p-7 flex flex-col justify-between gap-4 shadow-sm">
-                  <div className="space-y-2">
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 font-mono text-[10px] font-bold uppercase tracking-wider text-[#D4AF37]">
+                <div className="rounded-3xl border border-stone-800 bg-[#0D1117] text-zinc-200 p-6 flex flex-col justify-between gap-4 shadow-sm">
+                  <div className="space-y-1.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#D4AF37]">
+                      {lang === 'ID' ? 'Kolaborasi Terbuka' : 'Open Collaboration'}
+                    </p>
+                    <h3 className="font-editorial text-xl font-bold text-white">
                       {lang === 'ID'
-                        ? 'KONTRIBUSI PENGEMBANGAN'
-                        : 'OPEN DEVELOPMENT'}
-                    </span>
-                    <h3 className="font-editorial text-xl sm:text-2xl font-bold text-white">
-                      {lang === 'ID'
-                        ? 'Ikut Kembangkan MEPlanner di GitHub'
-                        : 'Contribute to MEPlanner on GitHub'}
+                        ? 'Ikut kembangkan MEPlan.'
+                        : 'Help build MEPlan.'}
                     </h3>
-                    <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                    <p className="text-xs text-zinc-400 leading-relaxed">
                       {lang === 'ID'
-                        ? 'Tertarik membantu pengembangan fitur, desain tema undangan baru, atau melaporkan bug? Bergabung langsung di repositori GitHub resmi melalui Pull Request dan Issues.'
-                        : 'Interested in building new features, designing invitation themes, or squashing bugs? Collaborate directly on our GitHub repository via Pull Requests and Issues.'}
+                        ? 'Punya ide fitur, desain tema baru, atau masukan perbaikan? Bergabung langsung dengan tim pengembang.'
+                        : 'Have a feature idea, theme concept, or bug report? Collaborate directly with our contributors.'}
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <a
                       href="https://github.com/omeko42/meplanner"
                       target="_blank"
                       rel="noreferrer"
-                      className="px-4 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#E6C76B] text-stone-950 font-bold text-xs inline-flex items-center gap-1.5 transition-colors"
+                      className="px-4 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#E6C76B] text-stone-950 font-semibold text-xs inline-flex items-center gap-1.5 transition-colors"
                     >
-                      <span>
-                        {lang === 'ID' ? 'Buka Repositori GitHub' : 'Open GitHub Repo'}
-                      </span>
+                      <span>Contribute</span>
                       <ArrowUpRight className="w-3.5 h-3.5" />
                     </a>
                     <a
-                      href="https://github.com/omeko42/meplanner/issues"
+                      href="https://github.com/omeko42/meplanner/discussions"
                       target="_blank"
                       rel="noreferrer"
-                      className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-xs inline-flex items-center gap-1.5 transition-colors"
+                      className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-xs inline-flex items-center gap-1.5 transition-colors"
                     >
-                      <span>
-                        {lang === 'ID' ? 'Laporkan Bug / Saran' : 'Submit Issue / Idea'}
-                      </span>
+                      <span>{lang === 'ID' ? 'Forum Diskusi' : 'Discussions'}</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
                     </a>
                   </div>
                 </div>
@@ -8853,25 +8837,21 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                   logoUrl={(primarySettings as any).brandLogoUrl}
                 />
                 <span className="text-[15px] font-bold tracking-tight text-white">
-                  ME<span className="text-[#D4AF37]">Planner</span>
+                  ME<span className="text-[#D4AF37]">Plan</span>
                 </span>
               </div>
               <p className="max-w-xs text-[12px] leading-relaxed text-zinc-400">
                 {lang === 'ID'
-                  ? 'Undangan digital eksklusif, buku tamu & RSVP, broadcast WhatsApp, dan perencana acara dalam satu ruang kerja.'
-                  : 'Exclusive digital invitations, VIP guestbook & RSVP, WhatsApp broadcast, and event planning in one workspace.'}
+                  ? 'Undangan digital eksklusif, daftar tamu & RSVP, dan persiapan acara di MEPlan.biz.id.'
+                  : 'Exclusive digital invitations, guest lists & RSVPs, and event planning at MEPlan.biz.id.'}
               </p>
               <a
                 href="https://github.com/omeko42/meplanner"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#D4AF37] transition hover:text-[#E8CB6B]"
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-[#D4AF37] transition hover:text-[#E8CB6B]"
               >
-                <span>
-                  {lang === 'ID'
-                    ? 'Kontribusi Pengembangan di GitHub'
-                    : 'Contribute to Development on GitHub'}
-                </span>
+                <span>Contribute</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </a>
             </div>
@@ -8939,21 +8919,16 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 transition hover:text-white"
                   >
-                    <span>Contribute (GitHub)</span>
+                    <span>Contribute</span>
                     <ArrowUpRight className="w-3 h-3" />
                   </a>
                 </li>
                 <li>
                   <a
                     href="#affiliate"
-                    className="inline-flex items-center gap-1 transition hover:text-white"
+                    className="transition hover:text-white"
                   >
-                    <span>
-                      {lang === 'ID'
-                        ? 'Program Affiliate & Mitra EO'
-                        : 'Affiliate & EO Partner Program'}
-                    </span>
-                    <ArrowUpRight className="w-3 h-3" />
+                    {lang === 'ID' ? 'Program Affiliate' : 'Affiliate Program'}
                   </a>
                 </li>
                 <li>
@@ -8961,11 +8936,12 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                     href="https://github.com/omeko42/meplanner/issues"
                     target="_blank"
                     rel="noreferrer"
-                    className="transition hover:text-white"
+                    className="inline-flex items-center gap-1 transition hover:text-white"
                   >
-                    {lang === 'ID'
-                      ? 'Laporkan Bug & Masukan'
-                      : 'Report Issue & Feedback'}
+                    <span>
+                      {lang === 'ID' ? 'Laporkan Bug' : 'Report Issue'}
+                    </span>
+                    <ArrowUpRight className="w-3 h-3" />
                   </a>
                 </li>
               </ul>
@@ -8993,7 +8969,7 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                     className="inline-flex items-center gap-1 transition hover:text-white"
                   >
                     <span>
-                      {lang === 'ID' ? 'Forum Diskusi GitHub' : 'GitHub Discussions'}
+                      {lang === 'ID' ? 'Forum Diskusi' : 'Discussions'}
                     </span>
                     <ArrowUpRight className="w-3 h-3" />
                   </a>
@@ -9003,7 +8979,7 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                     href="#faq"
                     className="transition hover:text-white"
                   >
-                    {lang === 'ID' ? 'Pusat Bantuan & FAQ' : 'Help Center & FAQ'}
+                    FAQ
                   </a>
                 </li>
                 <li className="text-zinc-500">Indonesia &middot; WIB</li>
@@ -9012,7 +8988,7 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
           </div>
 
           <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-white/[0.06] pt-6 text-[12px] text-zinc-500 sm:flex-row">
-            <span>&copy; 2026 MEPlanner. All rights reserved.</span>
+            <span>&copy; 2026 MEPlan.biz.id. All rights reserved.</span>
             <div className="flex flex-wrap items-center justify-center gap-4">
               <a
                 href="/privacy"

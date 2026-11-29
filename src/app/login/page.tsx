@@ -525,7 +525,7 @@ export default function LoginPage() {
       </div>
 
       <footer className="max-w-md w-full mx-auto mt-8 pt-4 border-t border-stone-200/80 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-stone-500">
-        <span>&copy; 2026 MEPlanner</span>
+        <span>&copy; 2026 MEPlan.biz.id</span>
         <span>&middot;</span>
         <Link href="/privacy" className="hover:text-stone-900 transition-colors">
           Kebijakan Privasi

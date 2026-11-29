@@ -16,10 +16,9 @@ const APP_SITE_URL = (
 
 export const metadata: Metadata = {
   metadataBase: new URL(APP_SITE_URL),
-  title:
-    'MEPlanner — My Event Planner & Digital Invitation Suite',
+  title: 'MEPlan — Undangan Digital & Perencana Acara',
   description:
-    'Platform Persiapan Acara, Manajemen Tamu VIP & Undangan Digital Eksklusif (Pernikahan, Ulang Tahun, Wisuda, Rapat & Gala Dinner).',
+    'Undangan digital eksklusif, daftar tamu & RSVP, dan persiapan acara dalam satu tempat di MEPlan.biz.id.',
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: '32x32' },
@@ -30,11 +29,11 @@ export const metadata: Metadata = {
     apple: [{ url: '/icon-192x192.png', sizes: '180x180', type: 'image/png' }],
   },
   openGraph: {
-    title: 'MEPlanner — My Event Planner & Digital Invitation Suite',
+    title: 'MEPlan — Undangan Digital & Perencana Acara',
     description:
-      'Platform Persiapan Acara, Manajemen Tamu VIP & Undangan Digital Eksklusif (Pernikahan, Ulang Tahun, Wisuda, Rapat & Gala Dinner).',
+      'Undangan digital eksklusif, daftar tamu & RSVP, dan persiapan acara dalam satu tempat di MEPlan.biz.id.',
     url: APP_SITE_URL,
-    siteName: 'MEPlanner — My Event Planner',
+    siteName: 'MEPlan.biz.id',
     locale: 'id_ID',
     type: 'website',
     images: [
@@ -44,15 +43,15 @@ export const metadata: Metadata = {
         type: 'image/jpeg',
         width: 800,
         height: 800,
-        alt: 'MEPlanner — My Event Planner & Digital Invitation Suite',
+        alt: 'MEPlan — Undangan Digital & Perencana Acara',
       },
     ],
   },
   twitter: {
     card: 'summary',
-    title: 'MEPlanner — My Event Planner & Digital Invitation Suite',
+    title: 'MEPlan — Undangan Digital & Perencana Acara',
     description:
-      'Platform Persiapan Acara, Manajemen Tamu VIP & Undangan Digital Eksklusif (Pernikahan, Ulang Tahun, Wisuda, Rapat & Gala Dinner).',
+      'Undangan digital eksklusif, daftar tamu & RSVP, dan persiapan acara dalam satu tempat di MEPlan.biz.id.',
     images: [`${APP_SITE_URL}/og-meplanner-logo-m-light.jpg`],
   },
 };

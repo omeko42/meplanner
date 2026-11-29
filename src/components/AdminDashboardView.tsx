@@ -6510,12 +6510,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       <header className={`fixed top-0 inset-x-0 z-40 luxe-glass-navbar ${activeManagerTheme.headerGrad} text-stone-900 border-b transition-colors duration-300`}>
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-14 sm:h-16 gap-2 sm:gap-3">
-            {/* Brand Title with Pure 3D Ribbon M + Sparkle Letter Mark */}
+            {/* Brand Title — Unified MEPlan Header */}
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => onOpenLandingPage?.()}
-                title="Klik untuk membuka Halaman Komersial / Katalog MEPlanner"
+                title="Buka MEPlan.biz.id"
                 className="flex items-center justify-center shrink-0 cursor-pointer hover:scale-105 transition-transform"
               >
                 <WeddingRingsIcon
@@ -6531,45 +6531,20 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenLandingPage?.()}
-                    title="Klik untuk membuka Halaman Komersial / Katalog MEPlanner"
-                    className="font-serif font-extrabold text-sm sm:text-base text-stone-900 hover:text-[#8B6914] truncate leading-tight text-left cursor-pointer transition-colors"
+                    title="Buka MEPlan.biz.id"
+                    className="font-sans font-bold text-sm sm:text-base tracking-tight text-stone-950 hover:text-[#8B6914] truncate leading-tight text-left cursor-pointer transition-colors"
                   >
-                    <span className="sm:hidden font-sans font-extrabold tracking-tight">MEPlanner</span>
-                    <span className="hidden sm:inline">
-                      MEPlanner — My Event Planner
+                    ME<span className="text-[#8B6914]">Plan</span>
+                    <span className="hidden sm:inline font-normal text-stone-400 text-xs ml-1.5">
+                      &middot; {state.settings.groomNickname} &amp; {state.settings.brideNickname}
                     </span>
                   </button>
                 </div>
                 <p className={`text-[10px] sm:text-[11px] ${activeManagerTheme.accentPillText} font-medium truncate leading-tight mt-0.5`}>
-                  <span className="font-bold">
-                    by{' '}
-                    <a
-                      href={(() => {
-                        const raw = (
-                          settingsForm.developerCreditUrl ??
-                          state.settings.developerCreditUrl
-                        )?.trim();
-                        return !raw || /github\.com\/omeko11/i.test(raw)
-                          ? 'https://github.com/omeko42'
-                          : raw;
-                      })()}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="hover:underline"
-                    >
-                      omeko42
-                    </a>
-                  </span>
-                  <span className="hidden md:inline">
-                    <span className="mx-1 text-stone-300">&bull;</span>
-                    <span>
-                      {state.settings.groomNickname} &amp;{' '}
-                      {state.settings.brideNickname}
-                    </span>
+                  <span className="sm:hidden">
+                    {state.settings.groomNickname} &amp; {state.settings.brideNickname}
                   </span>
                   <span className="hidden sm:inline">
-                    {' '}
-                    &bull;{' '}
                     {(() => {
                       const primaryEv =
                         scheduleEvents.find((e) => e.isMainEvent) ||
@@ -6585,7 +6560,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         return state.settings.subtitle;
                       }
                       return `${primaryEv.title} • ${primaryEv.dateLabel}${
-                        extraCount > 0 ? ` • +${extraCount} Lainnya` : ''
+                        extraCount > 0 ? ` • +${extraCount} lainnya` : ''
                       }`;
                     })()}
                   </span>
@@ -18163,10 +18138,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Card 2: Kanal Dukungan, Kontribusi GitHub & Program Affiliate */}
+                    {/* Card 2: Kanal Dukungan, Contribute & Program Affiliate */}
                     <div className="p-4 rounded-2xl bg-white border border-stone-200/90 space-y-3">
                       <h4 className="font-extrabold text-xs sm:text-sm text-stone-900">
-                        Pusat Dukungan, Kontribusi &amp; Program Kemitraan
+                        Dukungan &amp; Kolaborasi
                       </h4>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         <a
@@ -18175,14 +18150,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           rel="noopener noreferrer"
                           className="p-3.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white border border-stone-800 flex flex-col justify-between gap-1.5 transition-all shadow-2xs"
                         >
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#D4AF37]">
-                            Kontribusi Pengembangan
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-[#D4AF37]">
+                            Pengembangan
                           </span>
-                          <span className="font-bold text-xs text-white">
-                            GitHub Repository &rarr;
+                          <span className="font-bold text-xs text-white inline-flex items-center gap-1">
+                            <span>Contribute</span>
+                            <ArrowUpRight className="w-3.5 h-3.5" />
                           </span>
                           <span className="text-[10px] text-zinc-400">
-                            Ikut kembangkan fitur, tema, &amp; kirim Pull Request di GitHub
+                            Ikut kembangkan fitur &amp; tema MEPlan
                           </span>
                         </a>
 
@@ -18192,14 +18168,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           rel="noopener noreferrer"
                           className="p-3.5 rounded-xl bg-[#FAF8F5] hover:bg-[#FAF3E3] border border-[#E7DCC8] flex flex-col justify-between gap-1.5 transition-all"
                         >
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#8B6914]">
-                            Dukungan &amp; Laporan Bug
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8B6914]">
+                            Bantuan
                           </span>
-                          <span className="font-bold text-xs text-stone-900">
-                            Buka Tiket di GitHub Issues &rarr;
+                          <span className="font-bold text-xs text-stone-900 inline-flex items-center gap-1">
+                            <span>Laporkan Bug</span>
+                            <ArrowUpRight className="w-3.5 h-3.5" />
                           </span>
                           <span className="text-[10px] text-stone-600">
-                            Bantuan teknis, saran fitur, &amp; dokumentasi resmi
+                            Kirim kendala teknis atau saran fitur
                           </span>
                         </a>
 
@@ -18207,14 +18184,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           href="/#affiliate"
                           className="p-3.5 rounded-xl bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200 flex flex-col justify-between gap-1.5 transition-all"
                         >
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                            Program Affiliate &amp; Mitra EO
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700">
+                            Kemitraan
                           </span>
                           <span className="font-bold text-xs text-stone-900">
-                            Komisi 20% per Referensi &rarr;
+                            Program Affiliate (20%)
                           </span>
                           <span className="text-[10px] text-emerald-800">
-                            Dukungan lisensi resmi: support@meplan.biz.id
+                            Lisensi resmi: support@meplan.biz.id
                           </span>
                         </a>
                       </div>
@@ -22694,19 +22671,19 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   }
                 />
                 <span className="text-[15px] font-bold tracking-tight text-white">
-                  ME<span className="text-[#D4AF37]">Planner</span>
+                  ME<span className="text-[#D4AF37]">Plan</span>
                 </span>
               </div>
               <p className="max-w-xs text-[12px] leading-relaxed text-zinc-400">
-                Undangan digital eksklusif, buku tamu &amp; RSVP, broadcast WhatsApp, dan perencana acara dalam satu ruang kerja.
+                Undangan digital eksklusif, daftar tamu &amp; RSVP, dan persiapan acara di MEPlan.biz.id.
               </p>
               <a
                 href="https://github.com/omeko42/meplanner"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#D4AF37] transition hover:text-[#E8CB6B]"
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-[#D4AF37] transition hover:text-[#E8CB6B]"
               >
-                <span>Kontribusi Pengembangan di GitHub</span>
+                <span>Contribute</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </a>
             </div>
@@ -22764,30 +22741,21 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               <ul className="space-y-2 text-[13px] text-zinc-400">
                 <li>
                   <a
-                    href={(() => {
-                      const raw = (
-                        settingsForm.developerCreditUrl ??
-                        state.settings.developerCreditUrl
-                      )?.trim();
-                      return !raw || /github\.com\/omeko11/i.test(raw)
-                        ? 'https://github.com/omeko42/meplanner'
-                        : raw;
-                    })()}
+                    href="https://github.com/omeko42/meplanner"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 transition hover:text-white"
                   >
-                    <span>Contribute (GitHub)</span>
+                    <span>Contribute</span>
                     <ArrowUpRight className="w-3 h-3" />
                   </a>
                 </li>
                 <li>
                   <a
                     href="/#affiliate"
-                    className="inline-flex items-center gap-1 transition hover:text-white"
+                    className="transition hover:text-white"
                   >
-                    <span>Program Affiliate &amp; Mitra EO</span>
-                    <ArrowUpRight className="w-3 h-3" />
+                    Program Affiliate
                   </a>
                 </li>
                 <li>
@@ -22795,9 +22763,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     href="https://github.com/omeko42/meplanner/issues"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="transition hover:text-white"
+                    className="inline-flex items-center gap-1 transition hover:text-white"
                   >
-                    Laporkan Bug &amp; Masukan
+                    <span>Laporkan Bug</span>
+                    <ArrowUpRight className="w-3 h-3" />
                   </a>
                 </li>
               </ul>
@@ -22824,7 +22793,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 transition hover:text-white"
                   >
-                    <span>Forum Komunitas</span>
+                    <span>Forum Diskusi</span>
                     <ArrowUpRight className="w-3 h-3" />
                   </a>
                 </li>
@@ -22843,7 +22812,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           </div>
 
           <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-white/[0.06] pt-6 text-[12px] text-zinc-500 sm:flex-row">
-            <span>&copy; 2026 MEPlanner. All rights reserved.</span>
+            <span>&copy; 2026 MEPlan.biz.id. All rights reserved.</span>
             <div className="flex flex-wrap items-center justify-center gap-4">
               <a href="/privacy" className="transition hover:text-zinc-200">
                 Kebijakan Privasi
