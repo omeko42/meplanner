@@ -2787,6 +2787,19 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
   const [gatewayGiftName, setGatewayGiftName] = useState<string>('');
   const [isLaunchingGiftGateway, setIsLaunchingGiftGateway] = useState(false);
   const [gatewayGiftError, setGatewayGiftError] = useState<string>('');
+  const [unlockedGiftAccountIds, setUnlockedGiftAccountIds] = useState<
+    Record<string, boolean>
+  >({});
+
+  const maskGiftDestination = (raw: string, isCrypto?: boolean): string => {
+    const clean = String(raw || '').trim();
+    if (!clean) return '••••••••';
+    if (isCrypto && clean.length > 10) {
+      return `${clean.slice(0, 4)} •••• •••• ${clean.slice(-4)}`;
+    }
+    if (clean.length <= 5) return '••••••••';
+    return `•••• •••• ${clean.slice(-4)}`;
+  };
 
   const guestCheckInHash = useMemo(() => {
     if (effectiveMatchedGuest) {
@@ -3925,6 +3938,10 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
     setActiveGiftOrderRef(recordedOrderRef);
     setGiftCloudSaved(savedToCloud);
+    setUnlockedGiftAccountIds((prev) => ({
+      ...prev,
+      [activeGiftProceedModal.accountId]: true,
+    }));
 
     const refPrefix = recordedOrderRef ? `[${recordedOrderRef}] ` : '';
     const extraNote = giftNoteInput.trim() ? ` (${giftNoteInput.trim()})` : '';
@@ -7711,6 +7728,18 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                               disabled={isLaunchingGiftGateway}
                               onClick={async () => {
                                 setGatewayGiftError('');
+                                const resolvedSenderName =
+                                  gatewayGiftName.trim() ||
+                                  effectiveMatchedGuest?.guestName ||
+                                  (guestParamName ? guestParamName.trim() : '');
+                                if (!resolvedSenderName) {
+                                  setGatewayGiftError(
+                                    lang === 'ID'
+                                      ? 'Mohon isi nama pengirim terlebih dahulu agar tercatat di buku kado.'
+                                      : 'Please enter the sender name first.'
+                                  );
+                                  return;
+                                }
                                 if (!gatewayGiftAmount || gatewayGiftAmount < 10000) {
                                   setGatewayGiftError(
                                     'Nominal minimal Rp 10.000.'
@@ -7728,10 +7757,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                                         effectiveMatchedGuest?.invitationCode,
                                       provider: settings.giftGatewayConfig?.provider,
                                       amount: gatewayGiftAmount,
-                                      guestName:
-                                        gatewayGiftName.trim() ||
-                                        effectiveMatchedGuest?.guestName ||
-                                        'Tamu Undangan',
+                                      guestName: resolvedSenderName,
                                       coupleLabel: `${settings.groomNickname} & ${settings.brideNickname}`,
                                       returnUrl:
                                         typeof window !== 'undefined'
@@ -7766,53 +7792,90 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                               <span>
                                 {isLaunchingGiftGateway
                                   ? 'Menyiapkan Pembayaran...'
-                                  : `Lanjutkan Pembayaran (Rp ${gatewayGiftAmount.toLocaleString('id-ID')})`}
+                                  : `Catat & Bayar (Rp ${gatewayGiftAmount.toLocaleString('id-ID')})`}
                               </span>
                             </button>
                           </div>
                         ) : settings.giftGatewayConfig.paymentLinkUrl?.trim() ? (
-                          <a
-                            href={
-                              /^https?:\/\//i.test(
-                                settings.giftGatewayConfig.paymentLinkUrl.trim()
-                              )
-                                ? settings.giftGatewayConfig.paymentLinkUrl.trim()
-                                : `https://${settings.giftGatewayConfig.paymentLinkUrl.trim()}`
-                            }
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={() => {
-                              void fetch('/api/gift/record', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({
-                                  action: 'CREATE',
-                                  clientId: activeClientId,
-                                  guestName:
-                                    effectiveMatchedGuest?.guestName ||
-                                    (guestParamName ? guestParamName.trim() : '') ||
-                                    'Tamu Undangan',
-                                  invitationCode:
-                                    effectiveMatchedGuest?.invitationCode,
-                                  channel: 'PAYMENT_LINK',
-                                  providerLabel:
-                                    settings.giftGatewayConfig?.label?.trim() ||
-                                    settings.giftGatewayConfig?.provider ||
-                                    'Tautan Pembayaran',
-                                  amount: 0,
-                                  amountDisplay: 'Via Tautan Pembayaran',
-                                  currency: 'IDR',
-                                }),
-                              }).catch(() => {});
-                            }}
-                            className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#C5A059] to-[#B68D40] hover:opacity-95 text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-xs"
-                          >
-                            <ExternalLink className="w-4 h-4 shrink-0" />
-                            <span>
-                              {settings.giftGatewayConfig.label?.trim() ||
-                                'Buka Halaman Pembayaran'}
-                            </span>
-                          </a>
+                          <div className="space-y-2.5 pt-1">
+                            <input
+                              type="text"
+                              value={
+                                gatewayGiftName ||
+                                effectiveMatchedGuest?.guestName ||
+                                (guestParamName ? guestParamName.trim() : '')
+                              }
+                              onChange={(e) => {
+                                setGatewayGiftName(e.target.value);
+                                if (gatewayGiftError) setGatewayGiftError('');
+                              }}
+                              placeholder={
+                                lang === 'ID'
+                                  ? 'Nama lengkap pengirim (wajib diisi) *'
+                                  : 'Sender full name (required) *'
+                              }
+                              className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-xs text-stone-900"
+                            />
+                            {gatewayGiftError && (
+                              <p className="text-xs font-semibold text-rose-600">
+                                {gatewayGiftError}
+                              </p>
+                            )}
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const resolvedSenderName =
+                                  gatewayGiftName.trim() ||
+                                  effectiveMatchedGuest?.guestName ||
+                                  (guestParamName ? guestParamName.trim() : '');
+                                if (!resolvedSenderName) {
+                                  setGatewayGiftError(
+                                    lang === 'ID'
+                                      ? 'Mohon isi nama lengkap pengirim terlebih dahulu agar tercatat.'
+                                      : 'Please enter the sender name first.'
+                                  );
+                                  return;
+                                }
+                                setGatewayGiftError('');
+                                const targetUrl = /^https?:\/\//i.test(
+                                  settings.giftGatewayConfig!.paymentLinkUrl!.trim()
+                                )
+                                  ? settings.giftGatewayConfig!.paymentLinkUrl!.trim()
+                                  : `https://${settings.giftGatewayConfig!.paymentLinkUrl!.trim()}`;
+                                try {
+                                  await fetch('/api/gift/record', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({
+                                      action: 'CREATE',
+                                      clientId: activeClientId,
+                                      guestName: resolvedSenderName,
+                                      invitationCode:
+                                        effectiveMatchedGuest?.invitationCode,
+                                      channel: 'PAYMENT_LINK',
+                                      providerLabel:
+                                        settings.giftGatewayConfig?.label?.trim() ||
+                                        settings.giftGatewayConfig?.provider ||
+                                        'Tautan Pembayaran',
+                                      amount: 0,
+                                      amountDisplay: 'Via Tautan Pembayaran',
+                                      currency: 'IDR',
+                                    }),
+                                  });
+                                } catch {
+                                  // Continue opening payment link
+                                }
+                                window.open(targetUrl, '_blank', 'noopener,noreferrer');
+                              }}
+                              className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#C5A059] to-[#B68D40] hover:opacity-95 text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                            >
+                              <ExternalLink className="w-4 h-4 shrink-0" />
+                              <span>
+                                {settings.giftGatewayConfig.label?.trim() ||
+                                  'Catat & Buka Halaman Pembayaran'}
+                              </span>
+                            </button>
+                          </div>
                         ) : null}
                       </div>
                     )}
@@ -7906,17 +7969,44 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                           </span>
                         </div>
 
-                        {isCrypto ? (
-                          <div className="rounded-xl bg-white/90 border border-amber-200/90 px-3 py-2 mb-1.5">
-                            <p className="font-mono text-xs sm:text-sm font-bold text-stone-900 break-all leading-snug">
-                              {acc.accountNumber}
-                            </p>
-                          </div>
-                        ) : (
-                          <p className="font-mono text-base sm:text-lg font-extrabold text-stone-900 tracking-[0.12em] drop-shadow-[0_1px_0_rgba(255,255,255,0.95)] mb-1 break-all">
-                            {acc.accountNumber}
-                          </p>
-                        )}
+                        {(() => {
+                          const isUnlocked = Boolean(
+                            unlockedGiftAccountIds[acc.id]
+                          );
+                          const displayDestination = isUnlocked
+                            ? acc.accountNumber
+                            : maskGiftDestination(acc.accountNumber, isCrypto);
+                          return (
+                            <>
+                              {isCrypto ? (
+                                <div className="rounded-xl bg-white/90 border border-amber-200/90 px-3 py-2 mb-1.5 flex items-center justify-between gap-2">
+                                  <p className="font-mono text-xs sm:text-sm font-bold text-stone-900 break-all leading-snug">
+                                    {displayDestination}
+                                  </p>
+                                  {!isUnlocked && (
+                                    <Lock className="w-3.5 h-3.5 text-[#8B6914] shrink-0" />
+                                  )}
+                                </div>
+                              ) : (
+                                <div className="flex items-center gap-2 mb-1">
+                                  <p className="font-mono text-base sm:text-lg font-extrabold text-stone-900 tracking-[0.12em] drop-shadow-[0_1px_0_rgba(255,255,255,0.95)] break-all">
+                                    {displayDestination}
+                                  </p>
+                                  {!isUnlocked && (
+                                    <Lock className="w-3.5 h-3.5 text-[#8B6914] shrink-0" />
+                                  )}
+                                </div>
+                              )}
+                              {!isUnlocked && (
+                                <p className="text-[11px] font-medium text-[#8B6914] mb-1.5">
+                                  {lang === 'ID'
+                                    ? 'Isi nama & nominal untuk membuka nomor tujuan'
+                                    : 'Enter sender name & amount to reveal number'}
+                                </p>
+                              )}
+                            </>
+                          );
+                        })()}
 
                         {acc.accountHolder && (
                           <p className="text-xs font-bold uppercase tracking-wider text-stone-700">
@@ -7957,7 +8047,9 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                           className={`w-full py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                             isCopied
                               ? 'bg-emerald-600 text-white'
-                              : 'bg-white hover:bg-[#FAF3E3] text-[#8B6914] border border-[#D4AF37]/40'
+                              : unlockedGiftAccountIds[acc.id]
+                                ? 'bg-white hover:bg-[#FAF3E3] text-[#8B6914] border border-[#D4AF37]/40'
+                                : 'bg-stone-900 hover:bg-stone-800 text-white shadow-xs'
                           }`}
                         >
                           {isCopied ? (
@@ -7973,43 +8065,38 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                                   : 'Copied!'}
                               </span>
                             </>
-                          ) : (
+                          ) : unlockedGiftAccountIds[acc.id] ? (
                             <>
                               <Copy className="w-3.5 h-3.5 shrink-0" />
                               <span className="truncate">
+                                {lang === 'ID'
+                                  ? 'Catat Lagi / Salin Nomor'
+                                  : 'Record Again / Copy'}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <Send className="w-3.5 h-3.5 shrink-0" />
+                              <span className="truncate">
                                 {isCrypto
                                   ? lang === 'ID'
-                                    ? 'Salin Alamat Wallet Crypto'
-                                    : 'Copy Crypto Wallet Address'
+                                    ? 'Catat & Lihat Wallet'
+                                    : 'Record & View Wallet'
                                   : isPaypal
                                   ? lang === 'ID'
-                                    ? 'Salin Akun PayPal'
-                                    : 'Copy PayPal Account'
+                                    ? 'Catat & Buka PayPal'
+                                    : 'Record & Open PayPal'
                                   : isEwallet
                                   ? lang === 'ID'
-                                    ? 'Salin Nomor E-Wallet'
-                                    : 'Copy E-Wallet Number'
+                                    ? 'Catat & Lihat E-Wallet'
+                                    : 'Record & View E-Wallet'
                                   : lang === 'ID'
-                                  ? 'Salin No. Rekening'
-                                  : 'Copy Account Number'}
+                                  ? 'Catat & Lihat No. Rekening'
+                                  : 'Record & View Account'}
                               </span>
                             </>
                           )}
                         </button>
-
-                        {isPaypal && paypalDirectUrl && (
-                          <a
-                            href={paypalDirectUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="w-full py-2 px-3 rounded-xl bg-[#0070BA] hover:bg-[#005ea6] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-2xs"
-                          >
-                            <span className="truncate">
-                              {lang === 'ID' ? 'Buka PayPal.Me' : 'Open PayPal.Me'}
-                            </span>
-                            <ExternalLink className="w-3 h-3 shrink-0" />
-                          </a>
-                        )}
                       </div>
                     </div>
                   );
@@ -8040,13 +8127,13 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                           accType: 'QRIS',
                         })
                       }
-                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#FAF3E3] hover:bg-[#F3E5C8] border border-[#D4AF37]/45 text-[#8B6914] text-xs font-bold transition-all cursor-pointer"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold transition-all cursor-pointer shadow-xs"
                     >
-                      <QrCode className="w-4 h-4 shrink-0" />
+                      <QrCode className="w-4 h-4 text-[#D4AF37] shrink-0" />
                       <span>
                         {lang === 'ID'
-                          ? 'Tampilkan Barcode QRIS'
-                          : 'Show QRIS Barcode'}
+                          ? 'Catat & Tampilkan Barcode QRIS'
+                          : 'Record & Show QRIS Barcode'}
                       </span>
                     </button>
                   </div>
@@ -8060,11 +8147,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                       <div className="space-y-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FAF3E3] border border-[#D4AF37]/40 text-[#8B6914] text-[10px] font-extrabold uppercase tracking-wider">
-                            <Award className="w-3.5 h-3.5 text-[#B68D40] shrink-0" />
+                            <Gift className="w-3.5 h-3.5 text-[#B68D40] shrink-0" />
                             <span>
                               {lang === 'ID'
-                                ? 'KIRIM KADO / BINGKISAN FISIK'
-                                : 'PHYSICAL WEDDING GIFT ADDRESS'}
+                                ? 'KIRIM KADO FISIK'
+                                : 'PHYSICAL GIFT ADDRESS'}
                             </span>
                           </span>
                           {settings.giftRecipientName && (
@@ -8074,10 +8161,21 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                             </span>
                           )}
                         </div>
-                        <p className="text-xs sm:text-sm font-bold text-stone-900 break-words pt-0.5">
-                          {settings.giftShippingAddress}
-                        </p>
-                        <p className="text-[11px] text-stone-500 italic">
+                        {unlockedGiftAccountIds['physical-gift-address'] ? (
+                          <p className="text-xs sm:text-sm font-bold text-stone-900 break-words pt-0.5">
+                            {settings.giftShippingAddress}
+                          </p>
+                        ) : (
+                          <p className="text-xs font-semibold text-stone-700 flex items-center gap-1.5 pt-0.5">
+                            <Lock className="w-3.5 h-3.5 text-[#8B6914] shrink-0" />
+                            <span>
+                              {lang === 'ID'
+                                ? 'Alamat lengkap terbuka setelah mencatat nama pengirim & kado'
+                                : 'Full address unlocks after recording sender & gift details'}
+                            </span>
+                          </p>
+                        )}
+                        <p className="text-[11px] text-stone-500">
                           {lang === 'ID'
                             ? settings.giftShippingNote?.trim() ||
                               'Konfirmasi pengiriman bingkisan dapat melalui keluarga atau panitia acara.'
@@ -8104,7 +8202,9 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                         className={`w-full sm:w-auto shrink-0 py-2.5 px-4 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                           copiedAccountId === 'physical-gift-address'
                             ? 'bg-emerald-600 text-white'
-                            : 'bg-white hover:bg-[#FAF3E3] text-[#8B6914] border border-[#D4AF37]/40'
+                            : unlockedGiftAccountIds['physical-gift-address']
+                              ? 'bg-white hover:bg-[#FAF3E3] text-[#8B6914] border border-[#D4AF37]/40'
+                              : 'bg-stone-900 hover:bg-stone-800 text-white shadow-xs'
                         }`}
                       >
                         {copiedAccountId === 'physical-gift-address' ? (
@@ -8116,11 +8216,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                           </>
                         ) : (
                           <>
-                            <Copy className="w-3.5 h-3.5 shrink-0" />
+                            <Send className="w-3.5 h-3.5 shrink-0" />
                             <span>
                               {lang === 'ID'
-                                ? 'Salin Alamat Kado'
-                                : 'Copy Shipping Address'}
+                                ? 'Catat & Lihat Alamat Kado'
+                                : 'Record & View Address'}
                             </span>
                           </>
                         )}
@@ -8989,6 +9089,17 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                           ? `${lang === 'ID' ? 'Bingkisan:' : 'Gift:'} ${giftNominalInput}`
                           : `${lang === 'ID' ? 'Nominal Transfer:' : 'Transfer Amount:'} ${giftNominalInput}`}
                       </p>
+                      {activeGiftOrderRef &&
+                        activeGiftProceedModal.kind !== 'PHYSICAL_GIFT' && (
+                          <p className="text-[11px] text-stone-600">
+                            {lang === 'ID'
+                              ? 'Cantumkan di berita transfer (opsional): '
+                              : 'Add to transfer note (optional): '}
+                            <span className="font-mono font-bold text-stone-900">
+                              {activeGiftOrderRef}
+                            </span>
+                          </p>
+                        )}
                     </div>
 
                     {activeGiftOrderRef && (
