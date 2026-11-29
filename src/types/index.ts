@@ -174,6 +174,8 @@ export interface GiftGatewayConfig {
   enabled: boolean;
   provider: GiftGatewayProvider;
   mode: 'PAYMENT_LINK' | 'API_CHECKOUT';
+  /** When true, hides manual bank & manual QRIS cards so all digital gifts flow through the payment gateway */
+  hideManualChannels?: boolean;
   label?: string;
   paymentLinkUrl?: string;
   description?: string;

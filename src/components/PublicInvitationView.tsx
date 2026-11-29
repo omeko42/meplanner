@@ -2783,13 +2783,93 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
   const [giftTransferRefInput, setGiftTransferRefInput] = useState<string>('');
   const [isConfirmingGiftTransfer, setIsConfirmingGiftTransfer] = useState(false);
   const [giftTransferConfirmed, setGiftTransferConfirmed] = useState(false);
-  const [gatewayGiftAmount, setGatewayGiftAmount] = useState<number>(200000);
+  const [gatewayGiftAmount, setGatewayGiftAmount] = useState<number>(100000);
   const [gatewayGiftName, setGatewayGiftName] = useState<string>('');
+  const [gatewayGiftMessage, setGatewayGiftMessage] = useState<string>('');
   const [isLaunchingGiftGateway, setIsLaunchingGiftGateway] = useState(false);
   const [gatewayGiftError, setGatewayGiftError] = useState<string>('');
+  const [activeGatewayTx, setActiveGatewayTx] = useState<{
+    orderId: string;
+    guestName: string;
+    amount: number;
+    amountDisplay: string;
+    redirectUrl?: string;
+    status: 'PENDING' | 'CONFIRMED_BY_GUEST' | 'PAID_VERIFIED' | 'CANCELLED';
+    paymentType?: string | null;
+    verifiedAt?: string | null;
+  } | null>(null);
+  const [isCheckingGatewayStatus, setIsCheckingGatewayStatus] = useState(false);
   const [unlockedGiftAccountIds, setUnlockedGiftAccountIds] = useState<
     Record<string, boolean>
   >({});
+
+  const checkGatewayTxStatus = async (orderId: string) => {
+    if (!orderId) return;
+    setIsCheckingGatewayStatus(true);
+    try {
+      const res = await fetch(
+        `/api/gift/status?orderRef=${encodeURIComponent(orderId)}&clientId=${encodeURIComponent(
+          activeClientId || 'client-utama'
+        )}`,
+        { cache: 'no-store' }
+      );
+      if (!res.ok) return;
+      const data = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        transaction?: {
+          orderRef: string;
+          status: 'PENDING' | 'CONFIRMED_BY_GUEST' | 'PAID_VERIFIED' | 'CANCELLED';
+          guestName: string;
+          amount: number;
+          amountDisplay: string;
+          gatewayPaymentType?: string | null;
+          verifiedAt?: string | null;
+        };
+      } | null;
+      if (data?.success && data.transaction) {
+        const tx = data.transaction;
+        setActiveGatewayTx((prev) => ({
+          orderId: tx.orderRef,
+          guestName: tx.guestName,
+          amount: tx.amount,
+          amountDisplay: tx.amountDisplay,
+          redirectUrl: prev?.orderId === tx.orderRef ? prev.redirectUrl : undefined,
+          status: tx.status,
+          paymentType: tx.gatewayPaymentType || null,
+          verifiedAt: tx.verifiedAt || null,
+        }));
+      }
+    } catch {
+      // Ignore transient network poll failures
+    } finally {
+      setIsCheckingGatewayStatus(false);
+    }
+  };
+
+  // Auto-resume live waiting tracker if guest returns from Mayar via ?giftRef=GIFT-...
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const giftRef = params.get('giftRef')?.trim();
+      if (giftRef && giftRef.length >= 6) {
+        void checkGatewayTxStatus(giftRef);
+      }
+    } catch {
+      // Ignore malformed URLs
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeClientId]);
+
+  // Poll server every 3s while waiting for Mayar / gateway payment confirmation
+  useEffect(() => {
+    if (!activeGatewayTx || activeGatewayTx.status !== 'PENDING') return;
+    const timer = window.setInterval(() => {
+      void checkGatewayTxStatus(activeGatewayTx.orderId);
+    }, 3000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeGatewayTx?.orderId, activeGatewayTx?.status, activeClientId]);
 
   const maskGiftDestination = (raw: string, isCrypto?: boolean): string => {
     const clean = String(raw || '').trim();
@@ -7554,7 +7634,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                 : 'Your prayers and blessings are the greatest gift to us. However, if you wish to send a digital gift, crypto transfer, or wedding present, you may use the official channels below:'}
             </p>
 
-            {/* Segmented Gift Category Filter Tabs (Semua | Rekening Bank | QRIS | Global & Crypto | Wishlist Kado) */}
+            {/* Segmented Gift Category Filter Tabs (hidden when Mayar/Gateway Exclusive Mode is active) */}
+            {!(
+              settings.giftGatewayConfig?.enabled &&
+              settings.giftGatewayConfig?.hideManualChannels
+            ) && (
             <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 p-1.5 rounded-2xl bg-[#FAF8F5] border border-[#E7DCC8] max-w-2xl mx-auto mb-6 relative z-10 shadow-2xs">
               {[
                 {
@@ -7601,8 +7685,13 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                 );
               })}
             </div>
+            )}
 
             {(() => {
+              const hideManualGiftChannels = Boolean(
+                settings.giftGatewayConfig?.enabled &&
+                  settings.giftGatewayConfig?.hideManualChannels
+              );
               const filteredAccounts = settings.bankAccounts.filter((acc) => {
                 const accType = acc.type || 'BANK';
                 if (giftCategoryFilter === 'BANK') {
@@ -7668,11 +7757,163 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                         (settings.giftGatewayConfig.provider === 'MIDTRANS' ||
                           settings.giftGatewayConfig.provider === 'XENDIT' ||
                           settings.giftGatewayConfig.provider === 'MAYAR') ? (
+                          activeGatewayTx ? (
+                            <div className="space-y-3 pt-1">
+                              {activeGatewayTx.status === 'PAID_VERIFIED' ? (
+                                <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950 space-y-2.5">
+                                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div className="inline-flex items-center gap-2 font-extrabold text-emerald-800 text-xs sm:text-sm">
+                                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                                      <span>
+                                        {lang === 'ID'
+                                          ? 'Pembayaran Berhasil & Tercatat'
+                                          : 'Payment Verified & Recorded'}
+                                      </span>
+                                    </div>
+                                    <span className="px-2 py-0.5 rounded-md bg-white border border-emerald-200 font-mono text-[10px] font-bold text-emerald-800">
+                                      {activeGatewayTx.orderId}
+                                    </span>
+                                  </div>
+                                  <div className="text-xs text-emerald-900 space-y-0.5">
+                                    <p>
+                                      {lang === 'ID' ? 'Terima kasih' : 'Thank you'},{' '}
+                                      <strong>{activeGatewayTx.guestName}</strong>.
+                                    </p>
+                                    <p>
+                                      {lang === 'ID'
+                                        ? 'Tanda kasih sebesar'
+                                        : 'Your gift of'}{' '}
+                                      <strong>{activeGatewayTx.amountDisplay}</strong>{' '}
+                                      {activeGatewayTx.paymentType
+                                        ? `(${activeGatewayTx.paymentType}) `
+                                        : ''}
+                                      {lang === 'ID'
+                                        ? 'telah berhasil diterima dan tercatat otomatis di Buku Kas Mempelai.'
+                                        : 'has been received and recorded automatically.'}
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setActiveGatewayTx(null);
+                                      setGatewayGiftMessage('');
+                                    }}
+                                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer transition-colors"
+                                  >
+                                    {lang === 'ID'
+                                      ? 'Kirim Tanda Kasih Lagi'
+                                      : 'Send Another Gift'}
+                                  </button>
+                                </div>
+                              ) : activeGatewayTx.status === 'CANCELLED' ? (
+                                <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 space-y-2.5">
+                                  <p className="text-xs font-extrabold">
+                                    {lang === 'ID'
+                                      ? `Transaksi ${activeGatewayTx.orderId} dibatalkan atau kedaluwarsa.`
+                                      : `Transaction ${activeGatewayTx.orderId} expired or cancelled.`}
+                                  </p>
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveGatewayTx(null)}
+                                    className="px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs cursor-pointer"
+                                  >
+                                    {lang === 'ID'
+                                      ? 'Buat Pembayaran Baru'
+                                      : 'Try Again'}
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className="p-4 rounded-2xl bg-white border border-[#D4AF37]/60 space-y-3 shadow-2xs">
+                                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-extrabold">
+                                      <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                                      <span>
+                                        {lang === 'ID'
+                                          ? 'Menunggu Pembayaran...'
+                                          : 'Waiting for Payment...'}
+                                      </span>
+                                    </span>
+                                    <span className="px-2 py-0.5 rounded-md bg-stone-100 border border-stone-200 font-mono text-[10px] font-bold text-stone-700">
+                                      {activeGatewayTx.orderId}
+                                    </span>
+                                  </div>
+
+                                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-y border-stone-100 py-2.5">
+                                    <div>
+                                      <p className="text-[11px] text-stone-500">
+                                        {lang === 'ID' ? 'Pengirim' : 'Sender'}
+                                      </p>
+                                      <p className="text-xs sm:text-sm font-extrabold text-stone-900">
+                                        {activeGatewayTx.guestName}
+                                      </p>
+                                    </div>
+                                    <div className="text-right">
+                                      <p className="text-[11px] text-stone-500">
+                                        {lang === 'ID' ? 'Nominal' : 'Amount'}
+                                      </p>
+                                      <p className="text-sm sm:text-base font-extrabold text-[#8B6914]">
+                                        {activeGatewayTx.amountDisplay}
+                                      </p>
+                                    </div>
+                                  </div>
+
+                                  <p className="text-[11px] text-stone-600 leading-relaxed">
+                                    {lang === 'ID'
+                                      ? 'Selesaikan pembayaran di halaman Mayar. Status transaksi di halaman ini ditunggu otomatis setiap 3 detik hingga berhasil dan tercatat.'
+                                      : 'Complete payment on the checkout page. This page automatically checks status every 3 seconds until verified.'}
+                                  </p>
+
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {activeGatewayTx.redirectUrl && (
+                                      <a
+                                        href={activeGatewayTx.redirectUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="flex-1 min-w-[160px] py-2.5 px-3.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs inline-flex items-center justify-center gap-1.5"
+                                      >
+                                        <span>
+                                          {lang === 'ID'
+                                            ? 'Buka Halaman Bayar'
+                                            : 'Open Payment Page'}
+                                        </span>
+                                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                                      </a>
+                                    )}
+                                    <button
+                                      type="button"
+                                      disabled={isCheckingGatewayStatus}
+                                      onClick={() =>
+                                        void checkGatewayTxStatus(
+                                          activeGatewayTx.orderId
+                                        )
+                                      }
+                                      className="py-2.5 px-3.5 rounded-xl bg-[#FAF3E3] hover:bg-[#F3E5C8] text-[#8B6914] border border-[#D4AF37]/45 font-bold text-xs cursor-pointer disabled:opacity-50"
+                                    >
+                                      {isCheckingGatewayStatus
+                                        ? lang === 'ID'
+                                          ? 'Mengecek...'
+                                          : 'Checking...'
+                                        : lang === 'ID'
+                                          ? 'Cek Status'
+                                          : 'Check Status'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setActiveGatewayTx(null)}
+                                      className="py-2.5 px-3 rounded-xl border border-stone-200 hover:bg-stone-50 text-stone-600 font-semibold text-xs cursor-pointer"
+                                    >
+                                      {lang === 'ID' ? 'Ubah' : 'Change'}
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          ) : (
                           <div className="space-y-3 pt-1">
                             <div className="flex flex-wrap gap-1.5">
                               {(
                                 settings.giftGatewayConfig.presetAmounts || [
-                                  100000, 200000, 500000, 1000000,
+                                  50000, 100000, 250000, 500000,
                                 ]
                               ).map((amt) => (
                                 <button
@@ -7707,15 +7948,32 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                                 value={
                                   gatewayGiftName ||
                                   effectiveMatchedGuest?.guestName ||
-                                  ''
+                                  (guestParamName ? guestParamName.trim() : '')
                                 }
-                                onChange={(e) => setGatewayGiftName(e.target.value)}
+                                onChange={(e) => {
+                                  setGatewayGiftName(e.target.value);
+                                  if (gatewayGiftError) setGatewayGiftError('');
+                                }}
                                 placeholder={
-                                  lang === 'ID' ? 'Nama pengirim' : 'Sender name'
+                                  lang === 'ID'
+                                    ? 'Nama lengkap pengirim *'
+                                    : 'Sender full name *'
                                 }
                                 className="px-3 py-2 rounded-xl border border-stone-200 bg-white text-xs text-stone-900"
                               />
                             </div>
+
+                            <input
+                              type="text"
+                              value={gatewayGiftMessage}
+                              onChange={(e) => setGatewayGiftMessage(e.target.value)}
+                              placeholder={
+                                lang === 'ID'
+                                  ? 'Pesan / doa singkat (opsional)'
+                                  : 'Short message / wishes (optional)'
+                              }
+                              className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-xs text-stone-900"
+                            />
 
                             {gatewayGiftError && (
                               <p className="text-xs font-semibold text-rose-600">
@@ -7758,6 +8016,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                                       provider: settings.giftGatewayConfig?.provider,
                                       amount: gatewayGiftAmount,
                                       guestName: resolvedSenderName,
+                                      message: gatewayGiftMessage.trim() || undefined,
                                       coupleLabel: `${settings.groomNickname} & ${settings.brideNickname}`,
                                       returnUrl:
                                         typeof window !== 'undefined'
@@ -7773,6 +8032,15 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                                     );
                                     return;
                                   }
+                                  setActiveGatewayTx({
+                                    orderId: String(data.orderId || ''),
+                                    guestName: resolvedSenderName,
+                                    amount: gatewayGiftAmount,
+                                    amountDisplay: `Rp ${gatewayGiftAmount.toLocaleString('id-ID')}`,
+                                    redirectUrl: String(data.redirectUrl),
+                                    status: 'PENDING',
+                                    paymentType: null,
+                                  });
                                   window.open(
                                     data.redirectUrl,
                                     '_blank',
@@ -7786,16 +8054,17 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                                   setIsLaunchingGiftGateway(false);
                                 }
                               }}
-                              className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#C5A059] to-[#B68D40] hover:opacity-95 text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-xs cursor-pointer disabled:opacity-50"
+                              className="w-full py-2.5 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-xs cursor-pointer disabled:opacity-50"
                             >
-                              <ExternalLink className="w-4 h-4 shrink-0" />
+                              <ExternalLink className="w-4 h-4 text-[#D4AF37] shrink-0" />
                               <span>
                                 {isLaunchingGiftGateway
                                   ? 'Menyiapkan Pembayaran...'
-                                  : `Catat & Bayar (Rp ${gatewayGiftAmount.toLocaleString('id-ID')})`}
+                                  : `Kirim & Bayar (Rp ${gatewayGiftAmount.toLocaleString('id-ID')})`}
                               </span>
                             </button>
                           </div>
+                          )
                         ) : settings.giftGatewayConfig.paymentLinkUrl?.trim() ? (
                           <div className="space-y-2.5 pt-1">
                             <input
@@ -7880,7 +8149,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                       </div>
                     )}
 
-                  {giftCategoryFilter !== 'QRIS' &&
+                  {!hideManualGiftChannels &&
+                    giftCategoryFilter !== 'QRIS' &&
                     giftCategoryFilter !== 'WISHLIST' &&
                     displayedBankAccounts.length > 0 && (
                       <div
@@ -8105,11 +8375,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
             )}
 
             {/* QRIS & Physical Gift Card Section */}
-            {(settings.showQrisButton !== false ||
+            {((!hideManualGiftChannels && settings.showQrisButton !== false) ||
               (settings.showPhysicalGiftAddress !== false &&
                 Boolean(settings.giftShippingAddress?.trim()))) && (
               <div className="pt-4 border-t border-stone-200/80 space-y-4">
-                {settings.showQrisButton !== false && (
+                {!hideManualGiftChannels && settings.showQrisButton !== false && (
                   <div className="flex justify-center">
                     <button
                       type="button"

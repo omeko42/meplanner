@@ -78,10 +78,19 @@ export async function POST(req: NextRequest) {
       .toString('hex')
       .toUpperCase()}`;
 
-    const safeReturnUrl =
+    const rawReturnUrl =
       body?.returnUrl && body.returnUrl.startsWith(SITE_URL)
         ? body.returnUrl
         : SITE_URL;
+    let safeReturnUrl = rawReturnUrl;
+    try {
+      const parsedReturn = new URL(rawReturnUrl);
+      parsedReturn.searchParams.set('giftRef', orderId);
+      parsedReturn.hash = 'gift';
+      safeReturnUrl = parsedReturn.toString();
+    } catch {
+      safeReturnUrl = rawReturnUrl;
+    }
 
     if (provider === 'MIDTRANS') {
       const serverKey = process.env.MIDTRANS_SERVER_KEY?.trim();
