@@ -14252,7 +14252,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                                           const curr = settingsForm.giftGatewayConfig!;
                                                           const supportsApi =
                                                             nextProvider === 'MIDTRANS' ||
-                                                            nextProvider === 'XENDIT';
+                                                            nextProvider === 'XENDIT' ||
+                                                            nextProvider === 'MAYAR';
                                                           setSettingsForm({
                                                             ...settingsForm,
                                                             giftGatewayConfig: {
@@ -14305,7 +14306,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                                         {(settingsForm.giftGatewayConfig?.provider ===
                                                           'MIDTRANS' ||
                                                           settingsForm.giftGatewayConfig?.provider ===
-                                                            'XENDIT') && (
+                                                            'XENDIT' ||
+                                                          settingsForm.giftGatewayConfig?.provider ===
+                                                            'MAYAR') && (
                                                           <option value="API_CHECKOUT">
                                                             Checkout Nominal Bebas (API Server)
                                                           </option>
@@ -14347,20 +14350,30 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                                           {settingsForm.giftGatewayConfig?.provider ===
                                                           'XENDIT'
                                                             ? 'XENDIT_SECRET_KEY & XENDIT_WEBHOOK_TOKEN'
-                                                            : 'MIDTRANS_SERVER_KEY'}
+                                                            : settingsForm.giftGatewayConfig?.provider ===
+                                                                'MAYAR'
+                                                              ? 'MAYAR_API_KEY & MAYAR_WEBHOOK_TOKEN'
+                                                              : 'MIDTRANS_SERVER_KEY'}
                                                         </strong>{' '}
                                                         di pengaturan server, lalu mencatat status <strong>LUNAS</strong> otomatis via webhook.
                                                       </p>
                                                       <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-stone-50 border border-stone-200">
                                                         <span className="font-mono text-[10px] text-stone-800 truncate">
-                                                          Webhook URL: https://meplan.biz.id/api/gift/webhook
+                                                          Webhook URL:{' '}
+                                                          {settingsForm.giftGatewayConfig?.provider ===
+                                                          'MAYAR'
+                                                            ? 'https://meplan.biz.id/api/gift/webhook?provider=mayar&token=YOUR_MAYAR_WEBHOOK_TOKEN'
+                                                            : 'https://meplan.biz.id/api/gift/webhook'}
                                                         </span>
                                                         <button
                                                           type="button"
                                                           onClick={() => {
-                                                            navigator.clipboard?.writeText(
-                                                              'https://meplan.biz.id/api/gift/webhook'
-                                                            );
+                                                            const targetUrl =
+                                                              settingsForm.giftGatewayConfig
+                                                                ?.provider === 'MAYAR'
+                                                                ? 'https://meplan.biz.id/api/gift/webhook?provider=mayar&token=YOUR_MAYAR_WEBHOOK_TOKEN'
+                                                                : 'https://meplan.biz.id/api/gift/webhook';
+                                                            navigator.clipboard?.writeText(targetUrl);
                                                             showToast(
                                                               'URL Webhook disalin ke clipboard.'
                                                             );

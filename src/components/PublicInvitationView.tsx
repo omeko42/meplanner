@@ -7689,7 +7689,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
                         {settings.giftGatewayConfig.mode === 'API_CHECKOUT' &&
                         (settings.giftGatewayConfig.provider === 'MIDTRANS' ||
-                          settings.giftGatewayConfig.provider === 'XENDIT') ? (
+                          settings.giftGatewayConfig.provider === 'XENDIT' ||
+                          settings.giftGatewayConfig.provider === 'MAYAR') ? (
                           <div className="space-y-3 pt-1">
                             <div className="flex flex-wrap gap-1.5">
                               {(
