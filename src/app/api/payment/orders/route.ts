@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiError, rateLimitByIp, rejectDisallowedOrigin } from '@/lib/apiGuard';
 import { PACKAGE_CATALOG } from '@/lib/packageCatalog';
 import { verifyTurnstileToken } from '@/lib/turnstile';
-import { resolveClientIp } from '@/lib/env';
+import { resolveClientIp, SITE_URL } from '@/lib/env';
+import { serverStore } from '@/lib/serverStore';
+import type { CommercialPaymentCategory, CommercialPaymentTransaction } from '@/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -102,9 +104,136 @@ export async function POST(req: NextRequest) {
       .slice(0, 8)
       .toUpperCase()}`;
     const idempotencyKey = crypto.randomUUID();
+    const nowIso = new Date().toISOString();
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const clientId = String(body?.clientId || '').trim().slice(0, 80) || undefined;
+    const affiliateCode =
+      String(body?.affiliateCode || '').trim().slice(0, 48) || undefined;
+    const safeReturnUrl =
+      typeof body?.returnUrl === 'string' && body.returnUrl.startsWith(SITE_URL)
+        ? body.returnUrl
+        : SITE_URL;
+
+    let redirectUrl: string | undefined;
+    let gatewayPaymentRef: string | undefined;
+
+    // Optional instant hosted SaaS subscription checkout via Mayar Headless API
+    if (channelCategory === 'MAYAR' || String(body?.provider || '').toUpperCase() === 'MAYAR') {
+      const apiKey = process.env.MAYAR_API_KEY?.trim();
+      if (!apiKey) {
+        return apiError(
+          'Pembayaran instan Mayar belum aktif di server. Silakan tambahkan MAYAR_API_KEY di Vercel atau pilih QRIS / Transfer Bank.',
+          503,
+          { code: 'GATEWAY_NOT_CONFIGURED' }
+        );
+      }
+
+      const isSandbox = process.env.MAYAR_IS_SANDBOX === 'true';
+      const endpoint = isSandbox
+        ? 'https://api.mayar.io/hl/v1/payment/create'
+        : 'https://api.mayar.id/hl/v1/payment/create';
+      const rawPhone = String(body?.buyerWhatsapp || '').replace(/[^\d+]/g, '');
+      const safeMobile = rawPhone.length >= 9 ? rawPhone : '081200000000';
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          name: buyerCoupleName || buyerEmail.split('@')[0] || 'Klien MEPlanner',
+          email: buyerEmail,
+          amount: pkg.amount,
+          mobile: safeMobile,
+          redirectURL: safeReturnUrl,
+          description: `[${orderId}] Langganan MEPlanner — Paket ${pkg.name}${
+            buyerCoupleName ? ` (${buyerCoupleName})` : ''
+          }`.slice(0, 240),
+          expiredAt: expiresAt,
+        }),
+        cache: 'no-store',
+      });
+
+      const raw = (await res.json().catch(() => null)) as {
+        messages?: string;
+        message?: string;
+        data?: {
+          id?: string;
+          transactionId?: string;
+          transaction_id?: string;
+          link?: string;
+        };
+      } | null;
+
+      redirectUrl = raw?.data?.link?.trim();
+      gatewayPaymentRef =
+        raw?.data?.transactionId?.trim() ||
+        raw?.data?.transaction_id?.trim() ||
+        raw?.data?.id?.trim();
+
+      if (!res.ok || !redirectUrl) {
+        return apiError(
+          raw?.messages || raw?.message || 'Gagal membuat tautan pembayaran Mayar.',
+          502,
+          { code: 'MAYAR_ERROR' }
+        );
+      }
+    }
+
+    const mappedCategory: CommercialPaymentCategory =
+      channelCategory === 'CRYPTO' ||
+      channelCategory === 'PAYPAL' ||
+      channelCategory === 'CARD' ||
+      channelCategory === 'BANK_TRANSFER'
+        ? (channelCategory as CommercialPaymentCategory)
+        : 'QRIS';
+
+    const txRecord: CommercialPaymentTransaction = {
+      id: `pay_${Date.now().toString(36)}_${crypto.randomUUID().slice(0, 6)}`,
+      orderId,
+      idempotencyKey,
+      packageTier: (pkg.tier === 'ROYAL VIP'
+        ? 'ROYAL VIP'
+        : pkg.tier === 'EXCLUSIVE'
+          ? 'EXCLUSIVE'
+          : 'STARTER') as 'STARTER' | 'EXCLUSIVE' | 'ROYAL VIP',
+      packageId: pkg.id,
+      packageName: pkg.name,
+      affiliateCode,
+      marketLang: currency === 'USD' ? 'EN' : 'ID',
+      currency: pkg.currency === 'USD' ? 'USD' : currency === 'USD' ? 'USD' : 'IDR',
+      amountNumeric: pkg.amount,
+      amountDisplay: `Rp ${pkg.amount.toLocaleString('id-ID')}`,
+      channelId: channelCategory === 'MAYAR' ? 'mayar-saas-auto' : mappedCategory.toLowerCase(),
+      channelCategory: mappedCategory,
+      channelProviderName:
+        channelCategory === 'MAYAR' ? 'Mayar (QRIS / VA / E-Wallet)' : mappedCategory,
+      channelTargetAccount: channelCategory === 'MAYAR' ? 'Mayar API Checkout' : 'MEPlanner Billing',
+      buyerEmail,
+      buyerCoupleName: buyerCoupleName || buyerEmail,
+      buyerWhatsapp: String(body?.buyerWhatsapp || '').trim() || undefined,
+      paymentReference: gatewayPaymentRef,
+      provisionedClientId: clientId,
+      status: 'PENDING_VERIFICATION',
+      retryCount: 0,
+      expiresAt,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    try {
+      await serverStore.reconcileWithSupabase();
+      serverStore.recordCommercialOrder(txRecord);
+      await serverStore.persistStateToSupabaseDirect();
+    } catch {
+      // Do not block checkout response if background persistence retries
+    }
 
     return NextResponse.json({
       success: true,
+      redirectUrl,
       order: {
         orderId,
         idempotencyKey,
@@ -117,8 +246,8 @@ export async function POST(req: NextRequest) {
         buyerEmail,
         buyerCoupleName,
         status: 'PENDING_VERIFICATION',
-        createdAt: new Date().toISOString(),
-        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        createdAt: nowIso,
+        expiresAt,
       },
     });
   } catch (err) {

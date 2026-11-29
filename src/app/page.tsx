@@ -4602,13 +4602,11 @@ function WeddingAppContent() {
                         </label>
                         <button
                           type="button"
-                          onClick={() =>
-                            setLoginErrorMsg(
-                              loginLang === 'ID'
-                                ? 'Silakan hubungi e98.bisnis@gmail.com untuk bantuan reset kata sandi.'
-                                : 'Please contact e98.bisnis@gmail.com for password reset assistance.'
-                            )
-                          }
+                          onClick={() => {
+                            if (typeof window !== 'undefined') {
+                              window.location.href = '/reset-password';
+                            }
+                          }}
                           className="text-xs font-semibold text-[#8B6914] hover:underline cursor-pointer"
                         >
                           {loginLang === 'ID'

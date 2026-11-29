@@ -1627,10 +1627,10 @@ const FAQ_ITEMS = [
     aEn: 'Mitra Silver (11 Premium Invitations • Rp 375,000) unlocks Custom Text Branding for your WO/EO agency name. Mitra Gold (23 Premium Invitations • Rp 750,000) unlocks full White-Label Text + Custom Agency Logo Branding on all client invitations.',
   },
   {
-    qId: 'Bagaimana cara menghubungi tim resmi MEPlanner untuk bantuan teknis atau konfirmasi lisensi?',
-    qEn: 'How can I contact the official MEPlanner team for technical support or license confirmation?',
-    aId: 'Seluruh korespondensi resmi, konfirmasi bukti pembayaran lisensi, dan dukungan pelanggan MEPlanner dilayani melalui Email Resmi Gmail di e98.bisnis@gmail.com (Jam Operasional Setiap Hari 08.00 – 20.00 WIB).',
-    aEn: 'All official support, license payment confirmations, and inquiries are handled via our Official Business Gmail at e98.bisnis@gmail.com (Daily 08:00 – 20:00 WIB).',
+    qId: 'Bagaimana cara mendapatkan dukungan teknis, berkontribusi, atau bergabung Program Affiliate?',
+    qEn: 'How can I get technical support, contribute to development, or join the Affiliate Program?',
+    aId: 'Untuk dukungan lisensi resmi silakan kirim ke support@meplan.biz.id, laporan bug & saran fitur melalui GitHub Issues, kontribusi kode melalui repositori GitHub MEPlanner, serta pendaftaran Mitra Affiliate melalui bagian Program Affiliate di halaman ini.',
+    aEn: 'For official license support reach support@meplan.biz.id, report bugs or feature ideas via GitHub Issues, contribute code on the MEPlanner GitHub repository, or join our Affiliate Program from the Affiliate section below.',
   },
 ] as const;
 
@@ -2479,9 +2479,12 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
       ? rawPaypalConfig
       : 'https://www.paypal.com/ncp/payment/GJNLQTV45Y9NY';
 
-  // Official business email (e98.bisnis@gmail.com)
+  // Official domain support email (never exposes personal Gmail)
+  const rawContactEmail = primarySettings.contactBusinessEmail?.trim();
   const businessEmail =
-    primarySettings.contactBusinessEmail?.trim() || 'e98.bisnis@gmail.com';
+    rawContactEmail && rawContactEmail.toLowerCase() !== 'e98.bisnis@gmail.com'
+      ? rawContactEmail
+      : 'support@meplan.biz.id';
   const mailtoGeneralSupportUrl = `mailto:${businessEmail}?subject=${encodeURIComponent(
     lang === 'ID'
       ? 'Konsultasi & Dukungan Resmi MEPlanner — My Event Planner'
@@ -2528,21 +2531,21 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
             lang === 'ID'
               ? [
                   '1 Undangan Standar (Masa Aktif 14 Hari)',
-                  'Kuota Tamu s/d 30 Tamu Undangan',
-                  'Foto & Video Gallery Terbatas',
+                  'Maks. 30 Tamu Undangan (Terkunci Ketat)',
+                  'Maks. 4 Foto Galeri (Storage 50 MB)',
+                  '3 Tema Dasar Multi-Event',
                   'Musik Latar NCS (Built-In Royalty Free)',
                   'Ucapan & Doa + Konfirmasi RSVP Dasar',
-                  'Pilihan Tema Dasar Multi-Event',
-                  'Gift Registry & Amplop Digital Dasar',
+                  'Amplop Digital Dasar (Transfer Bank & QRIS)',
                 ]
               : [
                   '1 Standard Invitation (Active for 14 Days)',
-                  'Guest Quota up to 30 Invited Guests',
-                  'Limited Photo & Video Gallery',
-                  'NCS Background Music (Royalty-Free)',
+                  'Up to 30 Invited Guests (Strictly Enforced)',
+                  'Up to 4 Gallery Photos (50 MB Storage)',
+                  '3 Basic Multi-Event Themes',
+                  'NCS Background Music (Built-In Royalty-Free)',
                   'Guestbook Wishes & Basic RSVP',
-                  'Basic Multi-Event Theme Selection',
-                  'Basic Gift Registry & Digital Envelope',
+                  'Basic Digital Envelope (Bank Transfer & QRIS)',
                 ],
         },
         {
@@ -2551,8 +2554,8 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
           simTier: 'EXCLUSIVE' as const,
           badge:
             lang === 'ID'
-              ? '★ PALING FAVORIT • PREMIUM'
-              : '★ MOST FAVORITE • PREMIUM',
+              ? 'PALING FAVORIT • PREMIUM'
+              : 'MOST FAVORITE • PREMIUM',
           name: 'Premium',
           subtitle:
             lang === 'ID'
@@ -2576,30 +2579,24 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
           features:
             lang === 'ID'
               ? [
-                  'Upgrade 1 Undangan Premium',
-                  'Undangan Aktif Selamanya (Sekali Bayar)',
-                  'Unlimited Kuota Tamu',
-                  'Unlimited Foto & Video Gallery',
-                  'Musik Latar (NCS / Spotify / YouTube / MP3)',
-                  'Ucapan & Doa + Premium RSVP',
-                  'Bebas Pilih Semua Tema Premium (31+ Tema)',
-                  'Link Live Streaming',
-                  'Kado Cashless / Donasi & Gift Registry',
-                  'Layar Penerima Tamu (Guest Reception)',
-                  'Story Instagram',
+                  '1 Undangan Premium (Aktif Selamanya)',
+                  'Unlimited Kuota Tamu & Broadcast WA',
+                  'Unlimited Foto Galeri (Storage 250 MB)',
+                  'Buka Semua 31+ Tema Premium Multi-Event',
+                  'Musik Latar Kustom (NCS / YouTube / MP3)',
+                  'Link Live Streaming & Kartu Story Instagram',
+                  'Amplop Digital & Buku Kas Kado Cloud (CSV)',
+                  'Layar Penerima Tamu & Check-In QR',
                 ]
               : [
-                  'Upgrade 1 Premium Invitation',
-                  'Active Forever (One-Time Payment)',
-                  'Unlimited Guest Quota',
-                  'Unlimited Photo & Video Gallery',
-                  'Background Music (NCS / Spotify / YouTube / MP3)',
-                  'Guestbook Wishes + Premium RSVP',
-                  'Unlock All 31+ Premium Multi-Event Themes',
-                  'Live Streaming Link Integration',
-                  'Cashless Gift / Donation & Gift Registry',
-                  'Guest Reception Check-In Screen',
-                  'Instagram Story Template',
+                  '1 Premium Invitation (Active Forever)',
+                  'Unlimited Guest Quota & WA Broadcast',
+                  'Unlimited Gallery Photos (250 MB Storage)',
+                  'Unlock All 31+ Multi-Event Premium Themes',
+                  'Custom Background Music (NCS / YouTube / MP3)',
+                  'Live Streaming Link & Instagram Story Card',
+                  'Digital Envelope & Cloud Gift Ledger (CSV)',
+                  'Guest Reception & QR Check-In Screen',
                 ],
         },
         {
@@ -2608,8 +2605,8 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
           simTier: 'EXCLUSIVE' as const,
           badge:
             lang === 'ID'
-              ? '💼 UNTUK 2 ACARA • BUSINESS'
-              : '💼 FOR 2 EVENTS • BUSINESS',
+              ? 'UNTUK 2 ACARA • BUSINESS'
+              : 'FOR 2 EVENTS • BUSINESS',
           name: 'Business',
           subtitle:
             lang === 'ID'
@@ -2633,34 +2630,18 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
           features:
             lang === 'ID'
               ? [
-                  'Upgrade Premium +1 Undangan (2 Undangan Premium dalam 1 Akun)',
-                  'Undangan Aktif Selamanya',
-                  'Unlimited Kuota Tamu & Blast WA',
-                  'Unlimited Foto & Video Gallery',
-                  'Ucapan & Doa',
-                  'Bebas Pilih Tema Premium',
-                  'Link Streaming',
-                  'Kado Cashless / Donasi & Gift Registry',
-                  'Layar Penerima Tamu',
-                  'Story Instagram',
-                  'Premium RSVP & Open Registration',
-                  'Full Event Planner (Budget, Vendor & Checklist)',
-                  'Mitra Bronze',
+                  '2 Undangan Premium dalam 1 Akun (Aktif Selamanya)',
+                  'Semua Fitur Premium (Unlimited Tamu, Galeri & 31+ Tema)',
+                  'Full Event Planner (Ringkasan, Checklist & Anggaran)',
+                  'Ekspor Laporan Excel (.xlsx), Word & PDF',
+                  'Storage 500 MB & Status Mitra Bronze',
                 ]
               : [
-                  'Upgrade Premium +1 Invitation (2 Premium Invitations in 1 Account)',
-                  'Invitations Active Forever',
-                  'Unlimited Guest Quota & 1-Click WA Blast',
-                  'Unlimited Photo & Video Gallery',
-                  'Guestbook Wishes & Moderation',
-                  'Unlock All Premium Themes',
-                  'Live Streaming Link',
-                  'Cashless Gift / Donation & Gift Registry',
-                  'Guest Reception Screen',
-                  'Instagram Story Template',
-                  'Premium RSVP & Open Registration',
-                  'Full Event Planner (Budget, Vendor & Checklist)',
-                  'Mitra Bronze Partner Status',
+                  '2 Premium Invitations in 1 Account (Active Forever)',
+                  'All Premium Features (Unlimited Guests, Gallery & 31+ Themes)',
+                  'Full Event Planner (Readiness, Checklist & Budget)',
+                  'Export Reports to Excel (.xlsx), Word & PDF',
+                  '500 MB Storage & Mitra Bronze Status',
                 ],
         },
         {
@@ -2669,8 +2650,8 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
           simTier: 'ROYAL VIP' as const,
           badge:
             lang === 'ID'
-              ? '🏛️ 5 UNDANGAN • ENTERPRISE'
-              : '🏛️ 5 INVITATIONS • ENTERPRISE',
+              ? '5 UNDANGAN • ENTERPRISE'
+              : '5 INVITATIONS • ENTERPRISE',
           name: 'Enterprise',
           subtitle:
             lang === 'ID'
@@ -2694,26 +2675,18 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
           features:
             lang === 'ID'
               ? [
-                  'Upgrade Premium +4 Undangan (5 Undangan Premium)',
-                  'Undangan Aktif Selamanya',
-                  'Unlimited Kuota Tamu',
-                  'Foto & Video Gallery + Video Background HD',
-                  'Ucapan & Doa + Moderasi Komentar Real-Time',
-                  'Tema Premium Multi-Event',
-                  'Link Streaming',
-                  'Kado Cashless Global (Bank, QRIS, PayPal, Crypto USDT)',
-                  'Layar Penerima Tamu & Check-In Management',
+                  '5 Undangan Premium dalam 1 Akun (Aktif Selamanya)',
+                  'Semua Fitur Business + Manajemen Akun Tim Panitia',
+                  'Video Background HD & Moderasi Komentar Real-Time',
+                  'Amplop Digital Global (Bank, QRIS, PayPal & Crypto USDT)',
+                  'Storage 1 GB & Pencadangan Cloud Otomatis',
                 ]
               : [
-                  'Upgrade Premium +4 Invitations (5 Premium Invitations)',
-                  'Invitations Active Forever',
-                  'Unlimited Guest Quota',
-                  'Photo & Video Gallery + 25MB HD Video Background',
-                  'Guestbook Wishes + Real-Time Comment Moderation',
-                  'All Multi-Event Premium Themes',
-                  'Live Streaming Link',
-                  'Global Cashless Gift (Bank, QRIS, PayPal, Crypto USDT)',
-                  'Guest Reception & Check-In Management',
+                  '5 Premium Invitations in 1 Account (Active Forever)',
+                  'All Business Features + Committee Team Accounts',
+                  'HD Video Background & Real-Time Comment Moderation',
+                  'Global Digital Envelope (Bank, QRIS, PayPal & Crypto USDT)',
+                  '1 GB Storage & Automated Cloud Backup',
                 ],
         },
         {
@@ -2722,8 +2695,8 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
           simTier: 'ROYAL VIP' as const,
           badge:
             lang === 'ID'
-              ? '✨ 11 UNDANGAN WO/EO • MITRA - SILVER'
-              : '✨ 11 INVITATIONS WO/EO • MITRA - SILVER',
+              ? '11 UNDANGAN WO/EO • MITRA SILVER'
+              : '11 INVITATIONS WO/EO • MITRA SILVER',
           name: 'Mitra - Silver',
           subtitle:
             lang === 'ID'
@@ -2747,28 +2720,16 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
           features:
             lang === 'ID'
               ? [
-                  'Upgrade Premium +10 Undangan (11 Undangan Premium)',
-                  'Undangan Aktif Selamanya',
-                  'Unlimited Kuota Tamu',
-                  'Foto & Video Gallery',
-                  'Ucapan & Doa',
-                  'Tema Premium',
-                  'Link Streaming',
-                  'Kado Cashless / Donasi',
-                  'Layar Penerima Tamu',
-                  '✨ Branding Teks (White-Label Nama WO/EO)',
+                  '11 Workspace Undangan Klien (Aktif Selamanya)',
+                  'White-Label Branding Teks Nama WO/EO di Footer',
+                  'Semua Fitur Enterprise (Unlimited Tamu, Panitia & Anggaran)',
+                  'Storage 2 GB & Dashboard Multi-Klien WO/EO',
                 ]
               : [
-                  'Upgrade Premium +10 Invitations (11 Premium Invitations)',
-                  'Invitations Active Forever',
-                  'Unlimited Guest Quota',
-                  'Photo & Video Gallery',
-                  'Guestbook Wishes',
-                  'All Premium Themes',
-                  'Live Streaming Link',
-                  'Cashless Gift / Donation',
-                  'Guest Reception Screen',
-                  '✨ Custom Text Branding (White-Label WO/EO Name)',
+                  '11 Client Invitation Workspaces (Active Forever)',
+                  'White-Label Agency Name Text Branding on Footer',
+                  'All Enterprise Features (Unlimited Guests, Team & Budget)',
+                  '2 GB Storage & Multi-Client WO/EO Dashboard',
                 ],
         },
         {
@@ -2777,8 +2738,8 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
           simTier: 'ROYAL VIP' as const,
           badge:
             lang === 'ID'
-              ? '👑 23 UNDANGAN AGENSI • MITRA - GOLD'
-              : '👑 23 INVITATIONS AGENCY • MITRA - GOLD',
+              ? '23 UNDANGAN AGENSI • MITRA GOLD'
+              : '23 INVITATIONS AGENCY • MITRA GOLD',
           name: 'Mitra - Gold',
           subtitle:
             lang === 'ID'
@@ -2802,30 +2763,16 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
           features:
             lang === 'ID'
               ? [
-                  'Upgrade Premium +22 Undangan (23 Undangan Premium)',
-                  'Undangan Aktif Selamanya',
-                  'Unlimited Kuota Tamu',
-                  'Foto & Video Gallery',
-                  'Ucapan & Doa',
-                  'Tema Premium',
-                  'Link Streaming',
-                  'Kado Cashless / Donasi',
-                  'Layar Penerima Tamu',
-                  '✨ Branding Teks (White-Label Nama WO/EO)',
-                  '👑 Branding Logo (White-Label Logo WO/EO Sendiri)',
+                  '23 Workspace Undangan Klien (Aktif Selamanya)',
+                  'Full White-Label: Branding Teks + Logo Kustom WO/EO',
+                  'Semua Fitur Enterprise, Event Planner & Layar Tamu VIP',
+                  'Storage 5 GB & Prioritas Dukungan Agensi',
                 ]
               : [
-                  'Upgrade Premium +22 Invitations (23 Premium Invitations)',
-                  'Invitations Active Forever',
-                  'Unlimited Guest Quota',
-                  'Photo & Video Gallery',
-                  'Guestbook Wishes',
-                  'All Premium Themes',
-                  'Live Streaming Link',
-                  'Cashless Gift / Donation',
-                  'Guest Reception Screen',
-                  '✨ Custom Text Branding (White-Label WO/EO Name)',
-                  '👑 Custom Logo Branding (Your Own WO/EO Agency Logo)',
+                  '23 Client Invitation Workspaces (Active Forever)',
+                  'Full White-Label: Custom Agency Text + Logo Branding',
+                  'All Enterprise, Event Planner & VIP Reception Features',
+                  '5 GB Storage & Priority Agency Support',
                 ],
         },
       ] as const,
@@ -8049,15 +7996,17 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
 
                   <div className="pt-2 border-t border-stone-200/80 flex flex-col gap-2.5">
                     <a
-                      href={mailtoGeneralSupportUrl}
+                      href="https://github.com/omeko42/meplanner/issues"
+                      target="_blank"
+                      rel="noreferrer"
                       className="w-full py-3 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs inline-flex items-center justify-center gap-2 shadow-2xs transition-all"
                     >
-                      <Mail className="w-4 h-4 shrink-0" />
                       <span>
                         {lang === 'ID'
-                          ? `Hubungi CS Resmi: ${businessEmail}`
-                          : `Contact Official CS: ${businessEmail}`}
+                          ? 'Pusat Bantuan & Laporan Bug (GitHub)'
+                          : 'Help Center & Issue Tracker (GitHub)'}
                       </span>
+                      <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
                     </a>
                     <button
                       type="button"
@@ -8071,6 +8020,95 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                           : 'Create Free Invitation Now'}
                       </span>
                     </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Ecosystem: Program Affiliate & Kontribusi Open-Source GitHub */}
+              <div
+                id="affiliate"
+                className="scroll-mt-24 pt-4 grid grid-cols-1 md:grid-cols-2 gap-4"
+              >
+                <div className="rounded-3xl border border-[#D4AF37]/40 bg-gradient-to-br from-[#FFFDF9] via-[#FAF6EE] to-[#F3E9D2]/60 p-6 sm:p-7 flex flex-col justify-between gap-4 shadow-2xs">
+                  <div className="space-y-2">
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white border border-[#D4AF37]/45 font-mono text-[10px] font-bold uppercase tracking-wider text-[#8B6914]">
+                      {lang === 'ID'
+                        ? 'PROGRAM AFFILIATE & MITRA EO'
+                        : 'AFFILIATE & EO PARTNER PROGRAM'}
+                    </span>
+                    <h3 className="font-editorial text-xl sm:text-2xl font-bold text-stone-900">
+                      {lang === 'ID'
+                        ? 'Komisi 20% untuk Setiap Referensi Lisensi'
+                        : 'Earn 20% Commission on Every License Referral'}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
+                      {lang === 'ID'
+                        ? 'Cocok untuk Wedding Organizer, Event Organizer, fotografer, vendor cetak, maupun kreator konten. Bagikan tautan referensi Anda dan dapatkan komisi otomatis setiap kali klien mengaktifkan paket berbayar.'
+                        : 'Built for Wedding Organizers, Event Planners, photographers, print vendors, and creators. Share your referral link and earn commission on every paid license upgrade.'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => openGoogleOnboardingModal('MITRA_SILVER')}
+                      className="px-4 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <span>
+                        {lang === 'ID'
+                          ? 'Gabung Program Affiliate'
+                          : 'Join Affiliate Program'}
+                      </span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
+                    <a
+                      href="#paket"
+                      className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#FAF3E3] border border-[#D4AF37]/45 text-[#8B6914] font-bold text-xs transition-colors"
+                    >
+                      {lang === 'ID' ? 'Lihat Paket Mitra' : 'View Partner Tiers'}
+                    </a>
+                  </div>
+                </div>
+
+                <div className="rounded-3xl border border-stone-800 bg-[#0D1117] text-zinc-200 p-6 sm:p-7 flex flex-col justify-between gap-4 shadow-sm">
+                  <div className="space-y-2">
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 font-mono text-[10px] font-bold uppercase tracking-wider text-[#D4AF37]">
+                      {lang === 'ID'
+                        ? 'KONTRIBUSI PENGEMBANGAN'
+                        : 'OPEN DEVELOPMENT'}
+                    </span>
+                    <h3 className="font-editorial text-xl sm:text-2xl font-bold text-white">
+                      {lang === 'ID'
+                        ? 'Ikut Kembangkan MEPlanner di GitHub'
+                        : 'Contribute to MEPlanner on GitHub'}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                      {lang === 'ID'
+                        ? 'Tertarik membantu pengembangan fitur, desain tema undangan baru, atau melaporkan bug? Bergabung langsung di repositori GitHub resmi melalui Pull Request dan Issues.'
+                        : 'Interested in building new features, designing invitation themes, or squashing bugs? Collaborate directly on our GitHub repository via Pull Requests and Issues.'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                    <a
+                      href="https://github.com/omeko42/meplanner"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-4 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#E6C76B] text-stone-950 font-bold text-xs inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <span>
+                        {lang === 'ID' ? 'Buka Repositori GitHub' : 'Open GitHub Repo'}
+                      </span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </a>
+                    <a
+                      href="https://github.com/omeko42/meplanner/issues"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-xs inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <span>
+                        {lang === 'ID' ? 'Laporkan Bug / Saran' : 'Submit Issue / Idea'}
+                      </span>
+                    </a>
                   </div>
                 </div>
               </div>
@@ -8824,11 +8862,17 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                   : 'Exclusive digital invitations, VIP guestbook & RSVP, WhatsApp broadcast, and event planning in one workspace.'}
               </p>
               <a
-                href={mailtoGeneralSupportUrl}
+                href="https://github.com/omeko42/meplanner"
+                target="_blank"
+                rel="noreferrer"
                 className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#D4AF37] transition hover:text-[#E8CB6B]"
               >
-                <Mail className="w-3.5 h-3.5" />
-                <span>{businessEmail}</span>
+                <span>
+                  {lang === 'ID'
+                    ? 'Kontribusi Pengembangan di GitHub'
+                    : 'Contribute to Development on GitHub'}
+                </span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
               </a>
             </div>
 
@@ -8901,11 +8945,13 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                 </li>
                 <li>
                   <a
-                    href={`mailto:${businessEmail}?subject=Partnership%20MEPlanner`}
+                    href="#affiliate"
                     className="inline-flex items-center gap-1 transition hover:text-white"
                   >
                     <span>
-                      {lang === 'ID' ? 'Become a Partner' : 'Become a Partner'}
+                      {lang === 'ID'
+                        ? 'Program Affiliate & Mitra EO'
+                        : 'Affiliate & EO Partner Program'}
                     </span>
                     <ArrowUpRight className="w-3 h-3" />
                   </a>
@@ -8925,10 +8971,10 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
               </ul>
             </div>
 
-            {/* Kontak */}
+            {/* Dukungan */}
             <div className="space-y-2.5 lg:col-span-2">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                {lang === 'ID' ? 'Kontak' : 'Contact'}
+                {lang === 'ID' ? 'Dukungan' : 'Support'}
               </p>
               <ul className="space-y-2 text-[12px] text-zinc-400">
                 <li>
@@ -8941,21 +8987,23 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                 </li>
                 <li>
                   <a
-                    href="https://www.linkedin.com/in/omeko42"
+                    href="https://github.com/omeko42/meplanner/discussions"
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 transition hover:text-white"
                   >
-                    <span>LinkedIn (omeko42)</span>
+                    <span>
+                      {lang === 'ID' ? 'Forum Diskusi GitHub' : 'GitHub Discussions'}
+                    </span>
                     <ArrowUpRight className="w-3 h-3" />
                   </a>
                 </li>
                 <li>
                   <a
-                    href={`mailto:${businessEmail}?subject=Kemitraan%20%26%20Media%20MEPlanner`}
+                    href="#faq"
                     className="transition hover:text-white"
                   >
-                    {lang === 'ID' ? 'Kemitraan & Media' : 'Partnerships & Media'}
+                    {lang === 'ID' ? 'Pusat Bantuan & FAQ' : 'Help Center & FAQ'}
                   </a>
                 </li>
                 <li className="text-zinc-500">Indonesia &middot; WIB</li>

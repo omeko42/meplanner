@@ -90,6 +90,8 @@ export async function POST(req: NextRequest) {
         data.transactionId || data.transaction_id || data.id || ''
       ).trim();
       const description = String(data.description || data.productDescription || '').trim();
+      const saasOrderMatch = description.match(/\[(ORD-[A-Z0-9-]+)\]/i);
+      const saasOrderId = saasOrderMatch ? saasOrderMatch[1].toUpperCase() : '';
       const embeddedRefMatch = description.match(/\[(GIFT-[A-Z0-9-]+)\]/i);
       const embeddedOrderRef = embeddedRefMatch ? embeddedRefMatch[1].toUpperCase() : '';
       const lookupRef = embeddedOrderRef || txId;
@@ -111,6 +113,25 @@ export async function POST(req: NextRequest) {
 
       if (isPaid) {
         await serverStore.reconcileWithSupabase();
+
+        // 1. Check SaaS Subscription Upgrade Order ([ORD-...]) first — separate from Guest Gifts!
+        const upgradedSaasOrder = serverStore.markCommercialOrderPaidByWebhook({
+          orderId: saasOrderId || undefined,
+          referenceNo: txId || undefined,
+          verifiedBy: 'Mayar Webhook',
+        });
+        if (upgradedSaasOrder) {
+          await serverStore.persistStateToSupabaseDirect();
+          return NextResponse.json({
+            success: true,
+            provider: 'MAYAR',
+            kind: 'SAAS_SUBSCRIPTION',
+            orderRef: upgradedSaasOrder.orderId,
+            processedStatus: 'PAID_VERIFIED',
+          });
+        }
+
+        // 2. Otherwise process as Guest Digital Envelope / Gift Transaction
         const updated = lookupRef
           ? serverStore.updateGiftTransactionStatus({
               orderRef: lookupRef,

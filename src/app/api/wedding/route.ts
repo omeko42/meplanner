@@ -4,6 +4,7 @@ import { isPrivilegedDefaultOrSuperUser, verifyAdminRequest } from '@/lib/auth';
 import { apiError, rateLimitByIp, rejectDisallowedOrigin } from '@/lib/apiGuard';
 import { verifyTurnstileToken } from '@/lib/turnstile';
 import { resolveClientIp } from '@/lib/env';
+import { resolvePackageCapabilities } from '@/lib/packageCatalog';
 
 export const dynamic = 'force-dynamic';
 
@@ -139,6 +140,27 @@ export async function POST(req: NextRequest) {
       }
 
       case 'UPSERT_GUEST': {
+        // Server-side quota enforcement: Paket Gratis is strictly capped at 30 guests
+        const isCreatingNewGuest = !payload?.id;
+        const isSuperadminCaller = adminSession?.role === 'SUPERADMIN';
+        if (isCreatingNewGuest && !isSuperadminCaller) {
+          const currentState = serverStore.getFullState(true);
+          const rawTier =
+            currentState.settings.subscriptionPackageId ||
+            (currentState.settings as { wevPackageId?: string }).wevPackageId ||
+            'GRATIS';
+          const caps = resolvePackageCapabilities(rawTier);
+          if (
+            Number.isFinite(caps.maxGuests) &&
+            currentState.guests.length >= caps.maxGuests
+          ) {
+            return apiError(
+              `Kuota ${caps.packageName} dibatasi maksimal ${caps.maxGuests} tamu undangan. Silakan upgrade ke Paket Premium untuk kuota tamu tak terbatas.`,
+              403,
+              { code: 'GUEST_QUOTA_EXCEEDED' }
+            );
+          }
+        }
         const guest = serverStore.upsertGuest(payload);
         return NextResponse.json({
           success: true,

@@ -286,16 +286,20 @@ function normalizeParsedState(
   ) {
     mergedSettings.contactWhatsappNumber = '';
   }
-  if (!mergedSettings.contactBusinessEmail) {
-    mergedSettings.contactBusinessEmail = 'e98.bisnis@gmail.com';
+  if (
+    !mergedSettings.contactBusinessEmail ||
+    mergedSettings.contactBusinessEmail.trim().toLowerCase() === 'e98.bisnis@gmail.com'
+  ) {
+    mergedSettings.contactBusinessEmail = 'support@meplan.biz.id';
   }
   if (
     mergedSettings.commercialBankTransferInfo &&
     (/895[\s-]*3399[\s-]*69492/.test(mergedSettings.commercialBankTransferInfo) ||
-      /Konfirmasi via WA/i.test(mergedSettings.commercialBankTransferInfo))
+      /Konfirmasi via WA/i.test(mergedSettings.commercialBankTransferInfo) ||
+      /e98\.bisnis@gmail\.com/i.test(mergedSettings.commercialBankTransferInfo))
   ) {
     mergedSettings.commercialBankTransferInfo =
-      'BCA / Mandiri / BRI / BNI (Konfirmasi via Email Resmi Gmail: e98.bisnis@gmail.com)';
+      'BCA / Mandiri / BRI / BNI (Konfirmasi di Dashboard / support@meplan.biz.id)';
   }
 
   // Purge any accidental non-superadmin / test workspaces so they never bloat JSON
