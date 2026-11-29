@@ -19,13 +19,16 @@ function timingSafeHexEqual(a: string, b: string): boolean {
  * Official Payment Gateway Notification / Webhook receiver for:
  *  - Midtrans HTTP Notification (SHA-512 signature_key verification)
  *  - Xendit Invoice Callback (x-callback-token verification)
+ *  - Mayar Webhook (payment.received / testing with MAYAR_WEBHOOK_TOKEN)
  *
- * Configure this URL in Midtrans / Xendit Dashboard:
- *   https://meplan.biz.id/api/gift/webhook
+ * Configure this URL in Dashboard:
+ *  - Midtrans / Xendit: https://meplan.biz.id/api/gift/webhook
+ *  - Mayar:             https://meplan.biz.id/api/gift/webhook?provider=mayar&token=<MAYAR_WEBHOOK_TOKEN>
  *
  * Required server env vars:
  *  - Midtrans: MIDTRANS_SERVER_KEY
  *  - Xendit:   XENDIT_WEBHOOK_TOKEN
+ *  - Mayar:    MAYAR_WEBHOOK_TOKEN
  */
 export async function POST(req: NextRequest) {
   try {
@@ -37,7 +40,127 @@ export async function POST(req: NextRequest) {
     }
 
     const payload = rawBody as Record<string, unknown>;
+    const providerQuery = req.nextUrl.searchParams.get('provider')?.trim().toLowerCase();
+    const mayarTokenParam =
+      req.nextUrl.searchParams.get('token')?.trim() ||
+      req.headers.get('x-mayar-token')?.trim() ||
+      '';
     const xenditTokenHeader = req.headers.get('x-callback-token')?.trim();
+
+    // -------------------------------------------------------------------------
+    // 0. MAYAR WEBHOOK (payment.received / testing)
+    // -------------------------------------------------------------------------
+    const isMayarPayload =
+      providerQuery === 'mayar' ||
+      (typeof payload.event === 'string' &&
+        (payload.event.startsWith('payment.') || payload.event === 'testing'));
+
+    if (isMayarPayload) {
+      const expectedMayarToken = process.env.MAYAR_WEBHOOK_TOKEN?.trim();
+      if (!expectedMayarToken) {
+        return apiError(
+          'MAYAR_WEBHOOK_TOKEN belum dikonfigurasi di server.',
+          503,
+          { code: 'WEBHOOK_NOT_CONFIGURED' }
+        );
+      }
+
+      const providedToken = mayarTokenParam || xenditTokenHeader || '';
+      if (!providedToken || !timingSafeHexEqual(providedToken, expectedMayarToken)) {
+        return apiError('Token webhook Mayar tidak valid.', 401, {
+          code: 'INVALID_WEBHOOK_SIGNATURE',
+        });
+      }
+
+      const eventName = String(payload.event || '').trim().toLowerCase();
+      if (eventName === 'testing') {
+        return NextResponse.json({
+          success: true,
+          provider: 'MAYAR',
+          processedStatus: 'TEST_OK',
+        });
+      }
+
+      const data =
+        payload.data && typeof payload.data === 'object'
+          ? (payload.data as Record<string, unknown>)
+          : {};
+      const statusStr = String(data.status || '').trim().toLowerCase();
+      const txId = String(
+        data.transactionId || data.transaction_id || data.id || ''
+      ).trim();
+      const description = String(data.description || data.productDescription || '').trim();
+      const embeddedRefMatch = description.match(/\[(GIFT-[A-Z0-9-]+)\]/i);
+      const embeddedOrderRef = embeddedRefMatch ? embeddedRefMatch[1].toUpperCase() : '';
+      const lookupRef = embeddedOrderRef || txId;
+      const clientParam =
+        req.nextUrl.searchParams.get('client')?.trim() || 'client-utama';
+      const customerName =
+        String(data.customerName || data.name || 'Tamu Mayar').trim() || 'Tamu Mayar';
+      const amountNum = Math.max(0, Math.round(Number(data.amount) || 0));
+      const paymentMethod = String(
+        data.paymentMethod || data.payment_method || 'Mayar'
+      ).trim();
+
+      const isPaid =
+        eventName === 'payment.received' &&
+        (statusStr === '' ||
+          statusStr === 'success' ||
+          statusStr === 'paid' ||
+          statusStr === 'settled');
+
+      if (isPaid) {
+        await serverStore.reconcileWithSupabase();
+        const updated = lookupRef
+          ? serverStore.updateGiftTransactionStatus({
+              orderRef: lookupRef,
+              clientId: clientParam,
+              status: 'PAID_VERIFIED',
+              verifiedBy: 'Mayar Webhook',
+              referenceNo: txId || lookupRef,
+              gatewayPaymentType: paymentMethod,
+            })
+          : null;
+
+        // If paid directly via PayMe Link (e.g. mayar.to/omeko42) with no prior PENDING checkout row, auto-record as PAID_VERIFIED!
+        if (!updated && amountNum > 0) {
+          const created = serverStore.recordGiftTransaction({
+            clientId: clientParam,
+            orderRef:
+              embeddedOrderRef ||
+              (txId ? `MAYAR-${txId.slice(0, 10).toUpperCase()}` : undefined),
+            guestName: customerName,
+            channel: 'MAYAR',
+            providerLabel: 'Mayar (PayMe / Checkout)',
+            amount: amountNum,
+            amountDisplay: `Rp ${amountNum.toLocaleString('id-ID')}`,
+            currency: 'IDR',
+            note: description || undefined,
+            referenceNo: txId || undefined,
+            status: 'PAID_VERIFIED',
+            gatewayOrderId: txId || undefined,
+            gatewayPaymentType: paymentMethod,
+          });
+          serverStore.updateGiftTransactionStatus({
+            id: created.id,
+            clientId: clientParam,
+            status: 'PAID_VERIFIED',
+            verifiedBy: 'Mayar Webhook',
+            referenceNo: txId || created.orderRef,
+            gatewayPaymentType: paymentMethod,
+          });
+        }
+
+        await serverStore.persistStateToSupabaseDirect();
+      }
+
+      return NextResponse.json({
+        success: true,
+        provider: 'MAYAR',
+        orderRef: lookupRef || 'DIRECT_PAYME',
+        processedStatus: isPaid ? 'PAID_VERIFIED' : 'IGNORED',
+      });
+    }
 
     // -------------------------------------------------------------------------
     // 1. XENDIT INVOICE CALLBACK

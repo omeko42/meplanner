@@ -14,6 +14,7 @@ const ALLOWED_CHANNELS = new Set<GiftTransactionChannel>([
   'PHYSICAL_GIFT',
   'MIDTRANS',
   'XENDIT',
+  'MAYAR',
   'PAYMENT_LINK',
 ]);
 

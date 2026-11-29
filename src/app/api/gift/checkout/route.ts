@@ -10,11 +10,13 @@ export const dynamic = 'force-dynamic';
  * POST /api/gift/checkout
  *
  * Creates a real hosted checkout session for "Amplop Digital & Tanda Kasih"
- * via Midtrans Snap API or Xendit Invoice API using server-held credentials.
+ * via Midtrans Snap API, Xendit Invoice API, or Mayar Headless API using
+ * server-held credentials.
  *
  * Required Vercel env vars (server-only, never NEXT_PUBLIC_*):
  *  - Midtrans: MIDTRANS_SERVER_KEY (+ optional MIDTRANS_IS_PRODUCTION=true)
  *  - Xendit:   XENDIT_SECRET_KEY
+ *  - Mayar:    MAYAR_API_KEY (+ optional MAYAR_IS_SANDBOX=true)
  */
 export async function POST(req: NextRequest) {
   try {
@@ -42,6 +44,8 @@ export async function POST(req: NextRequest) {
       provider?: string;
       amount?: number;
       guestName?: string;
+      guestEmail?: string;
+      guestPhone?: string;
       message?: string;
       coupleLabel?: string;
       returnUrl?: string;
@@ -234,8 +238,107 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    if (provider === 'MAYAR') {
+      const apiKey = process.env.MAYAR_API_KEY?.trim();
+      if (!apiKey) {
+        return apiError(
+          'Mayar API belum aktif di server. Tambahkan MAYAR_API_KEY di Vercel atau gunakan mode Tautan Pembayaran (PayMe Link).',
+          503,
+          { code: 'GATEWAY_NOT_CONFIGURED' }
+        );
+      }
+
+      const isSandbox = process.env.MAYAR_IS_SANDBOX === 'true';
+      const endpoint = isSandbox
+        ? 'https://api.mayar.io/hl/v1/payment/create'
+        : 'https://api.mayar.id/hl/v1/payment/create';
+
+      const rawEmail = String(body?.guestEmail || '').trim();
+      const safeEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)
+        ? rawEmail
+        : 'tamu@meplan.biz.id';
+      const rawPhone = String(body?.guestPhone || '').replace(/[^\d+]/g, '');
+      const safeMobile = rawPhone.length >= 9 ? rawPhone : '081200000000';
+      const expiredAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      const description = `[${orderId}] Tanda Kasih untuk ${coupleLabel}${
+        note ? ` — ${note}` : ''
+      }`.slice(0, 240);
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          name: guestName,
+          email: safeEmail,
+          amount,
+          mobile: safeMobile,
+          redirectURL: safeReturnUrl,
+          description,
+          expiredAt,
+        }),
+        cache: 'no-store',
+      });
+
+      const raw = (await res.json().catch(() => null)) as {
+        statusCode?: number;
+        messages?: string;
+        message?: string;
+        data?: {
+          id?: string;
+          transactionId?: string;
+          transaction_id?: string;
+          link?: string;
+        };
+      } | null;
+
+      const payLink = raw?.data?.link?.trim();
+      const mayarTxId =
+        raw?.data?.transactionId?.trim() ||
+        raw?.data?.transaction_id?.trim() ||
+        raw?.data?.id?.trim() ||
+        orderId;
+
+      if (!res.ok || !payLink) {
+        return apiError(
+          raw?.messages ||
+            raw?.message ||
+            'Gagal membuat tautan pembayaran Mayar.',
+          502,
+          { code: 'MAYAR_ERROR' }
+        );
+      }
+
+      await serverStore.reconcileWithSupabase();
+      serverStore.recordGiftTransaction({
+        clientId,
+        orderRef: orderId,
+        guestName,
+        invitationCode,
+        channel: 'MAYAR',
+        providerLabel: 'Mayar Checkout',
+        amount,
+        amountDisplay: `Rp ${amount.toLocaleString('id-ID')}`,
+        currency: 'IDR',
+        note: note || undefined,
+        status: 'PENDING',
+        gatewayOrderId: mayarTxId,
+      });
+      await serverStore.persistStateToSupabaseDirect();
+
+      return NextResponse.json({
+        success: true,
+        provider: 'MAYAR',
+        orderId,
+        redirectUrl: payLink,
+      });
+    }
+
     return apiError(
-      'Provider API checkout langsung hanya mendukung Midtrans atau Xendit. Untuk Konvert.id / Levelwise / Mayar / Saweria gunakan mode Tautan Pembayaran.',
+      'Provider API checkout langsung mendukung Midtrans, Xendit, atau Mayar. Untuk Konvert.id / Levelwise / Saweria gunakan mode Tautan Pembayaran.',
       400,
       { code: 'UNSUPPORTED_API_PROVIDER' }
     );

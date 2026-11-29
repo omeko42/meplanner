@@ -195,6 +195,7 @@ export type GiftTransactionChannel =
   | 'PHYSICAL_GIFT'
   | 'MIDTRANS'
   | 'XENDIT'
+  | 'MAYAR'
   | 'PAYMENT_LINK';
 
 export interface GiftTransactionRecord {
