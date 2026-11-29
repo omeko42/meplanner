@@ -1622,6 +1622,42 @@ export const serverStore = {
     return record;
   },
 
+  getGiftTransactionByRef: (
+    orderRef: string,
+    clientId?: string
+  ): GiftTransactionRecord | null => {
+    const store = getStore();
+    const cleanRef = String(orderRef || '').trim();
+    if (!cleanRef) return null;
+
+    const candidateSettings: WeddingSettings[] = [];
+    if (
+      clientId &&
+      clientId !== 'client-utama' &&
+      store.settings.clientWorkspaces?.[clientId]?.settings
+    ) {
+      candidateSettings.push(store.settings.clientWorkspaces[clientId].settings);
+    }
+    candidateSettings.push(store.settings);
+    if (store.settings.clientWorkspaces) {
+      for (const [cid, ws] of Object.entries(store.settings.clientWorkspaces)) {
+        if (cid !== clientId && ws?.settings) {
+          candidateSettings.push(ws.settings);
+        }
+      }
+    }
+
+    for (const targetSettings of candidateSettings) {
+      const list = targetSettings.giftTransactions;
+      if (!Array.isArray(list)) continue;
+      const found = list.find(
+        (item) => item.orderRef === cleanRef || item.gatewayOrderId === cleanRef
+      );
+      if (found) return found;
+    }
+    return null;
+  },
+
   confirmGiftTransactionByGuest: (input: {
     orderRef: string;
     clientId?: string;

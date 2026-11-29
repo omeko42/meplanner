@@ -14308,10 +14308,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                               <div className="flex items-center justify-between gap-2 flex-wrap">
                                                 <div>
                                                   <p className="font-bold text-stone-900 text-xs">
-                                                    Integrasi Pembayaran Pihak Ketiga (Midtrans, Xendit, Konvert.id, Levelwise)
+                                                    Pembayaran Otomatis Amplop Digital (Mayar / Gateway)
                                                   </p>
                                                   <p className="text-[11px] text-stone-500">
-                                                    Hubungkan tautan pembayaran instan atau checkout otomatis Midtrans / Xendit langsung di Amplop Digital.
+                                                    Tamu isi nama &amp; nominal, bayar lewat Mayar, dan halaman otomatis menunggu hingga status LUNAS tercatat di Buku Kas.
                                                   </p>
                                                 </div>
                                                 <button
@@ -14319,8 +14319,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                                   onClick={() => {
                                                     const curr = settingsForm.giftGatewayConfig || {
                                                       enabled: false,
-                                                      provider: 'MIDTRANS' as const,
-                                                      mode: 'PAYMENT_LINK' as const,
+                                                      provider: 'MAYAR' as const,
+                                                      mode: 'API_CHECKOUT' as const,
+                                                      hideManualChannels: true,
                                                     };
                                                     setSettingsForm({
                                                       ...settingsForm,
@@ -14344,6 +14345,35 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
                                               {settingsForm.giftGatewayConfig?.enabled && (
                                                 <div className="space-y-2.5 pt-2 border-t border-stone-200/70">
+                                                  <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-white border border-[#D4AF37]/40 cursor-pointer">
+                                                    <input
+                                                      type="checkbox"
+                                                      checked={Boolean(
+                                                        settingsForm.giftGatewayConfig
+                                                          ?.hideManualChannels
+                                                      )}
+                                                      onChange={(e) =>
+                                                        setSettingsForm({
+                                                          ...settingsForm,
+                                                          giftGatewayConfig: {
+                                                            ...settingsForm.giftGatewayConfig!,
+                                                            hideManualChannels:
+                                                              e.target.checked,
+                                                          },
+                                                        })
+                                                      }
+                                                      className="mt-0.5 accent-[#8B6914]"
+                                                    />
+                                                    <span className="text-[11px] leading-snug text-stone-700">
+                                                      <strong className="text-stone-900">
+                                                        Jadikan metode digital utama (sembunyikan rekening bank &amp; QRIS manual)
+                                                      </strong>
+                                                      <span className="block text-stone-500 mt-0.5">
+                                                        Semua tamu langsung mengisi nama &amp; nominal lalu membayar via gateway agar 100% transaksi tercatat &amp; terverifikasi otomatis.
+                                                      </span>
+                                                    </span>
+                                                  </label>
+
                                                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                                     <div>
                                                       <label className="block font-bold text-stone-700 text-[11px] mb-1">
@@ -14352,7 +14382,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                                       <select
                                                         value={
                                                           settingsForm.giftGatewayConfig?.provider ||
-                                                          'MIDTRANS'
+                                                          'MAYAR'
                                                         }
                                                         onChange={(e) => {
                                                           const nextProvider = e.target.value as NonNullable<
@@ -14376,11 +14406,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                                         }}
                                                         className="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white text-xs font-semibold text-stone-800"
                                                       >
+                                                        <option value="MAYAR">Mayar (Rekomendasi • Auto-Lunas)</option>
                                                         <option value="MIDTRANS">Midtrans</option>
                                                         <option value="XENDIT">Xendit</option>
                                                         <option value="KONVERT_ID">Konvert.id</option>
                                                         <option value="LEVELWISE">Levelwise</option>
-                                                        <option value="MAYAR">Mayar</option>
                                                         <option value="SAWERIA">Saweria</option>
                                                         <option value="CUSTOM">Tautan Pembayaran Lain</option>
                                                       </select>
