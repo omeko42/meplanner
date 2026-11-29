@@ -1597,40 +1597,34 @@ const BLOG_ARTICLES: BlogArticleItem[] = [
 
 const FAQ_ITEMS = [
   {
-    qId: 'Mengapa harga paket resmi MEPlanner sangat terjangkau dengan fitur perencanaan acara terlengkap?',
-    qEn: 'Why are MEPlanner official packages so affordable while offering the most complete event planning suite?',
-    aId: 'Kami membangun infrastruktur cloud modern yang efisien di atas Supabase & Vercel serta menggabungkan 5 jenis acara (Pernikahan, Ulang Tahun, Wisuda, Rapat Resmi, Gala Dinner) + Full Event Planner dalam satu ekosistem terpadu. Hasilnya, Anda mendapatkan fitur undangan digital kelas atas ditambah 8 Tahap Persiapan Acara, Kalkulator Vendor, dan Kode Undangan Personal Tamu dengan harga resmi terbaik: Gratis Rp 0, Premium Rp 51.750, Business Rp 74.250, Enterprise Rp 180.000, Mitra Silver Rp 375.000, dan Mitra Gold Rp 750.000.',
-    aEn: 'Our modern cloud architecture combines 5 event categories plus a full 8-Stage Event Planner in one unified platform—delivering all premium digital invitation features at official transparent pricing across every tier.',
+    qId: 'Apa bedanya paket Acara Pribadi (Gratis & Personal) dengan paket EO (Business & Enterprise)?',
+    qEn: 'What is the difference between Personal event plans and EO Business / Enterprise plans?',
+    aId: 'Paket Gratis (14 hari, maks. 30 tamu) dan Personal (Rp 51.750, aktif 6 bulan, 1 acara) ditujukan untuk acara pribadi seperti pernikahan, ulang tahun, atau wisuda. Paket Business (Rp 149.000/bulan, hingga 5 acara aktif) dirancang untuk EO rintisan/startup, sedangkan Enterprise (Hubungi Kami) untuk EO/agensi skala besar yang mengelola puluhan klien sekaligus.',
+    aEn: 'Free (14 days, up to 30 guests) and Personal (Rp 51,750, active 6 months, 1 event) are built for personal celebrations. Business (Rp 149,000/month, up to 5 active events) is for growing EO/WO teams, while Enterprise (Custom) serves larger agencies managing many clients.',
   },
   {
-    qId: 'Apakah undangan digital di MEPlanner benar-benar aktif selamanya (sekali bayar tanpa biaya bulanan)?',
-    qEn: 'Are MEPlanner digital invitations truly active forever (one-time payment with no monthly fees)?',
-    aId: 'Ya! Untuk seluruh paket berbayar (Premium Rp 51.750 hingga Mitra Gold Rp 750.000), pembayaran hanya dilakukan sekali di awal (One-Time License) dan undangan digital beserta kenangan galeri foto serta ucapan doa tamu tetap aktif selamanya. Paket Gratis (Rp 0) aktif selama 14 hari untuk uji coba penuh.',
-    aEn: 'Yes! All paid tiers (from Premium Rp 51,750 to Mitra Gold Rp 750,000) are a one-time payment with lifetime active access. The Free tier (Rp 0) stays active for 14 days so you can test everything risk-free.',
+    qId: 'Apa yang terjadi pada data acara saya setelah masa aktif berakhir?',
+    qEn: 'What happens to my event data when the active period ends?',
+    aId: 'Untuk menjaga privasi dan keamanan data pribadi, saat masa aktif selesai sistem otomatis mengirimkan arsip lengkap acara Anda (Daftar Tamu & RSVP, Buku Kas Kado, Buku Ucapan offline, dan cadangan JSON) sebagai lampiran ke email terdaftar sebelum data & akses login dibersihkan dari server.',
+    aEn: 'To protect your privacy, when your active period ends, MEPlan emails your complete archive bundle (Guest & RSVP CSV, Gift Ledger CSV, offline Wishes book, and JSON backup) as attachments before removing the workspace data and login credentials.',
   },
   {
-    qId: 'Apakah saya bisa mengganti tema dan struktur tata letak (Layout Archetype) setelah mengisi data acara?',
-    qEn: 'Can I switch themes and layout structures anytime after entering my event details and guest list?',
-    aId: 'Tentu saja! Seluruh 31+ tema desain di MEPlanner dilengkapi 5 Arketipe Tata Letak berbeda (Editorial Classic, Polaroid Magazine, Botanical Airy, Nusantara Heritage, dan Modern Bento) yang terpisah dari data konten Anda. Anda bebas berganti tema, struktur layout, palet warna, hingga bingkai foto kapan saja dalam 1 klik tanpa kehilangan data tamu atau RSVP.',
-    aEn: 'Absolutely! All 31+ themes feature 5 distinct Layout Archetypes decoupled from your event data. You can switch themes, layout structures, color palettes, and profile frames anytime in 1 click without losing any guest or RSVP data.',
+    qId: 'Apakah saya bisa mengganti tema undangan setelah mengisi data acara?',
+    qEn: 'Can I switch invitation themes after entering my event details?',
+    aId: 'Bisa! Seluruh tema terpisah dari data acara Anda. Anda dapat mengganti tema, palet warna, hingga bingkai foto kapan saja dalam 1 klik tanpa kehilangan data tamu atau RSVP.',
+    aEn: 'Yes! All themes are decoupled from your event data, so you can switch themes, palettes, and photo frames anytime in 1 click without losing any guest or RSVP data.',
   },
   {
-    qId: 'Apa keunggulan paket Business (Rp 74.250) dan Enterprise (Rp 180.000) dibanding Premium?',
-    qEn: 'What is the difference between Premium (Rp 51,750), Business (Rp 74,250), and Enterprise (Rp 180,000)?',
-    aId: 'Paket Premium (Rp 51.750) mencakup 1 Undangan Premium aktif selamanya dengan kuota tamu unlimited. Paket Business (Rp 74.250) memberikan 2 Undangan Premium sekaligus (cocok untuk acara Ngunduh Mantu / 2 lokasi berbeda atau pasangan + bisnis) lengkap dengan Full Event Planner & status Mitra Bronze. Paket Enterprise (Rp 180.000) memberikan 5 Undangan Premium lengkap dengan Video Background HD 25MB, Moderasi Komentar Real-Time, serta Amplop Digital Global (Bank, QRIS, PayPal & Crypto USDT).',
-    aEn: 'Premium (Rp 51,750) includes 1 lifetime Premium Invitation. Business (Rp 74,250) gives you 2 Premium Invitations plus Full Event Planner & Mitra Bronze. Enterprise (Rp 180,000) unlocks 5 Premium Invitations, 25MB HD Video Backgrounds, Real-Time Comment Moderation, and Global Multi-Currency Envelopes.',
+    qId: 'Bagaimana cara kerja slot acara di paket Business untuk EO rintisan?',
+    qEn: 'How do active event slots work on the Business plan for starter EOs?',
+    aId: 'Paket Business mencakup hingga 5 acara klien aktif sekaligus. Setelah acara satu klien selesai, EO cukup klik "Kirim Arsip ke Email & Tutup Acara" — data dikirim rapi ke email klien dan 1 slot langsung kosong kembali untuk klien berikutnya.',
+    aEn: 'Business includes up to 5 active client events at once. When an event wraps up, archive & email the bundle to your client to immediately free up the slot for your next client.',
   },
   {
-    qId: 'Bagaimana cara kerja fitur White-Label pada paket Mitra Silver (Rp 375.000) & Mitra Gold (Rp 750.000) untuk WO/EO?',
-    qEn: 'How does White-Label branding work on Mitra Silver (Rp 375,000) & Mitra Gold (Rp 750,000) for Wedding/Event Organizers?',
-    aId: 'Paket Mitra dirancang khusus untuk Wedding Organizer (WO), Event Organizer (EO), dan vendor percetakan. Mitra Silver (11 Undangan Premium • Rp 375.000) membuka fitur Branding Teks (mencantumkan nama WO/EO Anda di footer undangan klien). Mitra Gold (23 Undangan Premium • Rp 750.000) membuka Branding Teks + Branding Logo kustom milik agensi WO/EO Anda sendiri!',
-    aEn: 'Mitra Silver (11 Premium Invitations • Rp 375,000) unlocks Custom Text Branding for your WO/EO agency name. Mitra Gold (23 Premium Invitations • Rp 750,000) unlocks full White-Label Text + Custom Agency Logo Branding on all client invitations.',
-  },
-  {
-    qId: 'Bagaimana cara mendapatkan dukungan teknis, berkontribusi, atau bergabung Program Affiliate?',
-    qEn: 'How can I get technical support, contribute to development, or join the Affiliate Program?',
-    aId: 'Untuk dukungan lisensi resmi silakan kirim ke support@meplan.biz.id, laporan bug & saran fitur melalui GitHub Issues, kontribusi kode melalui repositori GitHub MEPlanner, serta pendaftaran Mitra Affiliate melalui bagian Program Affiliate di halaman ini.',
-    aEn: 'For official license support reach support@meplan.biz.id, report bugs or feature ideas via GitHub Issues, contribute code on the MEPlanner GitHub repository, or join our Affiliate Program from the Affiliate section below.',
+    qId: 'Bagaimana cara mendapatkan dukungan, berkontribusi, atau bergabung Program Affiliate?',
+    qEn: 'How can I get support, contribute to development, or join the Affiliate Program?',
+    aId: 'Untuk dukungan lisensi silakan hubungi support@meplan.biz.id, laporan bug & diskusi lewat menu Dukungan di footer, kontribusi pengembangan lewat tautan Contribute, atau daftar Program Affiliate (komisi 20%) di bagian bawah halaman ini.',
+    aEn: 'For license support contact support@meplan.biz.id, report bugs via the footer Support links, contribute via the Contribute link, or join our 20% Affiliate Program below.',
   },
 ] as const;
 
@@ -2500,6 +2494,54 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
       : `Hello My Event Planner Team,\n\nI have completed the payment for our commercial event planner suite:\n- Order ID: ${activeTransaction?.orderId || currentOrderId}\n- Idempotency Key: ${activeTransaction?.idempotencyKey || currentIdempotencyKey}\n- Plan: ${selectedCheckoutTier}\n- Payment Wallet: ${selectedChannel?.providerName || '-'}\n- Client Email for Credentials Delivery (Max D+3): ${buyerEmail}\n- Couple / Client Name: ${buyerCoupleName || '-'}\n- Reference / TXID: ${paymentReference || '-'}\n\nPlease find our payment receipt attached. Thank you.`
   )}`;
 
+  const [pricingBillingCycle, setPricingBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+  const [isEnterpriseModalOpen, setIsEnterpriseModalOpen] = useState(false);
+  const [entName, setEntName] = useState('');
+  const [entContact, setEntContact] = useState('');
+  const [entCompany, setEntCompany] = useState('');
+  const [entEventEstimate, setEntEventEstimate] = useState('10 - 25 Acara / Bulan');
+  const [entRequirements, setEntRequirements] = useState('');
+  const [entSubmitting, setEntSubmitting] = useState(false);
+  const [entSubmitted, setEntSubmitted] = useState(false);
+  const [entError, setEntError] = useState('');
+
+  const handleSubmitEnterpriseInquiry = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!entName.trim() || !entContact.trim() || !entCompany.trim()) {
+      setEntError(
+        lang === 'ID'
+          ? 'Nama, kontak (Email/WA), dan nama EO/perusahaan wajib diisi.'
+          : 'Name, contact, and company name are required.'
+      );
+      return;
+    }
+    setEntError('');
+    setEntSubmitting(true);
+    try {
+      const res = await fetch('/api/enterprise/inquiry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: entName.trim(),
+          contact: entContact.trim(),
+          company: entCompany.trim(),
+          eventEstimate: entEventEstimate,
+          requirements: entRequirements.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setEntError(data?.error || 'Gagal mengirim permintaan.');
+        return;
+      }
+      setEntSubmitted(true);
+    } catch {
+      setEntError('Gagal terhubung ke server. Silakan coba lagi.');
+    } finally {
+      setEntSubmitting(false);
+    }
+  };
+
   const commercialPackages = useMemo(
     () =>
       [
@@ -2507,276 +2549,181 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
           id: 'GRATIS' as WevPackageId,
           tier: 'STARTER' as const,
           simTier: 'STARTER' as const,
-          badge:
-            lang === 'ID'
-              ? '🌱 COBA DULU GRATIS • AKTIF 14 HARI'
-              : '🌱 FREE TRIAL • 14 DAYS ACTIVE',
+          badge: lang === 'ID' ? 'UJI COBA • 14 HARI' : 'TRIAL • 14 DAYS',
           name: lang === 'ID' ? 'Gratis' : 'Free',
           subtitle:
             lang === 'ID'
-              ? 'Cocok untuk uji coba fitur dasar sebelum upgrade'
-              : 'Ideal for testing core features before upgrading',
+              ? 'Coba fitur dasar untuk 1 acara pribadi.'
+              : 'Try core features for 1 personal event.',
           normalPriceLabel: lang === 'ID' ? 'Uji Coba Gratis' : 'Free Trial',
-          discountBadge: lang === 'ID' ? 'PROMO AKTIF' : 'ACTIVE PROMO',
-          priceMain: lang === 'ID' ? 'Rp 0' : '$0 USD',
+          discountBadge: lang === 'ID' ? '14 HARI' : '14 DAYS',
+          priceMain: lang === 'ID' ? 'Rp 0' : '$0',
           priceCryptoDisplay: '0 USDT',
           amountNumeric: 0,
-          priceStrike: lang === 'ID' ? 'Rp 25.000' : '$2 USD',
+          priceStrike: '',
           priceSubBadge:
             lang === 'ID'
-              ? 'Promo Aktif • 1 Undangan Standar (Aktif 14 Hari)'
-              : 'Active Promo • 1 Standard Invitation (14 Days)',
+              ? '1 Acara • Auto-arsip ke email setelah 14 hari'
+              : '1 Event • Auto-archived to email after 14 days',
           styleVariant: 'starter' as const,
           features:
             lang === 'ID'
               ? [
-                  '1 Undangan Standar (Masa Aktif 14 Hari)',
-                  'Maks. 30 Tamu Undangan (Terkunci Ketat)',
-                  'Maks. 4 Foto Galeri (Storage 50 MB)',
-                  '3 Tema Dasar Multi-Event',
-                  'Musik Latar NCS (Built-In Royalty Free)',
-                  'Ucapan & Doa + Konfirmasi RSVP Dasar',
-                  'Amplop Digital Dasar (Transfer Bank & QRIS)',
+                  '1 Acara (Aktif 14 Hari)',
+                  'Maks. 30 Tamu Undangan',
+                  'Maks. 4 Foto Galeri (50 MB)',
+                  '3 Tema Dasar & Musik NCS',
+                  'RSVP, Ucapan & Amplop Dasar',
                 ]
               : [
-                  '1 Standard Invitation (Active for 14 Days)',
-                  'Up to 30 Invited Guests (Strictly Enforced)',
-                  'Up to 4 Gallery Photos (50 MB Storage)',
-                  '3 Basic Multi-Event Themes',
-                  'NCS Background Music (Built-In Royalty-Free)',
-                  'Guestbook Wishes & Basic RSVP',
-                  'Basic Digital Envelope (Bank Transfer & QRIS)',
+                  '1 Event (14 Days Active)',
+                  'Up to 30 Guests',
+                  'Up to 4 Gallery Photos (50 MB)',
+                  '3 Basic Themes & NCS Music',
+                  'Basic RSVP, Wishes & Envelope',
                 ],
         },
         {
           id: 'PREMIUM' as WevPackageId,
           tier: 'STARTER' as const,
           simTier: 'EXCLUSIVE' as const,
-          badge:
-            lang === 'ID'
-              ? 'PALING FAVORIT • PREMIUM'
-              : 'MOST FAVORITE • PREMIUM',
-          name: 'Premium',
+          badge: lang === 'ID' ? 'ACARA PRIBADI' : 'PERSONAL EVENT',
+          name: 'Personal',
           subtitle:
             lang === 'ID'
-              ? 'Cocok untuk pasangan mempelai / individu (1 Acara)'
-              : 'Best for couples or individuals (1 Event)',
-          normalPriceLabel:
-            lang === 'ID' ? 'Harga Normal: Rp 75.000' : 'Regular: $7.50 USD',
-          discountBadge:
-            lang === 'ID'
-              ? 'PROMO 31% OFF • TERPOPULER'
-              : 'PROMO 31% OFF • MOST POPULAR',
-          priceMain: lang === 'ID' ? 'Rp 51.750' : '$3.75 USD',
-          priceCryptoDisplay: '3.75 USDT',
+              ? 'Untuk pernikahan, ulang tahun, atau wisuda pribadi.'
+              : 'Built for personal weddings, birthdays, or graduations.',
+          normalPriceLabel: lang === 'ID' ? 'Rp 75.000' : '$7.50',
+          discountBadge: lang === 'ID' ? 'FAVORIT' : 'POPULAR',
+          priceMain: lang === 'ID' ? 'Rp 51.750' : '$4',
+          priceCryptoDisplay: '4 USDT',
           amountNumeric: lang === 'ID' ? 51750 : 4,
-          priceStrike: lang === 'ID' ? 'Rp 75.000' : '$7.50 USD',
+          priceStrike: lang === 'ID' ? 'Rp 75.000' : '$7.50',
           priceSubBadge:
             lang === 'ID'
-              ? '1 Undangan Premium Unlimited • Sekali Bayar Aktif Selamanya'
-              : '1 Unlimited Premium Invitation • One-Time Payment Active Forever',
+              ? 'Sekali bayar • Aktif 6 Bulan + Arsip Email'
+              : 'One-time • Active 6 Months + Email Archive',
           styleVariant: 'exclusive' as const,
           features:
             lang === 'ID'
               ? [
-                  '1 Undangan Premium (Aktif Selamanya)',
-                  'Unlimited Kuota Tamu & Broadcast WA',
-                  'Unlimited Foto Galeri (Storage 250 MB)',
-                  'Buka Semua 31+ Tema Premium Multi-Event',
-                  'Musik Latar Kustom (NCS / YouTube / MP3)',
-                  'Link Live Streaming & Kartu Story Instagram',
-                  'Amplop Digital & Buku Kas Kado Cloud (CSV)',
-                  'Layar Penerima Tamu & Check-In QR',
+                  '1 Acara Pribadi (Aktif 6 Bulan)',
+                  'Unlimited Tamu & Galeri Foto',
+                  'Semua 31+ Tema & Musik Kustom',
+                  'Live Streaming & Story Instagram',
+                  'Layar Check-In QR & Buku Kas Kado',
+                  'Arsip lengkap dikirim ke email saat selesai',
                 ]
               : [
-                  '1 Premium Invitation (Active Forever)',
-                  'Unlimited Guest Quota & WA Broadcast',
-                  'Unlimited Gallery Photos (250 MB Storage)',
-                  'Unlock All 31+ Multi-Event Premium Themes',
-                  'Custom Background Music (NCS / YouTube / MP3)',
-                  'Live Streaming Link & Instagram Story Card',
-                  'Digital Envelope & Cloud Gift Ledger (CSV)',
-                  'Guest Reception & QR Check-In Screen',
+                  '1 Personal Event (6 Months Active)',
+                  'Unlimited Guests & Gallery',
+                  'All 31+ Themes & Custom Music',
+                  'Live Streaming & IG Story Card',
+                  'QR Check-In & Cloud Gift Ledger',
+                  'Complete archive emailed when finished',
                 ],
         },
         {
           id: 'BUSINESS' as WevPackageId,
           tier: 'EXCLUSIVE' as const,
           simTier: 'EXCLUSIVE' as const,
-          badge:
-            lang === 'ID'
-              ? 'UNTUK 2 ACARA • BUSINESS'
-              : 'FOR 2 EVENTS • BUSINESS',
+          badge: lang === 'ID' ? 'EO PEMULA / STARTUP' : 'STARTER EO / STARTUP',
           name: 'Business',
           subtitle:
             lang === 'ID'
-              ? 'Cocok untuk pasangan (Resepsi + Ngunduh Mantu) / bisnis kecil'
-              : 'Ideal for 2 events or couples + small businesses',
+              ? 'Untuk EO baru mulai, WO rintisan, atau tim acara.'
+              : 'For emerging EOs, starter WOs, and event teams.',
           normalPriceLabel:
-            lang === 'ID' ? 'Harga Normal: Rp 150.000' : 'Regular: $11 USD',
+            pricingBillingCycle === 'yearly'
+              ? 'Rp 149.000/bln'
+              : 'Rp 199.000/bln',
           discountBadge:
-            lang === 'ID'
-              ? 'PROMO 50% OFF • 2 ACARA'
-              : 'PROMO 50% OFF • 2 EVENTS',
-          priceMain: lang === 'ID' ? 'Rp 74.250' : '$5.25 USD',
-          priceCryptoDisplay: '5.25 USDT',
-          amountNumeric: lang === 'ID' ? 74250 : 5,
-          priceStrike: lang === 'ID' ? 'Rp 150.000' : '$11 USD',
+            pricingBillingCycle === 'yearly' ? 'HEMAT 20%' : 'BULANAN',
+          priceMain:
+            pricingBillingCycle === 'yearly'
+              ? lang === 'ID'
+                ? 'Rp 119.200/bln'
+                : '$8/mo'
+              : lang === 'ID'
+                ? 'Rp 149.000/bln'
+                : '$10/mo',
+          priceCryptoDisplay: pricingBillingCycle === 'yearly' ? '96 USDT/yr' : '10 USDT/mo',
+          amountNumeric:
+            pricingBillingCycle === 'yearly'
+              ? lang === 'ID'
+                ? 1430400
+                : 96
+              : lang === 'ID'
+                ? 149000
+                : 10,
+          priceStrike:
+            pricingBillingCycle === 'yearly' ? 'Rp 149.000' : '',
           priceSubBadge:
-            lang === 'ID'
-              ? '2 Undangan Premium + Full Event Planner • Aktif Selamanya'
-              : '2 Premium Invitations + Full Event Planner • Active Forever',
+            pricingBillingCycle === 'yearly'
+              ? lang === 'ID'
+                ? 'Ditagih Rp 1.430.400 / tahun • Hingga 5 Acara Aktif'
+                : 'Billed Rp 1,430,400 / year • Up to 5 Active Events'
+              : lang === 'ID'
+                ? 'Langganan bulanan • Hingga 5 Acara Klien Aktif'
+                : 'Monthly subscription • Up to 5 Active Client Events',
           styleVariant: 'exclusive' as const,
           features:
             lang === 'ID'
               ? [
-                  '2 Undangan Premium dalam 1 Akun (Aktif Selamanya)',
-                  'Semua Fitur Premium (Unlimited Tamu, Galeri & 31+ Tema)',
-                  'Full Event Planner (Ringkasan, Checklist & Anggaran)',
-                  'Ekspor Laporan Excel (.xlsx), Word & PDF',
-                  'Storage 500 MB & Status Mitra Bronze',
+                  'Hingga 5 Acara / Klien Aktif sekaligus',
+                  'Semua fitur Personal + Event Planner & Anggaran',
+                  'Manajemen Tim Panitia & Ekspor Excel/PDF',
+                  'White-Label Nama EO & Video HD',
+                  'Tutup acara & kirim arsip email untuk kosongkan slot',
                 ]
               : [
-                  '2 Premium Invitations in 1 Account (Active Forever)',
-                  'All Premium Features (Unlimited Guests, Gallery & 31+ Themes)',
-                  'Full Event Planner (Readiness, Checklist & Budget)',
-                  'Export Reports to Excel (.xlsx), Word & PDF',
-                  '500 MB Storage & Mitra Bronze Status',
+                  'Up to 5 Active Client Events at once',
+                  'All Personal features + Planner & Budget',
+                  'Committee Team Accounts & Excel/PDF Export',
+                  'EO Text White-Label & HD Video',
+                  'Archive & email client to free up slots',
                 ],
         },
         {
           id: 'ENTERPRISE' as WevPackageId,
           tier: 'ROYAL VIP' as const,
           simTier: 'ROYAL VIP' as const,
-          badge:
-            lang === 'ID'
-              ? '5 UNDANGAN • ENTERPRISE'
-              : '5 INVITATIONS • ENTERPRISE',
+          badge: lang === 'ID' ? 'EO & AGENSI BESAR' : 'ESTABLISHED AGENCY',
           name: 'Enterprise',
           subtitle:
             lang === 'ID'
-              ? 'Cocok untuk bisnis menengah / keluarga besar — 5 Undangan'
-              : 'Ideal for medium businesses or large families — 5 Invitations',
-          normalPriceLabel:
-            lang === 'ID' ? 'Harga Normal: Rp 375.000' : 'Regular: $25 USD',
-          discountBadge:
-            lang === 'ID'
-              ? 'PROMO 52% OFF • 5 ACARA'
-              : 'PROMO 52% OFF • 5 EVENTS',
-          priceMain: lang === 'ID' ? 'Rp 180.000' : '$12 USD',
-          priceCryptoDisplay: '12 USDT',
-          amountNumeric: lang === 'ID' ? 180000 : 12,
-          priceStrike: lang === 'ID' ? 'Rp 375.000' : '$25 USD',
+              ? 'Untuk EO/WO mapan yang mengelola banyak klien.'
+              : 'For established agencies managing many clients.',
+          normalPriceLabel: lang === 'ID' ? 'Penawaran Khusus' : 'Custom Quote',
+          discountBadge: lang === 'ID' ? 'CUSTOM' : 'CUSTOM',
+          priceMain: lang === 'ID' ? 'Hubungi Kami' : 'Ask Support',
+          priceCryptoDisplay: 'Custom',
+          amountNumeric: 0,
+          priceStrike: '',
           priceSubBadge:
             lang === 'ID'
-              ? '5 Undangan Premium + Video HD & Global Gift • Aktif Selamanya'
-              : '5 Premium Invitations + HD Video & Global Gift • Active Forever',
+              ? '10+ s/d Unlimited Klien • Harga disesuaikan skala EO'
+              : '10+ to Unlimited Clients • Tailored to agency scale',
           styleVariant: 'royal' as const,
           features:
             lang === 'ID'
               ? [
-                  '5 Undangan Premium dalam 1 Akun (Aktif Selamanya)',
-                  'Semua Fitur Business + Manajemen Akun Tim Panitia',
-                  'Video Background HD & Moderasi Komentar Real-Time',
-                  'Amplop Digital Global (Bank, QRIS, PayPal & Crypto USDT)',
-                  'Storage 1 GB & Pencadangan Cloud Otomatis',
+                  '10+ hingga Unlimited Klien & Acara Aktif',
+                  'Full White-Label: Nama & Logo EO Sendiri',
+                  'Custom Domain & Dedicated Storage',
+                  'Multi-Admin Tim EO & Integrasi Gateway Sendiri',
+                  'Dukungan prioritas & migrasi arsip khusus',
                 ]
               : [
-                  '5 Premium Invitations in 1 Account (Active Forever)',
-                  'All Business Features + Committee Team Accounts',
-                  'HD Video Background & Real-Time Comment Moderation',
-                  'Global Digital Envelope (Bank, QRIS, PayPal & Crypto USDT)',
-                  '1 GB Storage & Automated Cloud Backup',
-                ],
-        },
-        {
-          id: 'MITRA_SILVER' as WevPackageId,
-          tier: 'ROYAL VIP' as const,
-          simTier: 'ROYAL VIP' as const,
-          badge:
-            lang === 'ID'
-              ? '11 UNDANGAN WO/EO • MITRA SILVER'
-              : '11 INVITATIONS WO/EO • MITRA SILVER',
-          name: 'Mitra - Silver',
-          subtitle:
-            lang === 'ID'
-              ? 'Cocok untuk bisnis besar / WO / EO — 11 Undangan'
-              : 'Designed for Wedding & Event Organizers — 11 Invitations',
-          normalPriceLabel:
-            lang === 'ID' ? 'Harga Normal: Rp 825.000' : 'Regular: $55 USD',
-          discountBadge:
-            lang === 'ID'
-              ? 'PROMO 54% OFF • PAKET WO/EO'
-              : 'PROMO 54% OFF • WO/EO BUNDLE',
-          priceMain: lang === 'ID' ? 'Rp 375.000' : '$25 USD',
-          priceCryptoDisplay: '25 USDT',
-          amountNumeric: lang === 'ID' ? 375000 : 25,
-          priceStrike: lang === 'ID' ? 'Rp 825.000' : '$55 USD',
-          priceSubBadge:
-            lang === 'ID'
-              ? '11 Undangan Premium + White-Label Branding Teks WO/EO'
-              : '11 Premium Invitations + White-Label Text Branding',
-          styleVariant: 'royal' as const,
-          features:
-            lang === 'ID'
-              ? [
-                  '11 Workspace Undangan Klien (Aktif Selamanya)',
-                  'White-Label Branding Teks Nama WO/EO di Footer',
-                  'Semua Fitur Enterprise (Unlimited Tamu, Panitia & Anggaran)',
-                  'Storage 2 GB & Dashboard Multi-Klien WO/EO',
-                ]
-              : [
-                  '11 Client Invitation Workspaces (Active Forever)',
-                  'White-Label Agency Name Text Branding on Footer',
-                  'All Enterprise Features (Unlimited Guests, Team & Budget)',
-                  '2 GB Storage & Multi-Client WO/EO Dashboard',
-                ],
-        },
-        {
-          id: 'MITRA_GOLD' as WevPackageId,
-          tier: 'ROYAL VIP' as const,
-          simTier: 'ROYAL VIP' as const,
-          badge:
-            lang === 'ID'
-              ? '23 UNDANGAN AGENSI • MITRA GOLD'
-              : '23 INVITATIONS AGENCY • MITRA GOLD',
-          name: 'Mitra - Gold',
-          subtitle:
-            lang === 'ID'
-              ? 'Cocok untuk Agensi WO / EO Enterprise — 23 Undangan'
-              : 'Flagship for Enterprise WO / EO Agencies — 23 Invitations',
-          normalPriceLabel:
-            lang === 'ID' ? 'Harga Normal: Rp 1.725.000' : 'Regular: $110 USD',
-          discountBadge:
-            lang === 'ID'
-              ? 'PROMO 56% OFF • AGENSI VIP'
-              : 'PROMO 56% OFF • VIP AGENCY',
-          priceMain: lang === 'ID' ? 'Rp 750.000' : '$49 USD',
-          priceCryptoDisplay: '49 USDT',
-          amountNumeric: lang === 'ID' ? 750000 : 49,
-          priceStrike: lang === 'ID' ? 'Rp 1.725.000' : '$110 USD',
-          priceSubBadge:
-            lang === 'ID'
-              ? '23 Undangan Premium + White-Label Branding Logo WO/EO'
-              : '23 Premium Invitations + Full White-Label Logo Branding',
-          styleVariant: 'royal' as const,
-          features:
-            lang === 'ID'
-              ? [
-                  '23 Workspace Undangan Klien (Aktif Selamanya)',
-                  'Full White-Label: Branding Teks + Logo Kustom WO/EO',
-                  'Semua Fitur Enterprise, Event Planner & Layar Tamu VIP',
-                  'Storage 5 GB & Prioritas Dukungan Agensi',
-                ]
-              : [
-                  '23 Client Invitation Workspaces (Active Forever)',
-                  'Full White-Label: Custom Agency Text + Logo Branding',
-                  'All Enterprise, Event Planner & VIP Reception Features',
-                  '5 GB Storage & Priority Agency Support',
+                  '10+ to Unlimited Active Client Workspaces',
+                  'Full White-Label: Custom Agency Name & Logo',
+                  'Custom Domain & Dedicated Storage',
+                  'Multi-Admin EO Teams & Custom Gateway',
+                  'Priority support & custom archive retention',
                 ],
         },
       ] as const,
-    [lang]
+    [lang, pricingBillingCycle]
   );
 
   const activeSelectedPackage = useMemo(
@@ -2875,6 +2822,12 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
     setSelectedCheckoutTier(chosen.tier);
     if (chosen.id === 'GRATIS') {
       openGoogleOnboardingModal('GRATIS');
+      return;
+    }
+    if (chosen.id === 'ENTERPRISE') {
+      setEntSubmitted(false);
+      setEntError('');
+      setIsEnterpriseModalOpen(true);
       return;
     }
     setIsCheckoutPageOpen(true);
@@ -7688,26 +7641,50 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
             </section>
 
             {/* ================================================================= */}
-            {/* SECTION 5: 6 PAKET KOMERSIAL RESMI MEPLANNER (#paket)             */}
+            {/* SECTION 5: 4 PAKET RESMI MEPLAN (#paket)                          */}
             {/* ================================================================= */}
             <section
               id="paket"
-              className="py-16 sm:py-20 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10 scroll-mt-16"
+              className="py-16 sm:py-20 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 scroll-mt-16"
             >
               <div className="text-center max-w-2xl mx-auto space-y-3">
                 <h2 className="font-editorial text-2xl sm:text-4xl font-bold text-stone-900">
-                  {lang === 'ID'
-                    ? 'Pilihan Paket Lisensi MEPlanner'
-                    : 'MEPlanner License Plans'}
+                  {lang === 'ID' ? 'Pilihan Paket MEPlan' : 'MEPlan Plans'}
                 </h2>
                 <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
                   {lang === 'ID'
-                    ? 'Mulai dari paket Gratis atau pilih paket lisensi lengkap dengan ruang kerja Management Planner, proteksi Key unik, dan layar penerima tamu. Sekali bayar, aktif selamanya.'
-                    : 'Start free or unlock complete license tiers with Management Planner workspace, unique Key protection, and guest reception screen. One-time payment, active forever.'}
+                    ? 'Pilih paket acara pribadi atau langganan EO. Saat masa aktif berakhir, arsip data otomatis dikirim ke email Anda.'
+                    : 'Choose a personal event pass or an EO subscription. When active time ends, your data archive is emailed automatically.'}
                 </p>
+
+                {/* Monthly / Yearly Toggle for Business EO Subscription */}
+                <div className="pt-2 inline-flex items-center gap-1 rounded-2xl border border-stone-200 bg-[#FAF8F5] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setPricingBillingCycle('monthly')}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                      pricingBillingCycle === 'monthly'
+                        ? 'bg-stone-950 text-white shadow-2xs'
+                        : 'text-stone-600 hover:text-stone-950'
+                    }`}
+                  >
+                    {lang === 'ID' ? 'EO Bulanan' : 'EO Monthly'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPricingBillingCycle('yearly')}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                      pricingBillingCycle === 'yearly'
+                        ? 'bg-stone-950 text-white shadow-2xs'
+                        : 'text-stone-600 hover:text-stone-950'
+                    }`}
+                  >
+                    {lang === 'ID' ? 'EO Tahunan (-20%)' : 'EO Yearly (-20%)'}
+                  </button>
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch min-w-0">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch min-w-0">
                 {commercialPackages.map((pkg) => {
                   const isRoyal = pkg.styleVariant === 'royal';
                   const isExclusive = pkg.styleVariant === 'exclusive';
@@ -7715,10 +7692,10 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                   return (
                     <div
                       key={pkg.id}
-                      className={`min-w-0 overflow-hidden rounded-3xl p-6 flex flex-col justify-between transition-all ${
+                      className={`min-w-0 overflow-hidden rounded-3xl p-5 sm:p-6 flex flex-col justify-between transition-all ${
                         isRoyal
-                          ? 'bg-[#FFFDF9] text-stone-900 border-2 border-[#D4AF37] shadow-md relative'
-                          : isExclusive
+                          ? 'bg-[#0D1117] text-white border border-stone-800 shadow-md relative'
+                          : isExclusive && pkg.id === 'PREMIUM'
                             ? 'bg-[#FAF8F5] text-stone-900 border-2 border-stone-900 shadow-md'
                             : 'bg-white text-stone-900 border border-stone-200/90 shadow-2xs'
                       }`}
@@ -7726,33 +7703,53 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                       <div className="space-y-4 min-w-0">
                         <div className="min-w-0">
                           <div className="flex items-baseline justify-between gap-2">
-                            <h3 className="font-editorial text-xl sm:text-2xl font-bold text-stone-900">
+                            <h3
+                              className={`font-editorial text-xl sm:text-2xl font-bold ${
+                                isRoyal ? 'text-white' : 'text-stone-900'
+                              }`}
+                            >
                               {pkg.name}
                             </h3>
-                            <span className="text-[11px] font-bold text-[#8B6914]">
+                            <span
+                              className={`text-[10px] font-bold uppercase tracking-wider ${
+                                isRoyal ? 'text-[#D4AF37]' : 'text-[#8B6914]'
+                              }`}
+                            >
                               {pkg.discountBadge}
                             </span>
                           </div>
-                          <p className="text-xs text-stone-600 mt-1">
+                          <p
+                            className={`text-xs mt-1 leading-relaxed ${
+                              isRoyal ? 'text-zinc-400' : 'text-stone-600'
+                            }`}
+                          >
                             {pkg.subtitle}
                           </p>
 
-                          <div className="mt-4 pt-4 border-t border-stone-200/80">
-                            <div className="flex items-baseline gap-2.5 flex-wrap">
+                          <div
+                            className={`mt-4 pt-4 border-t ${
+                              isRoyal ? 'border-white/10' : 'border-stone-200/80'
+                            }`}
+                          >
+                            <div className="flex items-baseline gap-2 flex-wrap">
                               <span
-                                className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${
-                                  isRoyal
-                                    ? 'text-[#8B6914]'
-                                    : 'text-stone-900'
+                                className={`text-2xl font-extrabold tracking-tight ${
+                                  isRoyal ? 'text-[#D4AF37]' : 'text-stone-900'
                                 }`}
                               >
                                 {pkg.priceMain}
                               </span>
-                              <span className="text-xs font-bold line-through text-stone-400">
-                                {pkg.priceStrike}
-                              </span>
+                              {pkg.priceStrike && (
+                                <span className="text-xs font-semibold line-through text-stone-400">
+                                  {pkg.priceStrike}
+                                </span>
+                              )}
                             </div>
-                            <p className="text-[11px] font-medium text-stone-600 mt-1">
+                            <p
+                              className={`text-[11px] font-medium mt-1 ${
+                                isRoyal ? 'text-zinc-400' : 'text-stone-500'
+                              }`}
+                            >
                               {pkg.priceSubBadge}
                             </p>
                           </div>
@@ -7762,34 +7759,44 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                           {pkg.features.map((f) => (
                             <li key={f} className="flex items-start gap-2">
                               <CheckCircle2
-                                className={`w-4 h-4 shrink-0 mt-0.5 ${
-                                  isRoyal
-                                    ? 'text-[#8B6914]'
-                                    : isExclusive
-                                      ? 'text-stone-900'
-                                      : 'text-[#8B6914]'
+                                className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
+                                  isRoyal ? 'text-[#D4AF37]' : 'text-[#8B6914]'
                                 }`}
                               />
-                              <span className="text-stone-700">{f}</span>
+                              <span className={isRoyal ? 'text-zinc-300' : 'text-stone-700'}>
+                                {f}
+                              </span>
                             </li>
                           ))}
                         </ul>
                       </div>
 
-                      <div className="pt-5 mt-5 border-t border-stone-200/80 space-y-2 min-w-0">
+                      <div
+                        className={`pt-5 mt-5 border-t space-y-2 min-w-0 ${
+                          isRoyal ? 'border-white/10' : 'border-stone-200/80'
+                        }`}
+                      >
                         <button
                           type="button"
                           onClick={() => handleSelectPackageForCheckout(pkg.id)}
-                          className={`w-full max-w-full py-3.5 px-4 rounded-xl font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                          className={`w-full max-w-full py-3 px-4 rounded-xl font-bold text-xs inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                             isRoyal
-                              ? 'bg-[#8B6914] hover:bg-[#735610] text-white shadow-xs'
+                              ? 'bg-[#D4AF37] hover:bg-[#E6C76B] text-stone-950 shadow-xs'
                               : 'bg-stone-900 hover:bg-stone-800 text-white shadow-2xs'
                           }`}
                         >
                           <span className="truncate">
-                            {lang === 'ID'
-                              ? `Pilih Paket ${pkg.name}`
-                              : `Select ${pkg.name}`}
+                            {pkg.id === 'ENTERPRISE'
+                              ? lang === 'ID'
+                                ? 'Hubungi Kami'
+                                : 'Ask Support'
+                              : pkg.id === 'GRATIS'
+                                ? lang === 'ID'
+                                  ? 'Mulai Gratis'
+                                  : 'Start Free'
+                                : lang === 'ID'
+                                  ? `Pilih ${pkg.name}`
+                                  : `Choose ${pkg.name}`}
                           </span>
                         </button>
                       </div>
@@ -7797,6 +7804,153 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                   );
                 })}
               </div>
+
+              {/* StashinMe-Style Enterprise Custom Inquiry Modal */}
+              {isEnterpriseModalOpen && (
+                <div
+                  className="fixed inset-0 z-50 bg-stone-950/70 backdrop-blur-sm flex items-center justify-center p-4"
+                  onClick={() => setIsEnterpriseModalOpen(false)}
+                >
+                  <div
+                    className="bg-white rounded-3xl max-w-md w-full p-6 text-left text-stone-900 relative shadow-2xl border border-stone-200 space-y-4"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setIsEnterpriseModalOpen(false)}
+                      className="absolute top-4 right-4 p-1.5 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+
+                    <div className="space-y-1 pr-8">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#8B6914]">
+                        MEPlan Enterprise
+                      </p>
+                      <h3 className="font-editorial text-xl font-bold text-stone-900">
+                        {lang === 'ID'
+                          ? 'Penawaran Khusus EO & Agensi'
+                          : 'Custom EO & Agency Inquiry'}
+                      </h3>
+                      <p className="text-xs text-stone-600">
+                        {lang === 'ID'
+                          ? 'Ceritakan skala klien & kebutuhan white-label tim Anda.'
+                          : 'Tell us your client volume and white-label requirements.'}
+                      </p>
+                    </div>
+
+                    {entSubmitted ? (
+                      <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs space-y-2">
+                        <p className="font-bold">
+                          {lang === 'ID'
+                            ? 'Permintaan Enterprise berhasil dikirim.'
+                            : 'Enterprise inquiry received.'}
+                        </p>
+                        <p className="text-emerald-700 leading-relaxed">
+                          {lang === 'ID'
+                            ? 'Tim MEPlan akan segera menghubungi Anda melalui kontak yang dicantumkan.'
+                            : 'Our team will reach out shortly via your provided contact.'}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setIsEnterpriseModalOpen(false)}
+                          className="mt-1 px-4 py-2 rounded-xl bg-stone-900 text-white font-bold text-xs cursor-pointer"
+                        >
+                          {lang === 'ID' ? 'Tutup' : 'Close'}
+                        </button>
+                      </div>
+                    ) : (
+                      <form onSubmit={handleSubmitEnterpriseInquiry} className="space-y-3">
+                        <div>
+                          <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                            {lang === 'ID' ? 'Nama Lengkap *' : 'Full Name *'}
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={entName}
+                            onChange={(e) => setEntName(e.target.value)}
+                            placeholder="Nama PIC / Pemilik EO"
+                            className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FAF8F5] text-xs"
+                          />
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                              {lang === 'ID' ? 'Email / WhatsApp *' : 'Email / Phone *'}
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={entContact}
+                              onChange={(e) => setEntContact(e.target.value)}
+                              placeholder="email@eo.id / 0812..."
+                              className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FAF8F5] text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                              {lang === 'ID' ? 'Nama EO / Agensi *' : 'Agency Name *'}
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={entCompany}
+                              onChange={(e) => setEntCompany(e.target.value)}
+                              placeholder="Contoh: Aura Wedding EO"
+                              className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FAF8F5] text-xs"
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                            {lang === 'ID'
+                              ? 'Estimasi Acara / Klien Aktif'
+                              : 'Estimated Active Clients'}
+                          </label>
+                          <select
+                            value={entEventEstimate}
+                            onChange={(e) => setEntEventEstimate(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FAF8F5] text-xs font-semibold"
+                          >
+                            <option value="10 - 25 Acara / Bulan">10 – 25 Acara / Bulan</option>
+                            <option value="26 - 50 Acara / Bulan">26 – 50 Acara / Bulan</option>
+                            <option value="50+ Acara / Bulan (Unlimited)">50+ Acara / Bulan</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                            {lang === 'ID' ? 'Kebutuhan Khusus (Opsional)' : 'Requirements (Optional)'}
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={entRequirements}
+                            onChange={(e) => setEntRequirements(e.target.value)}
+                            placeholder="Custom domain, logo EO, multi-admin, integrasi payment..."
+                            className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FAF8F5] text-xs"
+                          />
+                        </div>
+                        {entError && (
+                          <p className="text-xs font-semibold text-rose-600">{entError}</p>
+                        )}
+                        <button
+                          type="submit"
+                          disabled={entSubmitting}
+                          className="w-full py-2.5 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
+                        >
+                          {entSubmitting
+                            ? lang === 'ID'
+                              ? 'Mengirim...'
+                              : 'Sending...'
+                            : lang === 'ID'
+                              ? 'Kirim Permintaan Enterprise'
+                              : 'Send Enterprise Inquiry'}
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                </div>
+              )}
             </section>
 
             {/* ================================================================= */}
@@ -8043,7 +8197,11 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                   <div className="flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
-                      onClick={() => openGoogleOnboardingModal('MITRA_SILVER')}
+                      onClick={() => {
+                        setEntSubmitted(false);
+                        setEntError('');
+                        setIsEnterpriseModalOpen(true);
+                      }}
                       className="px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-semibold text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
                       <span>{lang === 'ID' ? 'Gabung Affiliate' : 'Join Affiliate'}</span>

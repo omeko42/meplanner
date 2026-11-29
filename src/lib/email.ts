@@ -8,12 +8,19 @@ export interface SendEmailResult {
   error?: string;
 }
 
+export interface EmailAttachment {
+  filename: string;
+  /** Base64-encoded file content (Resend REST API format). */
+  content: string;
+}
+
 export interface SendEmailOptions {
   to: string | string[];
   subject: string;
   html: string;
   text?: string;
   replyTo?: string;
+  attachments?: EmailAttachment[];
 }
 
 function isValidEmail(value: string): boolean {
@@ -60,6 +67,10 @@ export async function sendEmail(options: SendEmailOptions): Promise<SendEmailRes
         html: options.html,
         text: options.text,
         reply_to: options.replyTo || EMAIL_REPLY_TO || undefined,
+        attachments:
+          options.attachments && options.attachments.length > 0
+            ? options.attachments
+            : undefined,
       }),
       signal: controller.signal,
     });
@@ -104,7 +115,7 @@ export function buildVerificationEmail(params: {
   verifyUrl: string;
   appName?: string;
 }): { subject: string; html: string; text: string } {
-  const appName = params.appName || 'MEPlanner — My Event Planner';
+  const appName = params.appName || 'MEPlan';
   const safeUrl = escapeHtml(params.verifyUrl);
 
   const html = `<!DOCTYPE html>
@@ -142,7 +153,7 @@ export function buildPasswordResetEmail(params: {
   resetUrl: string;
   appName?: string;
 }): { subject: string; html: string; text: string } {
-  const appName = params.appName || 'MEPlanner — My Event Planner';
+  const appName = params.appName || 'MEPlan';
   const safeUrl = escapeHtml(params.resetUrl);
 
   const html = `<!DOCTYPE html>

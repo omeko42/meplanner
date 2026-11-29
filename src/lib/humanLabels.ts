@@ -114,16 +114,16 @@ export function formatPackageTierLabel(rawTier?: string | null): string {
       return 'Starter';
     case 'GRATIS':
       return 'Gratis';
+    case 'PERSONAL':
     case 'PREMIUM':
-      return 'Premium';
+      return 'Personal';
     case 'BUSINESS':
       return 'Business';
     case 'ENTERPRISE':
       return 'Enterprise';
     case 'MITRA_SILVER':
-      return 'Mitra Silver';
     case 'MITRA_GOLD':
-      return 'Mitra Gold';
+      return 'Enterprise';
     default:
       return cleanMojibake(rawTier).replace(/_/g, ' ') || 'Gratis';
   }
