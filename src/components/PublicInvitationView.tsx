@@ -70,8 +70,10 @@ import {
   computeGuestInvitationHash,
   matchGuestWithinSingleClient,
 } from '@/lib/guestTokenHash';
+import { buildDynamicQrisPayload } from '@/lib/qrisDynamic';
 
 interface PublicInvitationViewProps {
+  clientId?: string;
   settings: WeddingSettings;
   guests: WeddingGuest[];
   wishes: GuestWish[];
@@ -2055,6 +2057,7 @@ function resolveExternalMusicEmbed(rawUrl?: string): {
 }
 
 export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
+  clientId,
   settings,
   guests,
   wishes,
@@ -2608,7 +2611,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       : settings.closingSignatureLabel?.trim() ||
         (isWeddingEvent ? 'Kami yang berbahagia,' : 'Hormat kami,');
 
-  const activeClientId = settings.activeClientId || 'client-utama';
+  const activeClientId = clientId || settings.activeClientId || 'client-utama';
 
   // Lookup matched guest from DB if ?code= or ?to= matches (21-char Base62 hash token, INV-xxxx, or guest name)
   const matchedGuest = useMemo(() => {
@@ -2774,6 +2777,12 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
   const [giftNominalInput, setGiftNominalInput] = useState<string>('');
   const [giftNoteInput, setGiftNoteInput] = useState<string>('');
   const [giftFormError, setGiftFormError] = useState<string>('');
+  const [isSubmittingGiftRecord, setIsSubmittingGiftRecord] = useState(false);
+  const [activeGiftOrderRef, setActiveGiftOrderRef] = useState<string>('');
+  const [giftCloudSaved, setGiftCloudSaved] = useState(false);
+  const [giftTransferRefInput, setGiftTransferRefInput] = useState<string>('');
+  const [isConfirmingGiftTransfer, setIsConfirmingGiftTransfer] = useState(false);
+  const [giftTransferConfirmed, setGiftTransferConfirmed] = useState(false);
   const [gatewayGiftAmount, setGatewayGiftAmount] = useState<number>(200000);
   const [gatewayGiftName, setGatewayGiftName] = useState<string>('');
   const [isLaunchingGiftGateway, setIsLaunchingGiftGateway] = useState(false);
@@ -3820,13 +3829,17 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     setGiftNominalInput('');
     setGiftNoteInput('');
     setGiftFormError('');
+    setActiveGiftOrderRef('');
+    setGiftCloudSaved(false);
+    setGiftTransferRefInput('');
+    setGiftTransferConfirmed(false);
     setGiftProceedStep('FORM');
     setActiveGiftProceedModal(target);
   };
 
-  const handleConfirmAndProceedGift = (e: React.FormEvent) => {
+  const handleConfirmAndProceedGift = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeGiftProceedModal) return;
+    if (!activeGiftProceedModal || isSubmittingGiftRecord) return;
 
     const finalSender = hasPersonalGuestHash
       ? effectiveMatchedGuest?.guestName ||
@@ -3856,39 +3869,101 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       return;
     }
 
+    let numericAmount = 0;
     if (
       activeGiftProceedModal.kind !== 'PHYSICAL_GIFT' &&
       activeGiftProceedModal.accType !== 'CRYPTO' &&
       activeGiftProceedModal.accType !== 'PAYPAL'
     ) {
-      const numericAmount = Number(cleanNominal.replace(/\D/g, '')) || 0;
-      if (numericAmount < 50000) {
+      numericAmount = Number(cleanNominal.replace(/\D/g, '')) || 0;
+      if (numericAmount < 10000) {
         setGiftFormError(
           lang === 'ID'
-            ? 'Nominal tanda kasih minimal Rp 50.000.'
-            : 'Minimum gift amount is Rp 50,000.'
+            ? 'Nominal tanda kasih minimal Rp 10.000.'
+            : 'Minimum gift amount is Rp 10,000.'
         );
         return;
       }
     }
 
     setGiftFormError('');
+    setIsSubmittingGiftRecord(true);
     if (!rsvpName.trim() && finalSender) {
       setRsvpName(finalSender);
     }
 
+    const mappedChannel =
+      activeGiftProceedModal.kind === 'QRIS'
+        ? 'QRIS'
+        : activeGiftProceedModal.kind === 'PHYSICAL_GIFT'
+          ? 'PHYSICAL_GIFT'
+          : activeGiftProceedModal.accType === 'CRYPTO'
+            ? 'CRYPTO'
+            : activeGiftProceedModal.accType === 'PAYPAL'
+              ? 'PAYPAL'
+              : activeGiftProceedModal.accType === 'EWALLET'
+                ? 'EWALLET'
+                : 'BANK_TRANSFER';
+
+    // Persist gift transaction to Supabase Cloud BEFORE displaying QRIS / account details
+    let recordedOrderRef = '';
+    let savedToCloud = false;
+    try {
+      const res = await fetch('/api/gift/record', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'CREATE',
+          clientId: activeClientId,
+          guestName: finalSender,
+          invitationCode: effectiveMatchedGuest?.invitationCode,
+          channel: mappedChannel,
+          providerLabel: activeGiftProceedModal.bankName,
+          accountNumber: activeGiftProceedModal.accountNumber,
+          amount: numericAmount,
+          amountDisplay: cleanNominal,
+          currency:
+            mappedChannel === 'PHYSICAL_GIFT'
+              ? 'ITEM'
+              : mappedChannel === 'CRYPTO'
+                ? 'USDT'
+                : mappedChannel === 'PAYPAL'
+                  ? 'USD'
+                  : 'IDR',
+          note: giftNoteInput.trim() || undefined,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        orderRef?: string;
+        cloudSaved?: boolean;
+      } | null;
+      if (res.ok && data?.success && data.orderRef) {
+        recordedOrderRef = data.orderRef;
+        savedToCloud = Boolean(data.cloudSaved);
+      }
+    } catch {
+      // Fallback: continue showing QRIS/account even if offline so guest isn't blocked
+    } finally {
+      setIsSubmittingGiftRecord(false);
+    }
+
+    setActiveGiftOrderRef(recordedOrderRef);
+    setGiftCloudSaved(savedToCloud);
+
+    const refPrefix = recordedOrderRef ? `[${recordedOrderRef}] ` : '';
     const extraNote = giftNoteInput.trim() ? ` (${giftNoteInput.trim()})` : '';
     if (activeGiftProceedModal.kind === 'QRIS') {
       emitAnalytics(
         'CLICK_QRIS',
-        `✓ TRANSAKSI QRIS • Nominal: ${cleanNominal}${extraNote} • Penerima: ${
+        `${refPrefix}TRANSAKSI QRIS • Nominal: ${cleanNominal}${extraNote} • Penerima: ${
           activeGiftProceedModal.accountHolder || displayTitleShort
         }`,
         finalSender,
         effectiveMatchedGuest?.invitationCode
       );
     } else if (activeGiftProceedModal.kind === 'PHYSICAL_GIFT') {
-      navigator.clipboard.writeText(
+      navigator.clipboard?.writeText(
         `${
           activeGiftProceedModal.accountHolder
             ? `${activeGiftProceedModal.accountHolder} — `
@@ -3899,23 +3974,47 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       setTimeout(() => setCopiedAccountId(null), 3500);
       emitAnalytics(
         'CLICK_GIFT_COPY',
-        `✓ KIRIM KADO FISIK • Bingkisan: ${cleanNominal}${extraNote}`,
+        `${refPrefix}KIRIM KADO FISIK • Bingkisan: ${cleanNominal}${extraNote}`,
         finalSender,
         effectiveMatchedGuest?.invitationCode
       );
     } else {
-      navigator.clipboard.writeText(activeGiftProceedModal.accountNumber);
+      navigator.clipboard?.writeText(activeGiftProceedModal.accountNumber);
       setCopiedAccountId(activeGiftProceedModal.accountId);
       setTimeout(() => setCopiedAccountId(null), 3500);
       emitAnalytics(
         'CLICK_GIFT_COPY',
-        `✓ TRANSAKSI ${activeGiftProceedModal.bankName} (${activeGiftProceedModal.accountNumber}) • Nominal: ${cleanNominal}${extraNote}`,
+        `${refPrefix}TRANSAKSI ${activeGiftProceedModal.bankName} (${activeGiftProceedModal.accountNumber}) • Nominal: ${cleanNominal}${extraNote}`,
         finalSender,
         effectiveMatchedGuest?.invitationCode
       );
     }
 
     setGiftProceedStep('PROCEED');
+  };
+
+  const handleConfirmGuestGiftTransfer = async () => {
+    if (!activeGiftOrderRef || isConfirmingGiftTransfer || giftTransferConfirmed) {
+      return;
+    }
+    setIsConfirmingGiftTransfer(true);
+    try {
+      const res = await fetch('/api/gift/record', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'CONFIRM_TRANSFER',
+          clientId: activeClientId,
+          orderRef: activeGiftOrderRef,
+          referenceNo: giftTransferRefInput.trim() || undefined,
+        }),
+      });
+      if (res.ok) {
+        setGiftTransferConfirmed(true);
+      }
+    } finally {
+      setIsConfirmingGiftTransfer(false);
+    }
   };
 
   const handleRsvpFormSubmit = async (e: React.FormEvent) => {
@@ -7663,6 +7762,9 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                                     method: 'POST',
                                     headers: { 'Content-Type': 'application/json' },
                                     body: JSON.stringify({
+                                      clientId: activeClientId,
+                                      invitationCode:
+                                        effectiveMatchedGuest?.invitationCode,
                                       provider: settings.giftGatewayConfig?.provider,
                                       amount: gatewayGiftAmount,
                                       guestName:
@@ -7718,6 +7820,30 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                             }
                             target="_blank"
                             rel="noopener noreferrer"
+                            onClick={() => {
+                              void fetch('/api/gift/record', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                  action: 'CREATE',
+                                  clientId: activeClientId,
+                                  guestName:
+                                    effectiveMatchedGuest?.guestName ||
+                                    (guestParamName ? guestParamName.trim() : '') ||
+                                    'Tamu Undangan',
+                                  invitationCode:
+                                    effectiveMatchedGuest?.invitationCode,
+                                  channel: 'PAYMENT_LINK',
+                                  providerLabel:
+                                    settings.giftGatewayConfig?.label?.trim() ||
+                                    settings.giftGatewayConfig?.provider ||
+                                    'Tautan Pembayaran',
+                                  amount: 0,
+                                  amountDisplay: 'Via Tautan Pembayaran',
+                                  currency: 'IDR',
+                                }),
+                              }).catch(() => {});
+                            }}
                             className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#C5A059] to-[#B68D40] hover:opacity-95 text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-xs"
                           >
                             <ExternalLink className="w-4 h-4 shrink-0" />
@@ -8481,28 +8607,28 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span className="px-2.5 py-0.5 rounded-full bg-[#FAF3E3] border border-[#D4AF37]/45 text-[#8B6914] text-[10px] font-extrabold uppercase tracking-wider">
                   {activeGiftProceedModal.kind === 'QRIS'
-                    ? '📱 QRIS AMPLOP DIGITAL'
+                    ? 'QRIS AMPLOP DIGITAL'
                     : activeGiftProceedModal.kind === 'PHYSICAL_GIFT'
                       ? lang === 'ID'
-                        ? '🎁 KIRIM KADO FISIK'
-                        : '🎁 PHYSICAL GIFT'
+                        ? 'KIRIM KADO FISIK'
+                        : 'PHYSICAL GIFT'
                       : activeGiftProceedModal.accType === 'CRYPTO'
-                        ? '🪙 CRYPTO WALLET'
+                        ? 'CRYPTO WALLET'
                         : activeGiftProceedModal.accType === 'PAYPAL'
-                          ? '🌐 PAYPAL'
+                          ? 'PAYPAL'
                           : activeGiftProceedModal.accType === 'EWALLET'
-                            ? '📱 E-WALLET'
+                            ? 'E-WALLET'
                             : lang === 'ID'
-                              ? '🏦 TRANSFER BANK'
-                              : '🏦 BANK TRANSFER'}
+                              ? 'TRANSFER BANK'
+                              : 'BANK TRANSFER'}
                 </span>
                 <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
                   {giftProceedStep === 'FORM'
                     ? lang === 'ID'
-                      ? 'Langkah 1/2 • Data Nominal'
-                      : 'Step 1/2 • Enter Amount'
+                      ? 'Langkah 1/2 • Catat Nominal'
+                      : 'Step 1/2 • Record Amount'
                     : lang === 'ID'
-                      ? 'Langkah 2/2 • Selesaikan Transaksi'
+                      ? 'Langkah 2/2 • Selesaikan Pembayaran'
                       : 'Step 2/2 • Complete Payment'}
                 </span>
               </div>
@@ -8675,33 +8801,49 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
                 <button
                   type="submit"
-                  className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#C5A059] to-[#B68D40] hover:from-[#B68D40] hover:to-[#9A742B] text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
+                  disabled={isSubmittingGiftRecord}
+                  className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#C5A059] to-[#B68D40] hover:from-[#B68D40] hover:to-[#9A742B] text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer disabled:opacity-60"
                 >
                   <span>
-                    {activeGiftProceedModal.kind === 'QRIS'
+                    {isSubmittingGiftRecord
                       ? lang === 'ID'
-                        ? 'Lanjutkan & Tampilkan Barcode QRIS →'
-                        : 'Proceed & Show QRIS Barcode →'
-                      : activeGiftProceedModal.kind === 'PHYSICAL_GIFT'
+                        ? 'Mencatat ke Buku Kado...'
+                        : 'Recording to Gift Ledger...'
+                      : activeGiftProceedModal.kind === 'QRIS'
                         ? lang === 'ID'
-                          ? 'Lanjutkan & Salin Alamat Kado →'
-                          : 'Proceed & Copy Gift Address →'
-                        : lang === 'ID'
-                          ? 'Lanjutkan & Salin Nomor Rekening →'
-                          : 'Proceed & Copy Account Number →'}
+                          ? 'Catat & Tampilkan Barcode QRIS →'
+                          : 'Record & Show QRIS Barcode →'
+                        : activeGiftProceedModal.kind === 'PHYSICAL_GIFT'
+                          ? lang === 'ID'
+                            ? 'Catat & Salin Alamat Kado →'
+                            : 'Record & Copy Gift Address →'
+                          : lang === 'ID'
+                            ? 'Catat & Salin Nomor Rekening →'
+                            : 'Record & Copy Account Number →'}
                   </span>
                 </button>
               </form>
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-3.5 max-h-[72vh] overflow-y-auto pr-0.5">
                 <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs space-y-1">
-                  <div className="flex items-center gap-1.5 font-extrabold text-emerald-800">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>
-                      {lang === 'ID'
-                        ? 'Data Pengirim & Nominal Tercatat!'
-                        : 'Sender & Amount Recorded!'}
-                    </span>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 font-extrabold text-emerald-800">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>
+                        {giftCloudSaved
+                          ? lang === 'ID'
+                            ? 'Tercatat di Buku Kado Mempelai'
+                            : 'Recorded in Couple Gift Ledger'
+                          : lang === 'ID'
+                            ? 'Data Pengirim & Nominal Tercatat'
+                            : 'Sender & Amount Recorded'}
+                      </span>
+                    </div>
+                    {activeGiftOrderRef && (
+                      <span className="px-2 py-0.5 rounded-md bg-white border border-emerald-200 font-mono text-[10px] font-bold text-emerald-800">
+                        {activeGiftOrderRef}
+                      </span>
+                    )}
                   </div>
                   <p className="text-[11px] text-emerald-700">
                     <span className="font-bold">
@@ -8716,30 +8858,125 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
                 {activeGiftProceedModal.kind === 'QRIS' ? (
                   <div className="text-center space-y-3">
-                    {settings.qrisImageUrl &&
-                    settings.qrisImageUrl.trim() !== '' ? (
-                      <div className="w-60 h-60 sm:w-64 sm:h-64 mx-auto rounded-2xl border-2 border-[#D4AF37]/60 bg-white flex flex-col items-center justify-center p-2.5 shadow-inner overflow-hidden">
-                        <img
-                          src={settings.qrisImageUrl}
-                          alt="Barcode QRIS Wedding Gift"
-                          className="w-full h-full object-contain rounded-xl"
-                        />
-                      </div>
-                    ) : (
-                      <div className="w-56 h-56 mx-auto rounded-2xl border-2 border-dashed border-[#D4AF37] bg-white flex flex-col items-center justify-center p-4">
-                        <QrCodeCanvas
-                          text={`QRIS:${displayTitleFull}:${settings.bankAccounts?.[0]?.accountNumber || 'MEPLANNER'}`}
-                          size={168}
-                          colorDark="#1c1917"
-                          colorLight="#ffffff"
-                          correctLevel="M"
-                          centerBadgeText="QRIS"
-                        />
-                        <span className="text-[10px] font-mono text-stone-500 mt-2">
-                          {lang === 'ID'
-                            ? 'PINDAI QRIS BANK / DOMPET DIGITAL'
-                            : 'SCAN QRIS BANK / E-WALLET'}
-                        </span>
+                    {(() => {
+                      const numericAmount =
+                        Number(giftNominalInput.replace(/\D/g, '')) || 0;
+                      const dynamicQrisString = settings.qrisPayload?.trim()
+                        ? buildDynamicQrisPayload(
+                            settings.qrisPayload,
+                            numericAmount
+                          )
+                        : null;
+
+                      if (dynamicQrisString) {
+                        return (
+                          <div className="w-60 sm:w-64 mx-auto rounded-2xl border-2 border-[#D4AF37]/60 bg-white flex flex-col items-center justify-center p-3 shadow-inner space-y-2">
+                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold">
+                              {lang === 'ID'
+                                ? `QRIS Dinamis · Nominal Terkunci ${giftNominalInput}`
+                                : `Dynamic QRIS · Locked ${giftNominalInput}`}
+                            </span>
+                            <QrCodeCanvas
+                              text={dynamicQrisString}
+                              size={190}
+                              colorDark="#1c1917"
+                              colorLight="#ffffff"
+                              correctLevel="M"
+                              centerBadgeText="QRIS"
+                            />
+                            <span className="text-[10px] text-stone-500">
+                              {lang === 'ID'
+                                ? 'Nominal otomatis terisi saat dipindai di m-Banking / E-Wallet'
+                                : 'Amount fills automatically in Banking / E-Wallet apps'}
+                            </span>
+                          </div>
+                        );
+                      }
+
+                      if (
+                        settings.qrisImageUrl &&
+                        settings.qrisImageUrl.trim() !== ''
+                      ) {
+                        return (
+                          <div className="w-60 h-60 sm:w-64 sm:h-64 mx-auto rounded-2xl border-2 border-[#D4AF37]/60 bg-white flex flex-col items-center justify-center p-2.5 shadow-inner overflow-hidden">
+                            <img
+                              src={settings.qrisImageUrl}
+                              alt="Barcode QRIS Wedding Gift"
+                              className="w-full h-full object-contain rounded-xl"
+                            />
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <div className="w-56 h-56 mx-auto rounded-2xl border-2 border-dashed border-[#D4AF37] bg-white flex flex-col items-center justify-center p-4">
+                          <QrCodeCanvas
+                            text={`QRIS:${displayTitleFull}:${settings.bankAccounts?.[0]?.accountNumber || 'MEPLANNER'}`}
+                            size={168}
+                            colorDark="#1c1917"
+                            colorLight="#ffffff"
+                            correctLevel="M"
+                            centerBadgeText="QRIS"
+                          />
+                          <span className="text-[10px] font-mono text-stone-500 mt-2">
+                            {lang === 'ID'
+                              ? 'PINDAI QRIS BANK / DOMPET DIGITAL'
+                              : 'SCAN QRIS BANK / E-WALLET'}
+                          </span>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Post-Scan Guest Transfer Confirmation Box */}
+                    {activeGiftOrderRef && (
+                      <div className="p-3 rounded-2xl bg-[#FAF8F5] border border-[#E7DCC8] text-left space-y-2">
+                        {giftTransferConfirmed ? (
+                          <div className="flex items-center gap-2 text-emerald-700 text-xs font-bold">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <span>
+                              {lang === 'ID'
+                                ? 'Terima kasih! Konfirmasi scan QRIS Anda telah terkirim ke mempelai.'
+                                : 'Thank you! Your QRIS payment confirmation has been sent.'}
+                            </span>
+                          </div>
+                        ) : (
+                          <>
+                            <p className="text-[11px] font-bold text-stone-700">
+                              {lang === 'ID'
+                                ? 'Sudah selesai scan QRIS? Konfirmasi agar status tercatat:'
+                                : 'Finished scanning QRIS? Confirm so the couple can verify:'}
+                            </p>
+                            <div className="flex gap-2">
+                              <input
+                                type="text"
+                                value={giftTransferRefInput}
+                                onChange={(e) =>
+                                  setGiftTransferRefInput(e.target.value)
+                                }
+                                placeholder={
+                                  lang === 'ID'
+                                    ? 'No. referensi / RRN (opsional)'
+                                    : 'Reference no. (optional)'
+                                }
+                                className="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-stone-200 bg-white text-xs text-stone-800"
+                              />
+                              <button
+                                type="button"
+                                disabled={isConfirmingGiftTransfer}
+                                onClick={() =>
+                                  void handleConfirmGuestGiftTransfer()
+                                }
+                                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shrink-0 cursor-pointer disabled:opacity-50"
+                              >
+                                {isConfirmingGiftTransfer
+                                  ? '...'
+                                  : lang === 'ID'
+                                    ? 'Sudah Bayar'
+                                    : 'Confirm Paid'}
+                              </button>
+                            </div>
+                          </>
+                        )}
                       </div>
                     )}
 
@@ -8797,6 +9034,64 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                       </p>
                     </div>
 
+                    {activeGiftOrderRef && (
+                      <div className="p-3 rounded-2xl bg-[#FAF8F5] border border-[#E7DCC8] text-left space-y-2">
+                        {giftTransferConfirmed ? (
+                          <div className="flex items-center gap-2 text-emerald-700 text-xs font-bold">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <span>
+                              {lang === 'ID'
+                                ? 'Terima kasih! Konfirmasi pengiriman Anda telah terkirim ke mempelai.'
+                                : 'Thank you! Your confirmation has been sent to the couple.'}
+                            </span>
+                          </div>
+                        ) : (
+                          <>
+                            <p className="text-[11px] font-bold text-stone-700">
+                              {activeGiftProceedModal.kind === 'PHYSICAL_GIFT'
+                                ? lang === 'ID'
+                                  ? 'Sudah kirim bingkisan? Masukkan nomor resi (opsional):'
+                                  : 'Shipped your gift? Enter tracking number (optional):'
+                                : lang === 'ID'
+                                  ? 'Sudah selesai transfer? Konfirmasi agar status tercatat:'
+                                  : 'Completed transfer? Confirm so the couple can verify:'}
+                            </p>
+                            <div className="flex gap-2">
+                              <input
+                                type="text"
+                                value={giftTransferRefInput}
+                                onChange={(e) =>
+                                  setGiftTransferRefInput(e.target.value)
+                                }
+                                placeholder={
+                                  activeGiftProceedModal.kind === 'PHYSICAL_GIFT'
+                                    ? 'Nomor resi kurir (opsional)'
+                                    : lang === 'ID'
+                                      ? 'No. referensi transfer (opsional)'
+                                      : 'Transfer ref (optional)'
+                                }
+                                className="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-stone-200 bg-white text-xs text-stone-800"
+                              />
+                              <button
+                                type="button"
+                                disabled={isConfirmingGiftTransfer}
+                                onClick={() =>
+                                  void handleConfirmGuestGiftTransfer()
+                                }
+                                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shrink-0 cursor-pointer disabled:opacity-50"
+                              >
+                                {isConfirmingGiftTransfer
+                                  ? '...'
+                                  : lang === 'ID'
+                                    ? 'Konfirmasi'
+                                    : 'Confirm'}
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )}
+
                     <div className="flex flex-col gap-2">
                       <button
                         type="button"
@@ -8812,11 +9107,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                         <span>
                           {activeGiftProceedModal.kind === 'PHYSICAL_GIFT'
                             ? lang === 'ID'
-                              ? '✓ Alamat Kado Tersalin (Salin Ulang)'
-                              : '✓ Address Copied (Copy Again)'
+                              ? 'Alamat Kado Tersalin (Salin Ulang)'
+                              : 'Address Copied (Copy Again)'
                             : lang === 'ID'
-                              ? '✓ Nomor Rekening Tersalin (Salin Ulang)'
-                              : '✓ Account Copied (Copy Again)'}
+                              ? 'Nomor Rekening Tersalin (Salin Ulang)'
+                              : 'Account Copied (Copy Again)'}
                         </span>
                       </button>
 

@@ -180,6 +180,46 @@ export interface GiftGatewayConfig {
   presetAmounts?: number[];
 }
 
+export type GiftTransactionStatus =
+  | 'PENDING'
+  | 'CONFIRMED_BY_GUEST'
+  | 'PAID_VERIFIED'
+  | 'CANCELLED';
+
+export type GiftTransactionChannel =
+  | 'QRIS'
+  | 'BANK_TRANSFER'
+  | 'EWALLET'
+  | 'CRYPTO'
+  | 'PAYPAL'
+  | 'PHYSICAL_GIFT'
+  | 'MIDTRANS'
+  | 'XENDIT'
+  | 'PAYMENT_LINK';
+
+export interface GiftTransactionRecord {
+  id: string;
+  orderRef: string;
+  clientId: string;
+  guestName: string;
+  invitationCode?: string;
+  channel: GiftTransactionChannel;
+  providerLabel: string;
+  accountNumber?: string;
+  amount: number;
+  amountDisplay: string;
+  currency: string;
+  note?: string;
+  referenceNo?: string;
+  status: GiftTransactionStatus;
+  gatewayOrderId?: string;
+  gatewayPaymentType?: string;
+  verifiedBy?: string;
+  verifiedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DigitalGiftAccount {
   id: string;
   bankName: string;
@@ -409,9 +449,11 @@ export interface WeddingSettings {
   giftRecipientName: string;
   giftShippingAddress: string;
   qrisImageUrl?: string;
+  qrisPayload?: string;
   showQrisButton?: boolean;
   bankAccounts: DigitalGiftAccount[];
   giftGatewayConfig?: GiftGatewayConfig;
+  giftTransactions?: GiftTransactionRecord[];
 
   // Love Story & Gallery
   loveStory: LoveStoryItem[];
