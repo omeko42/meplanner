@@ -626,7 +626,9 @@ export interface CommercialPaymentTransaction {
   orderId: string;
   idempotencyKey: string;
   packageTier: 'STARTER' | 'EXCLUSIVE' | 'ROYAL VIP';
+  packageId?: string;
   packageName?: string;
+  affiliateCode?: string;
   eventType?: EventCategoryType;
   selectedThemeId?: string;
   selectedThemeName?: string;

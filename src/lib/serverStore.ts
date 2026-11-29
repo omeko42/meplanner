@@ -13,6 +13,7 @@ import {
   GiftTransactionRecord,
   GiftTransactionChannel,
   GiftTransactionStatus,
+  CommercialPaymentTransaction,
 } from '@/types';
 import {
   INITIAL_SETTINGS,
@@ -35,6 +36,7 @@ import {
   SUPABASE_URL,
 } from '@/lib/env';
 import { analyzeWishModeration } from '@/lib/clientSync';
+import { resolvePackageCapabilities } from '@/lib/packageCatalog';
 
 const PRIMARY_DB_PATH = path.join(process.cwd(), 'database', 'wedding_db.json');
 const LOCAL_DB_PATH = path.join(process.cwd(), '.data', 'wedding_db.json');
@@ -1756,5 +1758,79 @@ export const serverStore = {
       return true;
     }
     return false;
+  },
+
+  recordCommercialOrder: (
+    tx: CommercialPaymentTransaction
+  ): CommercialPaymentTransaction => {
+    const store = getStore();
+    const existing = Array.isArray(store.settings.commercialPayments)
+      ? store.settings.commercialPayments
+      : [];
+    const deduped = existing.filter((item) => item.orderId !== tx.orderId);
+    store.settings.commercialPayments = [tx, ...deduped].slice(0, 500);
+    persistStore(store, true, false);
+    return tx;
+  },
+
+  markCommercialOrderPaidByWebhook: (input: {
+    orderId?: string;
+    referenceNo?: string;
+    verifiedBy: string;
+  }): CommercialPaymentTransaction | null => {
+    const store = getStore();
+    const list = Array.isArray(store.settings.commercialPayments)
+      ? store.settings.commercialPayments
+      : [];
+    const keyOrder = (input.orderId || '').trim().toUpperCase();
+    const keyRef = (input.referenceNo || '').trim();
+    if (!keyOrder && !keyRef) return null;
+
+    const idx = list.findIndex(
+      (item) =>
+        (keyOrder && item.orderId.toUpperCase() === keyOrder) ||
+        (keyRef && item.paymentReference === keyRef)
+    );
+    if (idx < 0) return null;
+
+    const nowIso = new Date().toISOString();
+    const current = list[idx];
+    const updated: CommercialPaymentTransaction = {
+      ...current,
+      status: 'PAID_VERIFIED',
+      verificationMethod: 'GATEWAY_AUTO',
+      paymentReference: keyRef || current.paymentReference,
+      verifiedBy: input.verifiedBy,
+      verifiedAt: nowIso,
+      updatedAt: nowIso,
+    };
+    list[idx] = updated;
+    store.settings.commercialPayments = list;
+
+    // Auto-upgrade workspace package tier when provisionedClientId is attached
+    const rawTargetPackage = (
+      updated.packageId ||
+      (updated.packageName || '').toUpperCase().replace(/[\s-]+/g, '_') ||
+      updated.packageTier
+    ).trim();
+    const resolvedTierKey = resolvePackageCapabilities(rawTargetPackage).tierKey;
+    const targetCid = updated.provisionedClientId?.trim();
+    if (resolvedTierKey && targetCid) {
+      if (targetCid === 'client-utama') {
+        store.settings.subscriptionPackageId = resolvedTierKey;
+        (store.settings as { wevPackageId?: string }).wevPackageId = resolvedTierKey;
+      } else if (store.settings.clientWorkspaces?.[targetCid]?.settings) {
+        store.settings.clientWorkspaces[targetCid].settings.subscriptionPackageId =
+          resolvedTierKey;
+        (
+          store.settings.clientWorkspaces[targetCid].settings as {
+            wevPackageId?: string;
+          }
+        ).wevPackageId = resolvedTierKey;
+      }
+    }
+
+    persistStore(store, true, false);
+    return updated;
   },
 };

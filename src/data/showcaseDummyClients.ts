@@ -3315,7 +3315,7 @@ export function getShowcaseDummyClientState(
     bankAccounts: bankAccountsForEvent,
     giftRecipientName: profileConfig.giftRecipientName,
     giftShippingNote:
-      'Konfirmasi Pengiriman via Email Resmi: e98.bisnis@gmail.com (Eko Agung K)',
+      'Konfirmasi Pengiriman via MEPlanner Support (support@meplan.biz.id)',
     giftShippingAddress:
       meta.eventType === 'GRADUATION'
         ? 'Jl. Dago Asri I No. 18, Coblong, Kota Bandung 40135'

@@ -8668,15 +8668,29 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       <Settings className="w-3.5 h-3.5 text-[#B68D40]" />
                       <span>Format WA</span>
                     </button>
+                    {!isSuperadmin &&
+                      Number.isFinite(activePackageInfo.maxGuests) && (
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                            state.guests.length >= activePackageInfo.maxGuests
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : 'bg-amber-50 text-amber-800 border-amber-200'
+                          }`}
+                          title="Kuota maksimal tamu sesuai paket aktif Anda"
+                        >
+                          Kuota: {state.guests.length}/{activePackageInfo.maxGuests} Tamu
+                        </span>
+                      )}
                     <button
                       type="button"
                       onClick={() => {
                         if (
-                          activePackageInfo.tierKey === 'GRATIS' &&
+                          !isSuperadmin &&
+                          Number.isFinite(activePackageInfo.maxGuests) &&
                           state.guests.length >= activePackageInfo.maxGuests
                         ) {
                           showToast(
-                            '⚠️ Kuota Paket Gratis dibatasi maksimal 30 Tamu Undangan. Silakan Upgrade ke Paket Premium untuk Unlimited Tamu!'
+                            `Kuota ${activePackageInfo.packageName} dibatasi maksimal ${activePackageInfo.maxGuests} Tamu Undangan. Upgrade ke Paket Premium untuk Unlimited Tamu.`
                           );
                           setActiveTab('settings');
                           setSettingsMenuTab('paket');
@@ -15445,6 +15459,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                 themeCategoryFilter === 'ALL' ||
                                 t.eventType === themeCategoryFilter
                             ).map((presetItem) => {
+                              const presetGlobalIdx = MEPLANNER_THEME_PRESETS.findIndex(
+                                (p) => p.id === presetItem.id
+                              );
+                              const isLockedForTier =
+                                !isSuperadmin &&
+                                !activePackageInfo.canUsePremiumThemes &&
+                                presetGlobalIdx >= activePackageInfo.maxBasicThemes;
                               const currentLayoutArchetype =
                                 (settingsForm as any).themeLayoutArchetype ||
                                 (state.settings as any).themeLayoutArchetype ||
@@ -15482,6 +15503,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                   key={presetItem.id}
                                   type="button"
                                   onClick={async () => {
+                                    if (isLockedForTier) {
+                                      showToast(
+                                        `Tema "${presetItem.name}" khusus Paket Premium ke atas. Paket Gratis hanya mencakup ${activePackageInfo.maxBasicThemes} tema dasar.`
+                                      );
+                                      setSettingsMenuTab('paket');
+                                      return;
+                                    }
                                     const currentCover = (
                                       settingsForm.coverBgUrl ??
                                       state.settings.coverBgUrl ??
@@ -15529,12 +15557,20 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                       `✓ Tema "${presetItem.name}" (${presetItem.styleBadge}) berhasil diterapkan!`
                                     );
                                   }}
-                                  className={`rounded-xl border text-left transition-all flex flex-col justify-between overflow-hidden cursor-pointer ${
+                                  className={`relative rounded-xl border text-left transition-all flex flex-col justify-between overflow-hidden cursor-pointer ${
                                     isCurrent
                                       ? 'bg-white ring-2 ring-[#B68D40] border-[#B68D40] shadow-xs'
-                                      : 'bg-white hover:bg-[#FAF3E3]/60 border-stone-200/90 hover:border-[#D4AF37]'
+                                      : isLockedForTier
+                                        ? 'bg-stone-50/90 border-stone-200/90 opacity-75 hover:opacity-100'
+                                        : 'bg-white hover:bg-[#FAF3E3]/60 border-stone-200/90 hover:border-[#D4AF37]'
                                   }`}
                                 >
+                                  {isLockedForTier && (
+                                    <span className="absolute top-2 right-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-stone-900/85 text-[#FAF3E3] text-[9px] font-bold uppercase tracking-wider shadow-xs">
+                                      <Lock className="w-2.5 h-2.5 text-[#D4AF37]" />
+                                      Premium
+                                    </span>
+                                  )}
                                   <div className="h-24 w-full overflow-hidden bg-stone-100 border-b border-stone-100">
                                     <img
                                       src={presetItem.coverImageUrl}
@@ -17613,7 +17649,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       <div className="flex items-center gap-2 min-w-0">
                         <Award className="w-4 h-4 text-[#B68D40] shrink-0" />
                         <h3 className="text-sm sm:text-base font-extrabold text-stone-900 truncate">
-                          Upgrade Paket Resmi MEPlanner
+                          Langganan &amp; Upgrade Paket MEPlanner
                         </h3>
                       </div>
                       <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-extrabold text-[11px]">
@@ -17622,17 +17658,38 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       </span>
                     </div>
 
+                    {/* Pemisahan Transaksi: Langganan Aplikasi vs Amplop Digital Tamu */}
+                    <div className="p-3.5 rounded-2xl bg-stone-900 text-zinc-200 border border-stone-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="space-y-0.5">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#D4AF37]">
+                          Transaksi Lisensi Aplikasi (Terpisah dari Kado Tamu)
+                        </p>
+                        <p className="text-[11px] text-zinc-400 leading-relaxed">
+                          Pembayaran di halaman ini khusus untuk lisensi akun &amp; kuota MEPlanner. Transaksi amplop digital / kado dari tamu tercatat terpisah di menu <strong className="text-zinc-200">Konten Undangan &rarr; Amplop Digital &amp; Kado</strong>.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSettingsMenuTab('visibilitas');
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-bold text-[11px] shrink-0 cursor-pointer transition-colors"
+                      >
+                        Buka Buku Kas Kado &rarr;
+                      </button>
+                    </div>
+
                     {/* Kuota Multi-Undangan & White-Label WO/EO (Khusus Paket Aktif) */}
                     <div className="p-4 rounded-2xl bg-[#FAF8F5] border border-[#D4AF37]/40 space-y-3">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="space-y-0.5">
                           <p className="text-xs font-extrabold text-stone-900">
-                            💎 Kuota Workspace Undangan: {Math.min(usedInvitationsCount, activePackageInfo.maxInvitations)} / {activePackageInfo.maxInvitations} Undangan
+                            Kuota Workspace Undangan: {Math.min(usedInvitationsCount, activePackageInfo.maxInvitations)} / {activePackageInfo.maxInvitations} Undangan
                           </p>
                           <p className="text-[11px] text-stone-500">
                             {activePackageInfo.tierKey === 'GRATIS'
-                              ? `Kuota Gratis: ${state.guests.length}/30 Tamu • ${effectiveGalleryPhotos.length}/4 Foto Galeri`
-                              : 'Unlimited Tamu & Galeri Foto • Aktif Selamanya'}
+                              ? `Kuota Gratis: ${state.guests.length}/${activePackageInfo.maxGuests} Tamu • ${effectiveGalleryPhotos.length}/${activePackageInfo.maxGalleryPhotos} Foto Galeri • ${activePackageInfo.maxBasicThemes} Tema Dasar`
+                              : 'Unlimited Tamu & Galeri Foto • 31+ Tema Premium • Aktif Selamanya'}
                           </p>
                         </div>
                         {(activePackageInfo.maxInvitations > 1 || isSuperadmin) && (
@@ -17707,12 +17764,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           strikePrice: '',
                           price: 'Rp 0',
                           discountBadge: 'TRIAL 14 HARI',
-                          subtitle: 'Akun Gratisan 14 Hari',
+                          subtitle: 'Uji coba penuh 14 hari tanpa kartu kredit',
                           features: [
-                            'Masa Aktif 14 Hari',
-                            '1 Undangan Digital Dasar',
-                            'Kuota hingga 30 Tamu & 4 Foto Galeri',
-                            'Form RSVP & Ucapan Dasar',
+                            '1 Undangan Standar (Masa Aktif 14 Hari)',
+                            'Maks. 30 Tamu Undangan (Terkunci Ketat)',
+                            'Maks. 4 Foto Galeri (Storage 50 MB)',
+                            '3 Tema Dasar Multi-Event & Musik NCS',
+                            'Form RSVP, Ucapan & Amplop Digital Dasar (Bank & QRIS)',
                           ],
                           popular: false,
                         },
@@ -17721,14 +17779,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           name: 'Premium',
                           strikePrice: 'Rp 75.000',
                           price: 'Rp 51.750',
-                          discountBadge: '31% OFF',
-                          subtitle: '1 Undangan Premium • Aktif Selamanya',
+                          discountBadge: '31% OFF • FAVORIT',
+                          subtitle: '1 Undangan Premium • Sekali Bayar Aktif Selamanya',
                           features: [
                             '1 Undangan Premium (Aktif Selamanya)',
-                            'Unlimited Tamu & Kirim WhatsApp',
-                            'Galeri Foto, Video & Musik Latar',
-                            '12 Preset Tema Premium & Link Streaming',
-                            'Kado Cashless & Layar Penerima Tamu Hari-H',
+                            'Unlimited Tamu Undangan & Broadcast WA',
+                            'Unlimited Foto Galeri & Musik Kustom (250 MB)',
+                            'Buka Semua 31+ Tema Premium & Link Live Streaming',
+                            'Layar Penerima Tamu (Guest Reception) & Story Instagram',
                           ],
                           popular: true,
                         },
@@ -17737,13 +17795,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           name: 'Business',
                           strikePrice: 'Rp 150.000',
                           price: 'Rp 74.250',
-                          discountBadge: '50% OFF',
-                          subtitle: 'Upgrade Premium +1 Undangan (Total 2 Undangan)',
+                          discountBadge: '50% OFF • 2 ACARA',
+                          subtitle: '2 Undangan Premium + Full Event Planner (Aktif Selamanya)',
                           features: [
-                            '2 Undangan Premium (Aktif Selamanya)',
-                            'Unlimited Tamu & Multi-Acara',
-                            'Perencanaan Lengkap (Ringkasan, Checklist & Anggaran)',
-                            'Buku Tamu Hari-H & Ekspor Excel (.xlsx), Word & PDF',
+                            '2 Undangan Premium dalam 1 Akun (Aktif Selamanya)',
+                            'Semua Fitur Premium (Unlimited Tamu, Galeri & 31+ Tema)',
+                            'Full Event Planner (Ringkasan, Checklist & Anggaran)',
+                            'Ekspor Laporan Excel (.xlsx), Word & PDF',
+                            'Storage 500 MB & Status Mitra Bronze',
                           ],
                           popular: false,
                         },
@@ -17752,13 +17811,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           name: 'Enterprise',
                           strikePrice: 'Rp 375.000',
                           price: 'Rp 180.000',
-                          discountBadge: '52% OFF',
-                          subtitle: 'Upgrade Premium +4 Undangan (Total 5 Undangan)',
+                          discountBadge: '52% OFF • 5 ACARA',
+                          subtitle: '5 Undangan Premium + Video HD & Global Gift',
                           features: [
                             '5 Undangan Premium (Aktif Selamanya)',
-                            'Unlimited Tamu & Tim Panitia Kolaboratif',
-                            'Global Cashless + Crypto USDT / PayPal / QRIS',
-                            'Riwayat Aktivitas & Pencadangan Otomatis',
+                            'Semua Fitur Business + Manajemen Tim Panitia',
+                            'Video Background HD & Moderasi Komentar Real-Time',
+                            'Amplop Digital Global (Bank, QRIS, PayPal & Crypto USDT)',
+                            'Storage 1 GB & Pencadangan Cloud Otomatis',
                           ],
                           popular: false,
                         },
@@ -17767,13 +17827,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           name: 'Mitra - Silver',
                           strikePrice: 'Rp 825.000',
                           price: 'Rp 375.000',
-                          discountBadge: '54% OFF',
-                          subtitle: 'Upgrade Premium +10 Undangan (11 Undangan) + Branding Teks WO/EO',
+                          discountBadge: '54% OFF • WO/EO',
+                          subtitle: '11 Undangan Klien + White-Label Teks WO/EO',
                           features: [
                             '11 Workspace Undangan Klien (Aktif Selamanya)',
                             'White-Label Branding Teks Nama WO / EO Anda',
-                            'Unlimited Tamu, Galeri, Musik & Layar Penerima Tamu',
-                            'Dashboard Multi-Klien untuk Wedding/Event Organizer',
+                            'Semua Fitur Enterprise (Unlimited Tamu, Panitia & Anggaran)',
+                            'Storage 2 GB & Dashboard Multi-Klien WO/EO',
                           ],
                           popular: false,
                         },
@@ -17782,13 +17842,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           name: 'Mitra - Gold',
                           strikePrice: 'Rp 1.725.000',
                           price: 'Rp 750.000',
-                          discountBadge: '56% OFF',
-                          subtitle: 'Upgrade Premium +22 Undangan (23 Undangan) + Branding Teks + Logo WO/EO',
+                          discountBadge: '56% OFF • AGENSI VIP',
+                          subtitle: '23 Undangan Klien + Full White-Label Teks & Logo',
                           features: [
                             '23 Workspace Undangan Klien (Aktif Selamanya)',
                             'Full White-Label: Branding Teks + Logo Kustom WO / EO',
-                            'Prioritas Dukungan Teknis & Custom Domain Ready',
                             'Semua Fitur Enterprise, Event Planner & Layar Tamu VIP',
+                            'Storage 5 GB & Prioritas Dukungan Agensi',
                           ],
                           popular: false,
                         },
@@ -17900,12 +17960,48 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               ) : (
                                 <button
                                   type="button"
-                                  onClick={() => {
+                                  onClick={async () => {
+                                    try {
+                                      const res = await fetch('/api/payment/orders', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({
+                                          packageId: pkg.tierKey,
+                                          channelCategory: 'MAYAR',
+                                          provider: 'MAYAR',
+                                          clientId: activeWorkspaceClientId,
+                                          buyerEmail:
+                                            adminUser.email ||
+                                            `${adminUser.username}@meplan.biz.id`,
+                                          buyerCoupleName:
+                                            state.settings.siteTitle ||
+                                            `${state.settings.groomNickname} & ${state.settings.brideNickname}`,
+                                          returnUrl:
+                                            typeof window !== 'undefined'
+                                              ? window.location.href
+                                              : undefined,
+                                        }),
+                                      });
+                                      const data = await res.json().catch(() => ({}));
+                                      if (res.ok && data?.redirectUrl) {
+                                        showToast(
+                                          `Order ${data.order?.orderId || ''} tercatat. Mengarahkan ke halaman pembayaran aman...`
+                                        );
+                                        window.open(
+                                          data.redirectUrl,
+                                          '_blank',
+                                          'noopener,noreferrer'
+                                        );
+                                        return;
+                                      }
+                                    } catch {
+                                      // Fall through to landing checkout page
+                                    }
                                     if (onOpenLandingPage) {
                                       onOpenLandingPage();
                                     } else {
                                       showToast(
-                                        `Hubungi Admin / buka halaman Checkout MEPlan untuk mengaktifkan ${pkg.name} (${pkg.price}).`
+                                        `Buka halaman Checkout MEPlanner untuk mengaktifkan ${pkg.name} (${pkg.price}).`
                                       );
                                     }
                                   }}
@@ -17915,7 +18011,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                       : 'bg-[#FAF3E3] hover:bg-[#F3E5C8] text-[#8B6914] border border-[#D4AF37]/50'
                                   }`}
                                 >
-                                  Upgrade ke {pkg.name} ({pkg.price}) &rarr;
+                                  Bayar &amp; Upgrade ke {pkg.name} ({pkg.price}) &rarr;
                                 </button>
                               )}
                               {(isSuperadmin || isDemoSandbox) && onOpenLandingPage && (
@@ -18038,7 +18134,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                 { role: 'user', text: q },
                                 {
                                   role: 'assistant',
-                                  text: `Panduan untuk "${q}": Untuk acara ${state.settings.groomNickname} & ${state.settings.brideNickname} (${state.guests.length} tamu terdaftar, kesiapan ${metrics.readinessPercent}%), Anda dapat mengatur seluruh modul melalui Pintasan Cepat di Konten Undangan atau menghubungi Customer Service kami via Email Resmi (e98.bisnis@gmail.com) di bawah.`,
+                                  text: `Panduan untuk "${q}": Untuk acara ${state.settings.groomNickname} & ${state.settings.brideNickname} (${state.guests.length} tamu terdaftar, kesiapan ${metrics.readinessPercent}%), Anda dapat mengatur seluruh modul melalui Konten Undangan, membuka tiket dukungan di GitHub Issues, atau menghubungi dukungan lisensi di support@meplan.biz.id.`,
                                 },
                               ]);
                             }
@@ -18055,7 +18151,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               { role: 'user', text: q },
                               {
                                 role: 'assistant',
-                                text: `Panduan untuk "${q}": Untuk acara ${state.settings.groomNickname} & ${state.settings.brideNickname} (${state.guests.length} tamu terdaftar, kesiapan ${metrics.readinessPercent}%), Anda dapat mengatur seluruh modul melalui Pintasan Cepat di Konten Undangan atau menghubungi Customer Service kami via Email Resmi (e98.bisnis@gmail.com) di bawah.`,
+                                text: `Panduan untuk "${q}": Untuk acara ${state.settings.groomNickname} & ${state.settings.brideNickname} (${state.guests.length} tamu terdaftar, kesiapan ${metrics.readinessPercent}%), Anda dapat mengatur seluruh modul melalui Konten Undangan, membuka tiket dukungan di GitHub Issues, atau menghubungi dukungan lisensi di support@meplan.biz.id.`,
                               },
                             ]);
                           }}
@@ -18067,54 +18163,60 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Card 2: Layanan Customer Service Resmi */}
+                    {/* Card 2: Kanal Dukungan, Kontribusi GitHub & Program Affiliate */}
                     <div className="p-4 rounded-2xl bg-white border border-stone-200/90 space-y-3">
                       <h4 className="font-extrabold text-xs sm:text-sm text-stone-900">
-                        🎧 Layanan Customer Service Resmi MEPlanner
+                        Pusat Dukungan, Kontribusi &amp; Program Kemitraan
                       </h4>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         <a
-                          href={`mailto:e98.bisnis@gmail.com?subject=${encodeURIComponent(
-                            `Bantuan MEPlanner - ${state.settings.groomNickname} & ${state.settings.brideNickname}`
-                          )}&body=${encodeURIComponent(
-                            `Halo Customer Service MEPlanner,\n\nSaya butuh bantuan terkait undangan & acara ${state.settings.groomNickname} & ${state.settings.brideNickname}.\n\nTerima kasih.`
-                          )}`}
-                          className="p-3 rounded-xl bg-gradient-to-br from-[#FFFDF9] via-[#FAF6EE] to-[#F3E9D2] hover:from-[#FAF3E3] hover:to-[#EFE1C1] border border-[#D4AF37]/50 flex flex-col justify-between gap-1.5 transition-all shadow-2xs"
+                          href="https://github.com/omeko42/meplanner"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="p-3.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white border border-stone-800 flex flex-col justify-between gap-1.5 transition-all shadow-2xs"
                         >
-                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#8B6914]">
-                            ✉️ Email Resmi Customer Service
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#D4AF37]">
+                            Kontribusi Pengembangan
                           </span>
-                          <span className="font-extrabold text-xs text-stone-900 truncate">
-                            e98.bisnis@gmail.com
+                          <span className="font-bold text-xs text-white">
+                            GitHub Repository &rarr;
                           </span>
-                          <span className="text-[10px] text-[#8B6914] font-semibold">
-                            Kanal Utama Bantuan &amp; Kemitraan WO
+                          <span className="text-[10px] text-zinc-400">
+                            Ikut kembangkan fitur, tema, &amp; kirim Pull Request di GitHub
                           </span>
                         </a>
 
-                        <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 flex flex-col justify-between gap-1.5">
-                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-500">
-                            🕒 Jam Operasional
+                        <a
+                          href="https://github.com/omeko42/meplanner/issues"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="p-3.5 rounded-xl bg-[#FAF8F5] hover:bg-[#FAF3E3] border border-[#E7DCC8] flex flex-col justify-between gap-1.5 transition-all"
+                        >
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#8B6914]">
+                            Dukungan &amp; Laporan Bug
                           </span>
                           <span className="font-bold text-xs text-stone-900">
-                            Setiap Hari 08.00 - 20.00 WIB
+                            Buka Tiket di GitHub Issues &rarr;
                           </span>
-                          <span className="text-[10px] text-stone-600 font-semibold">
-                            Layanan Dukungan Teknis &amp; Lisensi
+                          <span className="text-[10px] text-stone-600">
+                            Bantuan teknis, saran fitur, &amp; dokumentasi resmi
                           </span>
-                        </div>
+                        </a>
 
-                        <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 flex flex-col justify-between gap-1.5">
-                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
-                            📖 Panduan Cepat Planner
+                        <a
+                          href="/#affiliate"
+                          className="p-3.5 rounded-xl bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200 flex flex-col justify-between gap-1.5 transition-all"
+                        >
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                            Program Affiliate &amp; Mitra EO
                           </span>
                           <span className="font-bold text-xs text-stone-900">
-                            Statistik &amp; Moderasi Ucapan
+                            Komisi 20% per Referensi &rarr;
                           </span>
-                          <span className="text-[10px] text-emerald-800 font-semibold">
-                            Panduan Teknis &amp; Template WhatsApp
+                          <span className="text-[10px] text-emerald-800">
+                            Dukungan lisensi resmi: support@meplan.biz.id
                           </span>
-                        </div>
+                        </a>
                       </div>
                     </div>
                   </div>
@@ -22241,7 +22343,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             value={
                               settingsForm.contactBusinessEmail ??
                               state.settings.contactBusinessEmail ??
-                              'e98.bisnis@gmail.com'
+                              'support@meplan.biz.id'
                             }
                             onChange={(e) =>
                               setSettingsForm((prev) => ({
@@ -22249,7 +22351,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                 contactBusinessEmail: e.target.value,
                               }))
                             }
-                            placeholder="e98.bisnis@gmail.com"
+                            placeholder="support@meplan.biz.id"
                             className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs font-mono"
                           />
                         </div>
@@ -22303,7 +22405,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         <span className="text-xs font-extrabold text-stone-900">
                           Tampilkan Credit &amp; Kontak Email di Footer
                         </span>
-                        <InfoTooltip text="Menampilkan tautan credit by omeko42, Email Bisnis Resmi (e98.bisnis@gmail.com), dan LinkedIn pada bagian bawah halaman." />
+                        <InfoTooltip text="Menampilkan tautan credit MEPlanner, Kontribusi GitHub, dan Program Affiliate pada bagian bawah halaman." />
                       </div>
                       <input
                         type="checkbox"
@@ -22347,7 +22449,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               (
                                 settingsForm.contactBusinessEmail ??
                                 state.settings.contactBusinessEmail
-                              )?.trim() || 'e98.bisnis@gmail.com',
+                              )?.trim() || 'support@meplan.biz.id',
                             defaultLanguage:
                               settingsForm.defaultLanguage ??
                               state.settings.defaultLanguage ??
@@ -22356,7 +22458,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               (
                                 settingsForm.commercialPaypalUrl ??
                                 state.settings.commercialPaypalUrl
-                              )?.trim() || 'e98.bisnis@gmail.com',
+                              )?.trim() || 'https://www.paypal.com/ncp/payment/GJNLQTV45Y9NY',
                             commercialCryptoNetwork:
                               (
                                 settingsForm.commercialCryptoNetwork ??
@@ -22599,21 +22701,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 Undangan digital eksklusif, buku tamu &amp; RSVP, broadcast WhatsApp, dan perencana acara dalam satu ruang kerja.
               </p>
               <a
-                href={`mailto:${
-                  (
-                    settingsForm.contactBusinessEmail ??
-                    state.settings.contactBusinessEmail
-                  )?.trim() || 'e98.bisnis@gmail.com'
-                }`}
+                href="https://github.com/omeko42/meplanner"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#D4AF37] transition hover:text-[#E8CB6B]"
               >
-                <Mail className="w-3.5 h-3.5" />
-                <span>
-                  {(
-                    settingsForm.contactBusinessEmail ??
-                    state.settings.contactBusinessEmail
-                  )?.trim() || 'e98.bisnis@gmail.com'}
-                </span>
+                <span>Kontribusi Pengembangan di GitHub</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
               </a>
             </div>
 
@@ -22689,15 +22783,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 </li>
                 <li>
                   <a
-                    href={`mailto:${
-                      (
-                        settingsForm.contactBusinessEmail ??
-                        state.settings.contactBusinessEmail
-                      )?.trim() || 'e98.bisnis@gmail.com'
-                    }?subject=Partnership%20MEPlanner`}
+                    href="/#affiliate"
                     className="inline-flex items-center gap-1 transition hover:text-white"
                   >
-                    <span>Become a Partner</span>
+                    <span>Program Affiliate &amp; Mitra EO</span>
                     <ArrowUpRight className="w-3 h-3" />
                   </a>
                 </li>
@@ -22714,36 +22803,28 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </ul>
             </div>
 
-            {/* Kontak */}
+            {/* Dukungan */}
             <div className="space-y-2.5 lg:col-span-2">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                Kontak
+                Dukungan
               </p>
               <ul className="space-y-2 text-[12px] text-zinc-400">
                 <li>
                   <a
-                    href={`mailto:${
-                      (
-                        settingsForm.contactBusinessEmail ??
-                        state.settings.contactBusinessEmail
-                      )?.trim() || 'e98.bisnis@gmail.com'
-                    }`}
+                    href="mailto:support@meplan.biz.id"
                     className="transition hover:text-white"
                   >
-                    {(
-                      settingsForm.contactBusinessEmail ??
-                      state.settings.contactBusinessEmail
-                    )?.trim() || 'e98.bisnis@gmail.com'}
+                    support@meplan.biz.id
                   </a>
                 </li>
                 <li>
                   <a
-                    href="https://www.linkedin.com/in/omeko42"
+                    href="https://github.com/omeko42/meplanner/discussions"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 transition hover:text-white"
                   >
-                    <span>LinkedIn (omeko42)</span>
+                    <span>Forum Komunitas</span>
                     <ArrowUpRight className="w-3 h-3" />
                   </a>
                 </li>

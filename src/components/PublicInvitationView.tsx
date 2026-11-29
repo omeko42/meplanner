@@ -3623,8 +3623,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       !rawDevUrl || /github\.com\/omeko11/i.test(rawDevUrl)
         ? 'https://github.com/omeko42'
         : rawDevUrl;
+    const rawBizEmail = settings.contactBusinessEmail?.trim();
     const businessEmail =
-      settings.contactBusinessEmail?.trim() || 'e98.bisnis@gmail.com';
+      rawBizEmail && rawBizEmail.toLowerCase() !== 'e98.bisnis@gmail.com'
+        ? rawBizEmail
+        : 'support@meplan.biz.id';
     const brandLogoUrl = (
       (settings as WeddingSettings & { brandLogoUrl?: string }).brandLogoUrl || ''
     ).trim();
@@ -3768,27 +3771,30 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
             )}
 
             <a
-              href={`mailto:${businessEmail}`}
+              href="https://github.com/omeko42/meplanner"
+              target="_blank"
+              rel="noopener noreferrer"
               title={
                 lang === 'ID'
-                  ? `Hubungi Email Resmi MEPlanner (${businessEmail})`
-                  : `Contact Official MEPlanner Email (${businessEmail})`
+                  ? 'Ikut kembangkan MEPlanner melalui GitHub'
+                  : 'Contribute to MEPlanner on GitHub'
               }
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white hover:bg-[#FAF6EE] border border-stone-200/90 text-stone-600 hover:text-[#8B6914] text-[10px] sm:text-[11px] font-medium transition-colors"
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white hover:bg-[#FAF6EE] border border-stone-200/90 text-stone-600 hover:text-stone-900 text-[10px] sm:text-[11px] font-medium transition-colors"
             >
-              <Send className="w-3 h-3 text-stone-400 shrink-0" />
-              <span>{lang === 'ID' ? 'Kontak' : 'Contact'}</span>
+              <span>{lang === 'ID' ? 'Kontribusi GitHub' : 'Contribute'}</span>
+              <ExternalLink className="w-2.5 h-2.5 opacity-60 shrink-0" />
             </a>
 
             <a
-              href="https://www.linkedin.com/in/omeko42"
-              target="_blank"
-              rel="noopener noreferrer"
-              title="LinkedIn Resmi MEPlanner (omeko42)"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white hover:bg-[#FAF6EE] border border-stone-200/90 text-stone-500 hover:text-stone-900 text-[10px] sm:text-[11px] font-medium transition-colors"
+              href="/#affiliate"
+              title={
+                lang === 'ID'
+                  ? 'Program Affiliate & Mitra EO MEPlanner'
+                  : 'MEPlanner Affiliate & Partner Program'
+              }
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white hover:bg-[#FAF6EE] border border-stone-200/90 text-stone-500 hover:text-[#8B6914] text-[10px] sm:text-[11px] font-medium transition-colors"
             >
-              <span>LinkedIn</span>
-              <ExternalLink className="w-2.5 h-2.5 opacity-60 shrink-0" />
+              <span>{lang === 'ID' ? 'Program Affiliate' : 'Affiliate'}</span>
             </a>
           </div>
         </div>
