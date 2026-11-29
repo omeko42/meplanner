@@ -3937,18 +3937,20 @@ function WeddingAppContent() {
         {(
           [
             { id: 'GRATIS', label: 'Gratis' },
-            { id: 'PREMIUM', label: 'Premium' },
+            { id: 'PERSONAL', label: 'Personal' },
             { id: 'BUSINESS', label: 'Business' },
             { id: 'ENTERPRISE', label: 'Enterprise' },
-            { id: 'MITRA_SILVER', label: 'Silver' },
-            { id: 'MITRA_GOLD', label: 'Gold' },
           ] as Array<{ id: ShowcasePackageTier; label: string }>
         ).map((tierOpt) => {
           const isSelected =
             demoPackageTier === tierOpt.id ||
             (demoPackageTier === 'STARTER' && tierOpt.id === 'GRATIS') ||
+            (demoPackageTier === 'PREMIUM' && tierOpt.id === 'PERSONAL') ||
             (demoPackageTier === 'EXCLUSIVE' && tierOpt.id === 'BUSINESS') ||
-            (demoPackageTier === 'ROYAL VIP' && tierOpt.id === 'ENTERPRISE');
+            ((demoPackageTier === 'ROYAL VIP' ||
+              demoPackageTier === 'MITRA_SILVER' ||
+              demoPackageTier === 'MITRA_GOLD') &&
+              tierOpt.id === 'ENTERPRISE');
           return (
             <button
               key={tierOpt.id}

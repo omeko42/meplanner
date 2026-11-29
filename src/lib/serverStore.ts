@@ -14,6 +14,7 @@ import {
   GiftTransactionChannel,
   GiftTransactionStatus,
   CommercialPaymentTransaction,
+  EnterpriseInquiryRecord,
 } from '@/types';
 import {
   INITIAL_SETTINGS,
@@ -1832,5 +1833,101 @@ export const serverStore = {
 
     persistStore(store, true, false);
     return updated;
+  },
+
+  recordEnterpriseInquiry: (input: {
+    name: string;
+    contact: string;
+    company: string;
+    eventEstimate: string;
+    requirements: string;
+  }): EnterpriseInquiryRecord => {
+    const store = getStore();
+    const record: EnterpriseInquiryRecord = {
+      id: `ent_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`,
+      name: input.name.trim().slice(0, 100),
+      contact: input.contact.trim().slice(0, 120),
+      company: input.company.trim().slice(0, 120),
+      eventEstimate: input.eventEstimate.trim().slice(0, 60),
+      requirements: input.requirements.trim().slice(0, 1000),
+      status: 'new',
+      createdAt: new Date().toISOString(),
+    };
+    const existing = Array.isArray(store.settings.enterpriseInquiries)
+      ? store.settings.enterpriseInquiries
+      : [];
+    store.settings.enterpriseInquiries = [record, ...existing].slice(0, 300);
+    persistStore(store, true, false);
+    return record;
+  },
+
+  getWorkspaceDataForArchive: (clientId?: string) => {
+    const store = getStore();
+    const cleanId = (clientId || 'client-utama').trim();
+    if (cleanId !== 'client-utama' && store.settings.clientWorkspaces?.[cleanId]) {
+      const ws = store.settings.clientWorkspaces[cleanId];
+      return {
+        clientId: cleanId,
+        isPrimary: false,
+        settings: ws.settings,
+        guests: ws.guests || [],
+        wishes: ws.wishes || [],
+        tasks: ws.tasks || [],
+        budgetItems: ws.budgetItems || [],
+      };
+    }
+    return {
+      clientId: 'client-utama',
+      isPrimary: true,
+      settings: store.settings,
+      guests: store.guests || [],
+      wishes: store.wishes || [],
+      tasks: store.tasks || [],
+      budgetItems: store.budgetItems || [],
+    };
+  },
+
+  markWorkspaceArchived: (input: {
+    clientId: string;
+    exportedToEmail: string;
+    purgeClientWorkspace?: boolean;
+  }): { purged: boolean } => {
+    const store = getStore();
+    const nowIso = new Date().toISOString();
+    const cleanId = input.clientId.trim();
+
+    if (cleanId === 'client-utama') {
+      // Never purge primary owner workspace — only stamp archive metadata
+      store.settings.archiveExportedAt = nowIso;
+      store.settings.archiveExportedToEmail = input.exportedToEmail;
+      persistStore(store, true, false);
+      return { purged: false };
+    }
+
+    if (input.purgeClientWorkspace) {
+      if (store.settings.clientWorkspaces?.[cleanId]) {
+        delete store.settings.clientWorkspaces[cleanId];
+      }
+      if (Array.isArray(store.settings.clientGroups)) {
+        store.settings.clientGroups = store.settings.clientGroups.filter(
+          (g) => g.id !== cleanId
+        );
+      }
+      // Revoke client-scoped logins for the offboarded event while keeping Superadmins intact
+      store.adminUsers = store.adminUsers.filter(
+        (u) => u.role === 'SUPERADMIN' || u.clientId !== cleanId
+      );
+      persistStore(store, true, false);
+      return { purged: true };
+    }
+
+    if (store.settings.clientWorkspaces?.[cleanId]?.settings) {
+      store.settings.clientWorkspaces[cleanId].settings.archiveExportedAt = nowIso;
+      store.settings.clientWorkspaces[cleanId].settings.archiveExportedToEmail =
+        input.exportedToEmail;
+      store.settings.clientWorkspaces[cleanId].settings.lifecycleStatus = 'ARCHIVED';
+      persistStore(store, true, false);
+    }
+    return { purged: false };
   },
 };

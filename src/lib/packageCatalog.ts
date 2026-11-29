@@ -19,14 +19,19 @@ export interface CatalogPackage {
   name: string;
   /** Amount charged, in the currency's minor unit (IDR has no decimals). */
   amount: number;
+  /** Optional annual subscription total (20% off monthly * 12). */
+  yearlyAmount?: number;
+  billingMode: 'ONE_TIME' | 'SUBSCRIPTION' | 'CUSTOM';
   currency: CatalogCurrency;
   /** Crypto amount in whole units, used for on-chain comparison. */
   cryptoAmount: number;
-  /** Invitations included. */
+  /** Active event workspaces included. */
   invitations: number;
-  /** Days of validity; 0 means lifetime. */
+  /** Days of validity; 0 means custom/managed. */
   validityDays: number;
 }
+
+export const YEARLY_DISCOUNT_PCT = 20;
 
 export const PACKAGE_CATALOG: CatalogPackage[] = [
   {
@@ -34,59 +39,56 @@ export const PACKAGE_CATALOG: CatalogPackage[] = [
     tier: 'STARTER',
     name: 'Gratis',
     amount: 0,
+    billingMode: 'ONE_TIME',
     currency: 'IDR',
     cryptoAmount: 0,
     invitations: 1,
     validityDays: 14,
   },
   {
-    id: 'PREMIUM',
+    id: 'PERSONAL',
     tier: 'STARTER',
-    name: 'Premium',
+    name: 'Personal',
     amount: 51750,
+    billingMode: 'ONE_TIME',
     currency: 'IDR',
     cryptoAmount: 4,
     invitations: 1,
-    validityDays: 0,
+    validityDays: 180,
+  },
+  // Legacy alias kept for backward-compatible order lookups
+  {
+    id: 'PREMIUM',
+    tier: 'STARTER',
+    name: 'Personal',
+    amount: 51750,
+    billingMode: 'ONE_TIME',
+    currency: 'IDR',
+    cryptoAmount: 4,
+    invitations: 1,
+    validityDays: 180,
   },
   {
     id: 'BUSINESS',
     tier: 'EXCLUSIVE',
     name: 'Business',
-    amount: 74250,
+    amount: 149000,
+    yearlyAmount: 1430400,
+    billingMode: 'SUBSCRIPTION',
     currency: 'IDR',
-    cryptoAmount: 5,
-    invitations: 2,
-    validityDays: 0,
+    cryptoAmount: 10,
+    invitations: 5,
+    validityDays: 30,
   },
   {
     id: 'ENTERPRISE',
     tier: 'ROYAL VIP',
     name: 'Enterprise',
-    amount: 180000,
+    amount: 0,
+    billingMode: 'CUSTOM',
     currency: 'IDR',
-    cryptoAmount: 12,
-    invitations: 5,
-    validityDays: 0,
-  },
-  {
-    id: 'MITRA_SILVER',
-    tier: 'ROYAL VIP',
-    name: 'Mitra - Silver',
-    amount: 375000,
-    currency: 'IDR',
-    cryptoAmount: 25,
-    invitations: 11,
-    validityDays: 0,
-  },
-  {
-    id: 'MITRA_GOLD',
-    tier: 'ROYAL VIP',
-    name: 'Mitra - Gold',
-    amount: 750000,
-    currency: 'IDR',
-    cryptoAmount: 49,
-    invitations: 23,
+    cryptoAmount: 0,
+    invitations: 50,
     validityDays: 0,
   },
 ];
@@ -95,6 +97,7 @@ const CATALOG_BY_ID = new Map(PACKAGE_CATALOG.map((p) => [p.id, p]));
 
 export type PackageTierKey =
   | 'GRATIS'
+  | 'PERSONAL'
   | 'PREMIUM'
   | 'BUSINESS'
   | 'ENTERPRISE'
@@ -102,10 +105,12 @@ export type PackageTierKey =
   | 'MITRA_GOLD';
 
 export interface PackageCapabilities {
-  tierKey: PackageTierKey;
+  tierKey: 'GRATIS' | 'PERSONAL' | 'BUSINESS' | 'ENTERPRISE';
   rank: number;
   packageName: string;
   priceLabel: string;
+  billingMode: 'ONE_TIME' | 'SUBSCRIPTION' | 'CUSTOM';
+  validityDays: number;
   maxInvitations: number;
   maxGuests: number;
   maxGalleryPhotos: number;
@@ -128,9 +133,14 @@ export interface PackageCapabilities {
 }
 
 /**
- * Single authoritative capability resolver for all 6 commercial tiers
- * (Gratis -> Premium -> Business -> Enterprise -> Mitra Silver -> Mitra Gold).
- * Handles legacy tier aliases (`STARTER`, `EXCLUSIVE`, `ROYAL_VIP`) cleanly.
+ * Single authoritative capability resolver for the 4 streamlined MEPlan tiers:
+ *   GRATIS (14 hari, 1 acara, 30 tamu)
+ *   -> PERSONAL (6 bulan, 1 acara pribadi)
+ *   -> BUSINESS (bulanan, hingga 5 acara / EO rintisan & startup)
+ *   -> ENTERPRISE (custom / ask support, multi-klien EO skala besar)
+ *
+ * Legacy tier aliases (`PREMIUM`, `STARTER`, `EXCLUSIVE`, `ROYAL_VIP`,
+ * `MITRA_SILVER`, `MITRA_GOLD`) map cleanly so existing accounts never break.
  */
 export function resolvePackageCapabilities(rawInput?: string | null): PackageCapabilities {
   const rawTier = String(rawInput || 'GRATIS')
@@ -149,12 +159,14 @@ export function resolvePackageCapabilities(rawInput?: string | null): PackageCap
       rank: 0,
       packageName: 'Paket Gratis',
       priceLabel: 'Rp 0',
+      billingMode: 'ONE_TIME',
+      validityDays: 14,
       maxInvitations: 1,
       maxGuests: 30,
       maxGalleryPhotos: 4,
       maxBasicThemes: 3,
       storageQuotaMb: 50,
-      activePeriodLabel: 'Uji Coba Gratis • Aktif 14 Hari',
+      activePeriodLabel: 'Aktif 14 Hari • Auto-Arsip Email',
       canUsePremiumThemes: false,
       canUseCustomMusic: false,
       canUseLiveStreaming: false,
@@ -171,18 +183,20 @@ export function resolvePackageCapabilities(rawInput?: string | null): PackageCap
     };
   }
 
-  if (rawTier === 'PREMIUM') {
+  if (rawTier === 'PERSONAL' || rawTier === 'PREMIUM') {
     return {
-      tierKey: 'PREMIUM',
+      tierKey: 'PERSONAL',
       rank: 1,
-      packageName: 'Paket Premium',
+      packageName: 'Paket Personal',
       priceLabel: 'Rp 51.750',
+      billingMode: 'ONE_TIME',
+      validityDays: 180,
       maxInvitations: 1,
       maxGuests: Infinity,
       maxGalleryPhotos: Infinity,
       maxBasicThemes: Infinity,
       storageQuotaMb: 250,
-      activePeriodLabel: 'Aktif Selamanya (1 Undangan Premium)',
+      activePeriodLabel: 'Aktif 6 Bulan • 1 Acara Pribadi',
       canUsePremiumThemes: true,
       canUseCustomMusic: true,
       canUseLiveStreaming: true,
@@ -199,46 +213,27 @@ export function resolvePackageCapabilities(rawInput?: string | null): PackageCap
     };
   }
 
-  if (rawTier === 'MITRA_SILVER' || rawTier === 'SILVER') {
+  if (
+    rawTier === 'ENTERPRISE' ||
+    rawTier === 'ROYAL_VIP' ||
+    rawTier === 'MITRA_SILVER' ||
+    rawTier === 'MITRA_GOLD' ||
+    rawTier === 'SILVER' ||
+    rawTier === 'GOLD'
+  ) {
     return {
-      tierKey: 'MITRA_SILVER',
-      rank: 4,
-      packageName: 'Paket Mitra Silver',
-      priceLabel: 'Rp 375.000',
-      maxInvitations: 11,
+      tierKey: 'ENTERPRISE',
+      rank: 3,
+      packageName: 'Paket Enterprise',
+      priceLabel: 'Hubungi Kami',
+      billingMode: 'CUSTOM',
+      validityDays: 0,
+      maxInvitations: 50,
       maxGuests: Infinity,
       maxGalleryPhotos: Infinity,
       maxBasicThemes: Infinity,
-      storageQuotaMb: 2048,
-      activePeriodLabel: 'Aktif Selamanya (Kuota 11 Undangan WO/EO)',
-      canUsePremiumThemes: true,
-      canUseCustomMusic: true,
-      canUseLiveStreaming: true,
-      canUseIgStory: true,
-      canUseGuestReception: true,
-      canUseBudgetPlanner: true,
-      canExportReports: true,
-      canUseVideoBackground: true,
-      canUseGlobalGift: true,
-      canUseCommentModeration: true,
-      canManagePanitia: true,
-      hasWhiteLabelText: true,
-      hasWhiteLabelLogo: false,
-    };
-  }
-
-  if (rawTier === 'MITRA_GOLD' || rawTier === 'GOLD') {
-    return {
-      tierKey: 'MITRA_GOLD',
-      rank: 5,
-      packageName: 'Paket Mitra Gold',
-      priceLabel: 'Rp 750.000',
-      maxInvitations: 23,
-      maxGuests: Infinity,
-      maxGalleryPhotos: Infinity,
-      maxBasicThemes: Infinity,
-      storageQuotaMb: 5120,
-      activePeriodLabel: 'Aktif Selamanya (Kuota 23 Undangan Agensi VIP)',
+      storageQuotaMb: 10240,
+      activePeriodLabel: 'Multi-Klien EO • Custom SLA',
       canUsePremiumThemes: true,
       canUseCustomMusic: true,
       canUseLiveStreaming: true,
@@ -255,45 +250,19 @@ export function resolvePackageCapabilities(rawInput?: string | null): PackageCap
     };
   }
 
-  if (rawTier === 'ENTERPRISE' || rawTier === 'ROYAL_VIP') {
-    return {
-      tierKey: 'ENTERPRISE',
-      rank: 3,
-      packageName: 'Paket Enterprise',
-      priceLabel: 'Rp 180.000',
-      maxInvitations: 5,
-      maxGuests: Infinity,
-      maxGalleryPhotos: Infinity,
-      maxBasicThemes: Infinity,
-      storageQuotaMb: 1024,
-      activePeriodLabel: 'Aktif Selamanya (Kuota 5 Undangan Premium)',
-      canUsePremiumThemes: true,
-      canUseCustomMusic: true,
-      canUseLiveStreaming: true,
-      canUseIgStory: true,
-      canUseGuestReception: true,
-      canUseBudgetPlanner: true,
-      canExportReports: true,
-      canUseVideoBackground: true,
-      canUseGlobalGift: true,
-      canUseCommentModeration: true,
-      canManagePanitia: true,
-      hasWhiteLabelText: false,
-      hasWhiteLabelLogo: false,
-    };
-  }
-
   return {
     tierKey: 'BUSINESS',
     rank: 2,
     packageName: 'Paket Business',
-    priceLabel: 'Rp 74.250',
-    maxInvitations: 2,
+    priceLabel: 'Rp 149.000 / bln',
+    billingMode: 'SUBSCRIPTION',
+    validityDays: 30,
+    maxInvitations: 5,
     maxGuests: Infinity,
     maxGalleryPhotos: Infinity,
     maxBasicThemes: Infinity,
-    storageQuotaMb: 500,
-    activePeriodLabel: 'Aktif Selamanya (Kuota 2 Undangan Premium)',
+    storageQuotaMb: 2048,
+    activePeriodLabel: 'Langganan Bulanan • Hingga 5 Acara Aktif',
     canUsePremiumThemes: true,
     canUseCustomMusic: true,
     canUseLiveStreaming: true,
@@ -301,11 +270,11 @@ export function resolvePackageCapabilities(rawInput?: string | null): PackageCap
     canUseGuestReception: true,
     canUseBudgetPlanner: true,
     canExportReports: true,
-    canUseVideoBackground: false,
-    canUseGlobalGift: false,
-    canUseCommentModeration: false,
-    canManagePanitia: false,
-    hasWhiteLabelText: false,
+    canUseVideoBackground: true,
+    canUseGlobalGift: true,
+    canUseCommentModeration: true,
+    canManagePanitia: true,
+    hasWhiteLabelText: true,
     hasWhiteLabelLogo: false,
   };
 }

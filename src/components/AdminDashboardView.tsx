@@ -2237,6 +2237,126 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [coSuperPassword, setCoSuperPassword] = useState('');
   const [isSavingCoSuperadmin, setIsSavingCoSuperadmin] = useState(false);
 
+  // 4-Tier Billing Cycle, Workspace Auto-Archive Offboarding & Enterprise Inquiry
+  const [upgradeBillingCycle, setUpgradeBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+  const [archiveTargetEmail, setArchiveTargetEmail] = useState<string>(() => {
+    const rawEmail = String(adminUser.email || '').trim();
+    return rawEmail && !rawEmail.endsWith('@meplanner.local') ? rawEmail : '';
+  });
+  const [isArchivingWorkspace, setIsArchivingWorkspace] = useState(false);
+  const [archiveResultBanner, setArchiveResultBanner] = useState<{
+    ok: boolean;
+    emailSent: boolean;
+    purged: boolean;
+    message: string;
+  } | null>(null);
+  const [isDashEnterpriseModalOpen, setIsDashEnterpriseModalOpen] = useState(false);
+  const [dashEntName, setDashEntName] = useState(adminUser.nama || '');
+  const [dashEntCompany, setDashEntCompany] = useState('');
+  const [dashEntContact, setDashEntContact] = useState(
+    adminUser.email && !adminUser.email.endsWith('@meplanner.local') ? adminUser.email : ''
+  );
+  const [dashEntEvents, setDashEntEvents] = useState('10-30 acara/tahun');
+  const [dashEntNotes, setDashEntNotes] = useState('');
+  const [isSubmittingDashEnt, setIsSubmittingDashEnt] = useState(false);
+  const [dashEntDone, setDashEntDone] = useState(false);
+
+  const handleWorkspaceArchiveRequest = async (purgeAfterEmail: boolean) => {
+    const cleanEmail = archiveTargetEmail.trim();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      showToast('Masukkan alamat email penerima arsip yang valid terlebih dahulu.');
+      return;
+    }
+    setIsArchivingWorkspace(true);
+    setArchiveResultBanner(null);
+    try {
+      const res = await fetch('/api/workspace/archive', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientId: activeWorkspaceClientId || 'client-utama',
+          recipientEmail: cleanEmail,
+          purgeAfterEmail,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setArchiveResultBanner({
+          ok: false,
+          emailSent: false,
+          purged: false,
+          message: data.error || 'Gagal memproses arsip data workspace.',
+        });
+        showToast(data.error || 'Gagal memproses arsip data.');
+        return;
+      }
+
+      // If Resend email isn't configured yet, automatically download all 4 archive files locally so zero data is lost
+      if (!data.emailSent && Array.isArray(data.files) && data.files.length > 0) {
+        for (const f of data.files as Array<{ filename: string; contentType: string; contentUtf8: string }>) {
+          triggerFileDownload(f.contentUtf8, f.filename, f.contentType);
+        }
+      }
+
+      const msg = data.purged
+        ? `Arsip lengkap (${data.summary?.guestsCount ?? 0} tamu, ${data.summary?.giftsCount ?? 0} kado) terkirim ke ${cleanEmail} & slot workspace telah dikosongkan.`
+        : data.emailSent
+          ? `Arsip lengkap (${data.summary?.guestsCount ?? 0} tamu, ${data.summary?.giftsCount ?? 0} kado) berhasil dikirim ke ${cleanEmail}.`
+          : `Layanan email server belum aktif — seluruh ${Array.isArray(data.files) ? data.files.length : 4} file arsip langsung diunduh ke perangkat Anda.`;
+
+      setArchiveResultBanner({
+        ok: true,
+        emailSent: Boolean(data.emailSent),
+        purged: Boolean(data.purged),
+        message: msg,
+      });
+      showToast(msg);
+    } catch {
+      setArchiveResultBanner({
+        ok: false,
+        emailSent: false,
+        purged: false,
+        message: 'Koneksi terputus saat membuat paket arsip.',
+      });
+      showToast('Koneksi terputus saat membuat paket arsip.');
+    } finally {
+      setIsArchivingWorkspace(false);
+    }
+  };
+
+  const handleSubmitDashEnterpriseInquiry = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!dashEntName.trim() || !dashEntCompany.trim() || !dashEntContact.trim()) {
+      showToast('Lengkapi nama, nama EO/agensi, dan kontak terlebih dahulu.');
+      return;
+    }
+    setIsSubmittingDashEnt(true);
+    try {
+      const res = await fetch('/api/enterprise/inquiry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: dashEntName.trim(),
+          company: dashEntCompany.trim(),
+          contact: dashEntContact.trim(),
+          eventEstimate: dashEntEvents.trim(),
+          requirements: dashEntNotes.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || 'Gagal mengirim permintaan Enterprise.');
+        return;
+      }
+      setDashEntDone(true);
+      showToast('Permintaan Enterprise berhasil dicatat. Tim MEPlan akan segera menghubungi Anda.');
+    } catch {
+      showToast('Koneksi terputus. Coba kirim ulang.');
+    } finally {
+      setIsSubmittingDashEnt(false);
+    }
+  };
+
   const coSuperadminUsers = useMemo(
     () =>
       (state.adminUsers || []).filter(
@@ -9746,14 +9866,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   {
                     id: 'visibilitas' as const,
                     label: 'Konten Undangan',
-                    title: 'Atur seksi undangan, kategori acara (MEPlanner — My Event Planner), profil, kisah kasih, galeri & amplop digital',
+                    title: 'Atur seksi undangan, kategori acara MEPlan, profil, kisah kasih, galeri & amplop digital',
                     icon: Eye,
                     show: true,
                   },
                   {
                     id: 'background' as const,
                     label: 'Tema & Latar',
-                    title: 'Atur foto & video background interaktif (maks. 25 MB), katalog 12 preset tema, efek blur, serta musik undangan',
+                    title: 'Atur foto & video background interaktif (maks. 25 MB), katalog preset tema, efek blur, serta musik undangan',
                     icon: Sparkles,
                     show: true,
                   },
@@ -9780,15 +9900,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   },
                   {
                     id: 'paket' as const,
-                    label: '💎 Upgrade Paket',
-                    title: 'Upgrade Paket Resmi MEPlanner (Gratis, Premium, Business, Enterprise, Mitra Silver & Gold)',
+                    label: 'Langganan & Paket',
+                    title: 'Kelola paket MEPlan (Gratis, Personal, Business & Enterprise) serta arsip data ke email',
                     icon: Award,
                     show: true,
                   },
                   {
                     id: 'bantuan' as const,
-                    label: '🎧 CS & Panduan Cepat',
-                    title: 'Hubungi Kami, Panduan Cepat Planner & Layanan Customer Service Resmi',
+                    label: 'Panduan & Bantuan',
+                    title: 'Hubungi Kami, Panduan Cepat MEPlan & Layanan Bantuan Resmi',
                     icon: MessageSquareHeart,
                     show: true,
                   },
@@ -17616,7 +17736,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 )}
 
                 {/* ===============================================================
-                    MENU 6: UPGRADE PAKET RESMI MEPLANNER
+                    MENU 6: LANGGANAN, PAKET & ARSIP DATA MEPLAN
                    =============================================================== */}
                 {settingsMenuTab === 'paket' && (
                   <div className="space-y-4 sm:space-y-5 text-xs sm:text-sm">
@@ -17624,23 +17744,23 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       <div className="flex items-center gap-2 min-w-0">
                         <Award className="w-4 h-4 text-[#B68D40] shrink-0" />
                         <h3 className="text-sm sm:text-base font-extrabold text-stone-900 truncate">
-                          Langganan &amp; Upgrade Paket MEPlanner
+                          Langganan &amp; Paket MEPlan
                         </h3>
                       </div>
                       <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-extrabold text-[11px]">
-                        Aktif Saat Ini: {activePackageInfo.packageName} &bull;{' '}
+                        Aktif: {activePackageInfo.packageName} &bull;{' '}
                         {activePackageInfo.activePeriodLabel}
                       </span>
                     </div>
 
-                    {/* Pemisahan Transaksi: Langganan Aplikasi vs Amplop Digital Tamu */}
+                    {/* Pemisahan Transaksi: Lisensi Aplikasi vs Amplop Digital Tamu */}
                     <div className="p-3.5 rounded-2xl bg-stone-900 text-zinc-200 border border-stone-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="space-y-0.5">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-[#D4AF37]">
                           Transaksi Lisensi Aplikasi (Terpisah dari Kado Tamu)
                         </p>
                         <p className="text-[11px] text-zinc-400 leading-relaxed">
-                          Pembayaran di halaman ini khusus untuk lisensi akun &amp; kuota MEPlanner. Transaksi amplop digital / kado dari tamu tercatat terpisah di menu <strong className="text-zinc-200">Konten Undangan &rarr; Amplop Digital &amp; Kado</strong>.
+                          Tagihan di halaman ini khusus untuk lisensi akun MEPlan. Amplop digital tamu tercatat terpisah di menu <strong className="text-zinc-200">Konten Undangan &rarr; Amplop Digital</strong>.
                         </p>
                       </div>
                       <button
@@ -17654,17 +17774,21 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       </button>
                     </div>
 
-                    {/* Kuota Multi-Undangan & White-Label WO/EO (Khusus Paket Aktif) */}
+                    {/* Kuota Workspace Multi-Acara & White-Label EO */}
                     <div className="p-4 rounded-2xl bg-[#FAF8F5] border border-[#D4AF37]/40 space-y-3">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="space-y-0.5">
                           <p className="text-xs font-extrabold text-stone-900">
-                            Kuota Workspace Undangan: {Math.min(usedInvitationsCount, activePackageInfo.maxInvitations)} / {activePackageInfo.maxInvitations} Undangan
+                            Kuota Acara Aktif: {Math.min(usedInvitationsCount, activePackageInfo.maxInvitations)} / {activePackageInfo.tierKey === 'ENTERPRISE' ? 'Custom' : `${activePackageInfo.maxInvitations} Acara`}
                           </p>
                           <p className="text-[11px] text-stone-500">
                             {activePackageInfo.tierKey === 'GRATIS'
-                              ? `Kuota Gratis: ${state.guests.length}/${activePackageInfo.maxGuests} Tamu • ${effectiveGalleryPhotos.length}/${activePackageInfo.maxGalleryPhotos} Foto Galeri • ${activePackageInfo.maxBasicThemes} Tema Dasar`
-                              : 'Unlimited Tamu & Galeri Foto • 31+ Tema Premium • Aktif Selamanya'}
+                              ? `Kuota Gratis (14 hari): ${state.guests.length}/${activePackageInfo.maxGuests} Tamu • ${effectiveGalleryPhotos.length}/${activePackageInfo.maxGalleryPhotos} Foto • ${activePackageInfo.maxBasicThemes} Tema Dasar`
+                              : activePackageInfo.tierKey === 'PERSONAL'
+                                ? '1 Acara Pribadi (6 Bulan) • Unlimited Tamu & Galeri • 31+ Tema'
+                                : activePackageInfo.tierKey === 'BUSINESS'
+                                  ? 'EO Rintisan / Startup • Hingga 5 Acara Aktif • Full Event Planner & White-Label Nama EO'
+                                  : 'EO / Agensi Skala Besar • Multi-Klien Custom • Full White-Label Nama & Logo'}
                           </p>
                         </div>
                         {(activePackageInfo.maxInvitations > 1 || isSuperadmin) && (
@@ -17674,7 +17798,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[#FAF3E3] text-[#8B6914] border border-[#B68D40] font-extrabold text-xs shadow-2xs transition-all cursor-pointer shrink-0"
                           >
                             <Plus className="w-3.5 h-3.5 shrink-0" />
-                            <span>+ Buat Undangan ke-{nextInvitationNumber}</span>
+                            <span>Buat Acara ke-{nextInvitationNumber}</span>
                           </button>
                         )}
                       </div>
@@ -17683,7 +17807,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         <div className="pt-3 border-t border-stone-200/80 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                           <div>
                             <label className="block font-bold text-stone-700 text-[11px] mb-1">
-                              👑 Nama WO / EO (White-Label)
+                              Nama EO / Brand (White-Label)
                             </label>
                             <input
                               type="text"
@@ -17695,7 +17819,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           </div>
                           <div>
                             <label className="block font-bold text-stone-700 text-[11px] mb-1">
-                              Link Website / IG WO/EO
+                              Link Website / Instagram EO
                             </label>
                             <input
                               type="url"
@@ -17720,17 +17844,132 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                   (whiteLabelBrandUrlInput || (settingsForm as any).whiteLabelBrandUrl || '').trim();
                                 setSettingsFormInternal(nextSettings);
                                 await commitImmediateSettings(nextSettings);
-                                showToast('✓ White-Label WO/EO disimpan ke footer undangan!');
+                                showToast('White-Label EO berhasil disimpan ke tampilan undangan.');
                               }}
                               className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-[#C5A059] to-[#B68D40] text-white font-extrabold text-xs cursor-pointer"
                             >
-                              Simpan White-Label WO/EO
+                              Simpan White-Label EO
                             </button>
                           </div>
                         </div>
                       )}
                     </div>
 
+                    {/* Masa Aktif & Auto-Arsip Data ke Email */}
+                    <div className="p-4 rounded-2xl bg-white border border-stone-200 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-1.5">
+                            <Mail className="w-3.5 h-3.5 text-[#8B6914] shrink-0" />
+                            <p className="text-xs font-extrabold text-stone-900">
+                              Masa Aktif &amp; Kirim Arsip Data ke Email
+                            </p>
+                          </div>
+                          <p className="text-[11px] text-stone-500">
+                            Kirim arsip lengkap (daftar tamu CSV, buku kas kado CSV, buku ucapan HTML, backup JSON) ke email Anda sebelum masa aktif berakhir.
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          {state.settings.subscriptionExpiresAt && (
+                            <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                              Aktif s/d {new Date(state.settings.subscriptionExpiresAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
+                            </span>
+                          )}
+                          {state.settings.archiveExportedAt && (
+                            <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                              Arsip terakhir: {new Date(state.settings.archiveExportedAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        <input
+                          type="email"
+                          value={archiveTargetEmail}
+                          onChange={(e) => setArchiveTargetEmail(e.target.value)}
+                          placeholder="Email penerima arsip (contoh: nama@email.com)"
+                          className="flex-1 px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:bg-white text-xs font-medium text-stone-900 outline-none focus:border-[#B68D40]"
+                        />
+                        <button
+                          type="button"
+                          disabled={isArchivingWorkspace}
+                          onClick={() => handleWorkspaceArchiveRequest(false)}
+                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white font-bold text-xs cursor-pointer transition-colors shrink-0"
+                        >
+                          <Send className="w-3.5 h-3.5 shrink-0" />
+                          <span>{isArchivingWorkspace ? 'Memproses...' : 'Kirim Arsip ke Email'}</span>
+                        </button>
+                        {activeWorkspaceClientId &&
+                          activeWorkspaceClientId !== 'client-utama' &&
+                          !isDemoSandbox && (
+                            <button
+                              type="button"
+                              disabled={isArchivingWorkspace}
+                              onClick={() =>
+                                setConfirmDialog({
+                                  title: 'Tutup Acara, Kirim Arsip & Kosongkan Slot?',
+                                  message: `Seluruh arsip acara ini akan dikirim dulu ke ${archiveTargetEmail.trim() || 'email tujuan'}. Setelah email terkirim, data & login klien di server akan dibersihkan otomatis untuk mengosongkan slot EO Anda.`,
+                                  confirmLabel: 'Kirim Arsip & Kosongkan Slot',
+                                  variant: 'danger',
+                                  onConfirm: () => handleWorkspaceArchiveRequest(true),
+                                })
+                              }
+                              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 disabled:opacity-50 text-rose-700 border border-rose-200 font-bold text-xs cursor-pointer transition-colors shrink-0"
+                            >
+                              <span>Tutup &amp; Kosongkan Slot</span>
+                            </button>
+                          )}
+                      </div>
+
+                      {archiveResultBanner && (
+                        <div
+                          className={`px-3 py-2 rounded-xl text-[11px] font-medium border ${
+                            archiveResultBanner.ok
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : 'bg-rose-50 text-rose-700 border-rose-200'
+                          }`}
+                        >
+                          {archiveResultBanner.message}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Toggle Bulanan / Tahunan untuk Paket Business EO */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <p className="text-xs font-extrabold text-stone-900">
+                        Pilih Paket Sesuai Skala Acara
+                      </p>
+                      <div className="inline-flex items-center p-0.5 rounded-full bg-stone-100 border border-stone-200">
+                        <button
+                          type="button"
+                          onClick={() => setUpgradeBillingCycle('monthly')}
+                          className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
+                            upgradeBillingCycle === 'monthly'
+                              ? 'bg-stone-900 text-white shadow-2xs'
+                              : 'text-stone-600 hover:text-stone-900'
+                          }`}
+                        >
+                          EO Bulanan
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setUpgradeBillingCycle('yearly')}
+                          className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer inline-flex items-center gap-1 ${
+                            upgradeBillingCycle === 'yearly'
+                              ? 'bg-stone-900 text-white shadow-2xs'
+                              : 'text-stone-600 hover:text-stone-900'
+                          }`}
+                        >
+                          <span>EO Tahunan</span>
+                          <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-700 text-[9px] font-extrabold">
+                            -20%
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 4-Tier Streamlined Package Grid */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                       {[
                         {
@@ -17738,151 +17977,165 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           name: 'Gratis',
                           strikePrice: '',
                           price: 'Rp 0',
-                          discountBadge: 'TRIAL 14 HARI',
-                          subtitle: 'Uji coba penuh 14 hari tanpa kartu kredit',
+                          periodNote: 'Aktif 14 hari',
+                          badge: 'UJI COBA',
+                          subtitle: 'Coba langsung alur undangan tanpa kartu kredit',
                           features: [
-                            '1 Undangan Standar (Masa Aktif 14 Hari)',
-                            'Maks. 30 Tamu Undangan (Terkunci Ketat)',
-                            'Maks. 4 Foto Galeri (Storage 50 MB)',
-                            '3 Tema Dasar Multi-Event & Musik NCS',
-                            'Form RSVP, Ucapan & Amplop Digital Dasar (Bank & QRIS)',
+                            '1 acara aktif selama 14 hari',
+                            'Maks. 30 tamu undangan & 4 foto galeri (50 MB)',
+                            '3 tema dasar & musik latar bawaan',
+                            'RSVP, ucapan & amplop digital dasar',
                           ],
                           popular: false,
+                          dark: false,
                         },
                         {
-                          tierKey: 'PREMIUM' as const,
-                          name: 'Premium',
+                          tierKey: 'PERSONAL' as const,
+                          name: 'Personal',
                           strikePrice: 'Rp 75.000',
                           price: 'Rp 51.750',
-                          discountBadge: '31% OFF • FAVORIT',
-                          subtitle: '1 Undangan Premium • Sekali Bayar Aktif Selamanya',
+                          periodNote: 'Sekali bayar • 6 bulan',
+                          badge: 'ACARA PRIBADI',
+                          subtitle: 'Sekali bayar untuk 1 acara pribadi tanpa langganan',
                           features: [
-                            '1 Undangan Premium (Aktif Selamanya)',
-                            'Unlimited Tamu Undangan & Broadcast WA',
-                            'Unlimited Foto Galeri & Musik Kustom (250 MB)',
-                            'Buka Semua 31+ Tema Premium & Link Live Streaming',
-                            'Layar Penerima Tamu (Guest Reception) & Story Instagram',
+                            '1 acara pribadi aktif 6 bulan',
+                            'Unlimited tamu, broadcast WA & galeri foto (250 MB)',
+                            'Buka 31+ tema, musik kustom & live streaming',
+                            'Buku Kas Kado + arsip lengkap ke email saat selesai',
                           ],
-                          popular: true,
+                          popular: false,
+                          dark: false,
                         },
                         {
                           tierKey: 'BUSINESS' as const,
                           name: 'Business',
-                          strikePrice: 'Rp 150.000',
-                          price: 'Rp 74.250',
-                          discountBadge: '50% OFF • 2 ACARA',
-                          subtitle: '2 Undangan Premium + Full Event Planner (Aktif Selamanya)',
+                          strikePrice:
+                            upgradeBillingCycle === 'yearly' ? 'Rp 1.788.000' : '',
+                          price:
+                            upgradeBillingCycle === 'yearly'
+                              ? 'Rp 1.430.400'
+                              : 'Rp 149.000',
+                          periodNote:
+                            upgradeBillingCycle === 'yearly'
+                              ? '/ tahun (Rp 119.200/bln)'
+                              : '/ bulan',
+                          badge: 'EO RINTISAN • POPULER',
+                          subtitle: 'Untuk EO baru & startup yang mulai kelola banyak klien',
                           features: [
-                            '2 Undangan Premium dalam 1 Akun (Aktif Selamanya)',
-                            'Semua Fitur Premium (Unlimited Tamu, Galeri & 31+ Tema)',
-                            'Full Event Planner (Ringkasan, Checklist & Anggaran)',
-                            'Ekspor Laporan Excel (.xlsx), Word & PDF',
-                            'Storage 500 MB & Status Mitra Bronze',
+                            'Hingga 5 acara klien aktif bersamaan (2 GB)',
+                            'Full Event Planner (Checklist, Anggaran & Panitia)',
+                            'White-Label nama EO di undangan + ekspor Excel/PDF',
+                            'Tutup acara & kirim arsip email untuk kosongkan slot',
                           ],
-                          popular: false,
+                          popular: true,
+                          dark: false,
                         },
                         {
                           tierKey: 'ENTERPRISE' as const,
                           name: 'Enterprise',
-                          strikePrice: 'Rp 375.000',
-                          price: 'Rp 180.000',
-                          discountBadge: '52% OFF • 5 ACARA',
-                          subtitle: '5 Undangan Premium + Video HD & Global Gift',
+                          strikePrice: '',
+                          price: 'Hubungi Kami',
+                          periodNote: 'Harga custom / Ask Support',
+                          badge: 'EO & AGENSI',
+                          subtitle: 'Untuk EO mapan dengan 10+ klien aktif & multi-admin',
                           features: [
-                            '5 Undangan Premium (Aktif Selamanya)',
-                            'Semua Fitur Business + Manajemen Tim Panitia',
-                            'Video Background HD & Moderasi Komentar Real-Time',
-                            'Amplop Digital Global (Bank, QRIS, PayPal & Crypto USDT)',
-                            'Storage 1 GB & Pencadangan Cloud Otomatis',
+                            '10+ hingga unlimited acara klien aktif (10 GB+)',
+                            'Full White-Label Nama & Logo EO + Custom Domain',
+                            'Multi-admin, video HD & amplop global (PayPal/USDT)',
+                            'Retensi data kustom, auto-arsip & prioritas SLA',
                           ],
                           popular: false,
-                        },
-                        {
-                          tierKey: 'MITRA_SILVER' as const,
-                          name: 'Mitra - Silver',
-                          strikePrice: 'Rp 825.000',
-                          price: 'Rp 375.000',
-                          discountBadge: '54% OFF • WO/EO',
-                          subtitle: '11 Undangan Klien + White-Label Teks WO/EO',
-                          features: [
-                            '11 Workspace Undangan Klien (Aktif Selamanya)',
-                            'White-Label Branding Teks Nama WO / EO Anda',
-                            'Semua Fitur Enterprise (Unlimited Tamu, Panitia & Anggaran)',
-                            'Storage 2 GB & Dashboard Multi-Klien WO/EO',
-                          ],
-                          popular: false,
-                        },
-                        {
-                          tierKey: 'MITRA_GOLD' as const,
-                          name: 'Mitra - Gold',
-                          strikePrice: 'Rp 1.725.000',
-                          price: 'Rp 750.000',
-                          discountBadge: '56% OFF • AGENSI VIP',
-                          subtitle: '23 Undangan Klien + Full White-Label Teks & Logo',
-                          features: [
-                            '23 Workspace Undangan Klien (Aktif Selamanya)',
-                            'Full White-Label: Branding Teks + Logo Kustom WO / EO',
-                            'Semua Fitur Enterprise, Event Planner & Layar Tamu VIP',
-                            'Storage 5 GB & Prioritas Dukungan Agensi',
-                          ],
-                          popular: false,
+                          dark: true,
                         },
                       ].map((pkg) => {
                         const isCurrentTier =
                           activePackageInfo.tierKey === pkg.tierKey;
                         return (
                           <div
-                            key={pkg.name}
+                            key={pkg.tierKey}
                             className={`p-4 rounded-2xl border flex flex-col justify-between gap-3 transition-all ${
-                              isCurrentTier
-                                ? 'bg-gradient-to-br from-[#FFFDF9] via-[#FAF6EE] to-[#F3E9D2] border-2 border-[#B68D40] text-stone-900 shadow-sm'
-                                : pkg.popular
-                                  ? 'bg-gradient-to-br from-[#FFFDF9] via-[#FAF6EE] to-[#F3E9D2] border border-[#D4AF37]/45 text-stone-900 shadow-sm'
-                                  : 'bg-white border-stone-200/90 hover:border-[#D4AF37] text-stone-900'
+                              pkg.dark
+                                ? isCurrentTier
+                                  ? 'bg-stone-950 border-2 border-[#D4AF37] text-white shadow-md'
+                                  : 'bg-stone-950 border-stone-800 hover:border-[#D4AF37]/70 text-white'
+                                : isCurrentTier
+                                  ? 'bg-gradient-to-br from-[#FFFDF9] via-[#FAF6EE] to-[#F3E9D2] border-2 border-[#B68D40] text-stone-900 shadow-sm'
+                                  : pkg.popular
+                                    ? 'bg-gradient-to-br from-[#FFFDF9] via-[#FAF6EE] to-[#F3E9D2] border border-[#D4AF37]/50 text-stone-900 shadow-sm'
+                                    : 'bg-white border-stone-200/90 hover:border-[#D4AF37] text-stone-900'
                             }`}
                           >
                             <div className="space-y-2">
                               <div className="flex items-center justify-between gap-2">
-                                <span className="font-serif font-extrabold text-base text-stone-900">
+                                <span
+                                  className={`font-serif font-extrabold text-base ${
+                                    pkg.dark ? 'text-white' : 'text-stone-900'
+                                  }`}
+                                >
                                   {pkg.name}
                                 </span>
                                 <span
                                   className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
                                     isCurrentTier
                                       ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                                      : pkg.popular
-                                        ? 'bg-gradient-to-r from-[#C5A059] to-[#B68D40] text-white border-[#B68D40]'
-                                        : 'bg-[#FAF3E3] text-[#8B6914] border-[#D4AF37]/40'
+                                      : pkg.dark
+                                        ? 'bg-[#D4AF37]/20 text-[#E5C97B] border-[#D4AF37]/40'
+                                        : pkg.popular
+                                          ? 'bg-gradient-to-r from-[#C5A059] to-[#B68D40] text-white border-[#B68D40]'
+                                          : 'bg-[#FAF3E3] text-[#8B6914] border-[#D4AF37]/40'
                                   }`}
                                 >
-                                  {isCurrentTier
-                                    ? '✓ PAKET AKTIF'
-                                    : pkg.discountBadge}
+                                  {isCurrentTier ? 'PAKET AKTIF' : pkg.badge}
                                 </span>
                               </div>
 
-                              <div className="flex items-baseline gap-2">
+                              <div className="flex flex-wrap items-baseline gap-2">
                                 {pkg.strikePrice && (
                                   <span className="text-xs text-stone-400 line-through font-semibold">
                                     {pkg.strikePrice}
                                   </span>
                                 )}
-                                <span className="text-lg sm:text-xl font-extrabold text-[#8B6914]">
+                                <span
+                                  className={`text-lg sm:text-xl font-extrabold ${
+                                    pkg.dark ? 'text-[#E5C97B]' : 'text-[#8B6914]'
+                                  }`}
+                                >
                                   {pkg.price}
+                                </span>
+                                <span
+                                  className={`text-[11px] font-medium ${
+                                    pkg.dark ? 'text-stone-400' : 'text-stone-500'
+                                  }`}
+                                >
+                                  {pkg.periodNote}
                                 </span>
                               </div>
 
-                              <p className="text-[11px] font-bold text-stone-700">
+                              <p
+                                className={`text-[11px] font-semibold ${
+                                  pkg.dark ? 'text-stone-300' : 'text-stone-600'
+                                }`}
+                              >
                                 {pkg.subtitle}
                               </p>
 
-                              <ul className="space-y-1 pt-1 border-t border-stone-100">
+                              <ul
+                                className={`space-y-1.5 pt-2 border-t ${
+                                  pkg.dark ? 'border-stone-800' : 'border-stone-100'
+                                }`}
+                              >
                                 {pkg.features.map((feat) => (
                                   <li
                                     key={feat}
-                                    className="flex items-start gap-1.5 text-[11px] text-stone-600"
+                                    className={`flex items-start gap-1.5 text-[11px] ${
+                                      pkg.dark ? 'text-stone-300' : 'text-stone-600'
+                                    }`}
                                   >
-                                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                                    <Check
+                                      className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
+                                        pkg.dark ? 'text-[#D4AF37]' : 'text-emerald-600'
+                                      }`}
+                                    />
                                     <span>{feat}</span>
                                   </li>
                                 ))}
@@ -17898,40 +18151,58 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                       ...state.settings,
                                       ...settingsForm,
                                       subscriptionPackageId: pkg.tierKey,
+                                      subscriptionBillingCycle:
+                                        pkg.tierKey === 'BUSINESS'
+                                          ? upgradeBillingCycle
+                                          : pkg.tierKey === 'ENTERPRISE'
+                                            ? 'custom'
+                                            : 'one_time',
                                       updatedBy: adminUser.username,
                                     };
-                                    (nextSettings as any).wevPackageId =
-                                      pkg.tierKey;
+                                    (nextSettings as any).wevPackageId = pkg.tierKey;
                                     setSettingsFormInternal(nextSettings);
                                     await commitImmediateSettings(nextSettings);
                                     showToast(
                                       isDemoSandbox
-                                        ? `✓ Simulasi Demo beralih ke Paket "${pkg.name}" — coba fitur & kuotanya sekarang!`
-                                        : `✓ Paket "${pkg.name}" berhasil diterapkan ke sistem & kuota workspace!`
+                                        ? `Simulasi Demo beralih ke Paket "${pkg.name}".`
+                                        : `Paket "${pkg.name}" berhasil diterapkan ke workspace ini.`
                                     );
                                   }}
                                   className={`flex-1 py-2 px-3 rounded-xl font-extrabold text-xs transition-all cursor-pointer ${
                                     isCurrentTier
                                       ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                                      : pkg.popular
-                                        ? 'bg-gradient-to-r from-[#C5A059] to-[#B68D40] text-white shadow-xs'
-                                        : 'bg-[#FAF3E3] hover:bg-[#F3E5C8] text-[#8B6914] border border-[#D4AF37]/50'
+                                      : pkg.dark
+                                        ? 'bg-[#D4AF37] hover:bg-[#E5C97B] text-stone-950'
+                                        : pkg.popular
+                                          ? 'bg-gradient-to-r from-[#C5A059] to-[#B68D40] text-white shadow-xs'
+                                          : 'bg-[#FAF3E3] hover:bg-[#F3E5C8] text-[#8B6914] border border-[#D4AF37]/50'
                                   }`}
                                 >
                                   {isCurrentTier
-                                    ? `✓ Aktif (${pkg.name})`
+                                    ? `Aktif (${pkg.name})`
                                     : isDemoSandbox
                                       ? `Simulasikan ${pkg.name}`
                                       : `Terapkan Paket ${pkg.name}`}
                                 </button>
                               ) : isCurrentTier ? (
                                 <div className="flex-1 py-2 px-3 rounded-xl font-extrabold text-xs text-center bg-emerald-100 text-emerald-800 border border-emerald-300">
-                                  ✓ Paket Aktif Anda ({pkg.name})
+                                  Paket Aktif Anda ({pkg.name})
                                 </div>
                               ) : pkg.tierKey === 'GRATIS' ? (
                                 <div className="flex-1 py-2 px-3 rounded-xl font-bold text-xs text-center bg-stone-100 text-stone-500 border border-stone-200">
                                   Termasuk di Paket Anda
                                 </div>
+                              ) : pkg.tierKey === 'ENTERPRISE' ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDashEntDone(false);
+                                    setIsDashEnterpriseModalOpen(true);
+                                  }}
+                                  className="flex-1 py-2 px-3 rounded-xl font-extrabold text-xs bg-[#D4AF37] hover:bg-[#E5C97B] text-stone-950 transition-all cursor-pointer"
+                                >
+                                  Hubungi Kami (Ask Support) &rarr;
+                                </button>
                               ) : (
                                 <button
                                   type="button"
@@ -17942,6 +18213,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                         headers: { 'Content-Type': 'application/json' },
                                         body: JSON.stringify({
                                           packageId: pkg.tierKey,
+                                          billingCycle:
+                                            pkg.tierKey === 'BUSINESS'
+                                              ? upgradeBillingCycle
+                                              : undefined,
                                           channelCategory: 'MAYAR',
                                           provider: 'MAYAR',
                                           clientId: activeWorkspaceClientId,
@@ -17976,7 +18251,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                       onOpenLandingPage();
                                     } else {
                                       showToast(
-                                        `Buka halaman Checkout MEPlanner untuk mengaktifkan ${pkg.name} (${pkg.price}).`
+                                        `Buka halaman Checkout MEPlan untuk mengaktifkan ${pkg.name} (${pkg.price}).`
                                       );
                                     }
                                   }}
@@ -17986,23 +18261,158 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                       : 'bg-[#FAF3E3] hover:bg-[#F3E5C8] text-[#8B6914] border border-[#D4AF37]/50'
                                   }`}
                                 >
-                                  Bayar &amp; Upgrade ke {pkg.name} ({pkg.price}) &rarr;
+                                  Upgrade ke {pkg.name} ({pkg.price}) &rarr;
                                 </button>
                               )}
-                              {(isSuperadmin || isDemoSandbox) && onOpenLandingPage && (
-                                <button
-                                  type="button"
-                                  onClick={onOpenLandingPage}
-                                  className="py-2 px-3 rounded-xl bg-white hover:bg-[#FAF3E3]/70 text-[#8B6914] border border-[#D4AF37]/50 font-extrabold text-xs transition-all cursor-pointer shadow-2xs"
-                                >
-                                  Checkout
-                                </button>
-                              )}
+                              {pkg.tierKey === 'ENTERPRISE' &&
+                                (isSuperadmin || isDemoSandbox) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDashEntDone(false);
+                                      setIsDashEnterpriseModalOpen(true);
+                                    }}
+                                    className="py-2 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-[#E5C97B] border border-[#D4AF37]/40 font-extrabold text-xs transition-all cursor-pointer"
+                                  >
+                                    Form Inquiry
+                                  </button>
+                                )}
                             </div>
                           </div>
                         );
                       })}
                     </div>
+
+                    {/* Modal Permintaan Enterprise dari Dashboard */}
+                    {isDashEnterpriseModalOpen && (
+                      <div className="fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+                        <div className="bg-white rounded-2xl border border-stone-200 shadow-2xl w-full max-w-md overflow-hidden">
+                          <div className="px-5 py-4 bg-stone-950 text-white flex items-center justify-between">
+                            <div>
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-[#D4AF37]">
+                                MEPlan Enterprise
+                              </p>
+                              <h4 className="text-sm font-extrabold text-white">
+                                Konsultasi Paket Agensi &amp; EO
+                              </h4>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setIsDashEnterpriseModalOpen(false)}
+                              className="p-1 rounded-lg text-stone-400 hover:text-white cursor-pointer"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          {dashEntDone ? (
+                            <div className="p-5 space-y-3 text-center">
+                              <CheckCircle2 className="w-9 h-9 text-emerald-600 mx-auto" />
+                              <p className="text-sm font-extrabold text-stone-900">
+                                Permintaan Enterprise Tercatat
+                              </p>
+                              <p className="text-xs text-stone-600">
+                                Tim MEPlan akan menghubungi kontak Anda untuk menyesuaikan kuota acara, custom domain, dan SLA.
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => setIsDashEnterpriseModalOpen(false)}
+                                className="w-full py-2 rounded-xl bg-stone-900 text-white font-bold text-xs cursor-pointer"
+                              >
+                                Tutup
+                              </button>
+                            </div>
+                          ) : (
+                            <form
+                              onSubmit={handleSubmitDashEnterpriseInquiry}
+                              className="p-5 space-y-3"
+                            >
+                              <div>
+                                <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                                  Nama PIC *
+                                </label>
+                                <input
+                                  type="text"
+                                  required
+                                  value={dashEntName}
+                                  onChange={(e) => setDashEntName(e.target.value)}
+                                  placeholder="Nama lengkap Anda"
+                                  className="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                                  Nama EO / Agensi *
+                                </label>
+                                <input
+                                  type="text"
+                                  required
+                                  value={dashEntCompany}
+                                  onChange={(e) => setDashEntCompany(e.target.value)}
+                                  placeholder="Contoh: Aura Event Organizer"
+                                  className="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs"
+                                />
+                              </div>
+                              <div className="grid grid-cols-2 gap-2.5">
+                                <div>
+                                  <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                                    Email / WhatsApp *
+                                  </label>
+                                  <input
+                                    type="text"
+                                    required
+                                    value={dashEntContact}
+                                    onChange={(e) => setDashEntContact(e.target.value)}
+                                    placeholder="08xx / email"
+                                    className="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                                    Estimasi Acara
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={dashEntEvents}
+                                    onChange={(e) => setDashEntEvents(e.target.value)}
+                                    placeholder="10-30 acara/thn"
+                                    className="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs"
+                                  />
+                                </div>
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                                  Kebutuhan Khusus
+                                </label>
+                                <textarea
+                                  rows={2}
+                                  value={dashEntNotes}
+                                  onChange={(e) => setDashEntNotes(e.target.value)}
+                                  placeholder="Custom domain, multi-admin, white-label logo, dll."
+                                  className="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs"
+                                />
+                              </div>
+                              <div className="flex items-center justify-end gap-2 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setIsDashEnterpriseModalOpen(false)}
+                                  className="px-3.5 py-2 rounded-xl border border-stone-200 text-stone-600 font-bold text-xs cursor-pointer"
+                                >
+                                  Batal
+                                </button>
+                                <button
+                                  type="submit"
+                                  disabled={isSubmittingDashEnt}
+                                  className="px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-[#D4AF37] font-extrabold text-xs cursor-pointer"
+                                >
+                                  {isSubmittingDashEnt ? 'Mengirim...' : 'Kirim Permintaan'}
+                                </button>
+                              </div>
+                            </form>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -18655,7 +19065,59 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     1. DAFTAR KLIEN (GROUPING USER DEFAULT & MULTI-CLIENT SAAS)
                    =========================================================== */}
                 {superadminMenuTab === 'clients' && (
-                  <SuperadminClientDirectory
+                  <div className="space-y-4">
+                    {/* Permintaan Enterprise Masuk (Ask Support Leads) */}
+                    {Array.isArray(state.settings.enterpriseInquiries) &&
+                      state.settings.enterpriseInquiries.length > 0 && (
+                        <div className="rounded-2xl border border-[#D4AF37]/45 bg-stone-950 text-white p-4 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-800 pb-2.5">
+                            <div>
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-[#D4AF37]">
+                                Permintaan Enterprise Masuk
+                              </p>
+                              <h4 className="text-xs sm:text-sm font-extrabold text-white">
+                                Lead EO &amp; Agensi ({state.settings.enterpriseInquiries.length})
+                              </h4>
+                            </div>
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#E5C97B] border border-[#D4AF37]/35 text-[10px] font-bold">
+                              Ask Support Inbox
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-64 overflow-y-auto pr-1">
+                            {state.settings.enterpriseInquiries.slice(0, 12).map((inq) => (
+                              <div
+                                key={inq.id}
+                                className="p-3 rounded-xl bg-white/5 border border-white/10 space-y-1 text-[11px]"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-extrabold text-white truncate">
+                                    {inq.company}
+                                  </span>
+                                  <span className="text-[10px] text-stone-400 shrink-0">
+                                    {new Date(inq.createdAt).toLocaleDateString('id-ID', {
+                                      day: 'numeric',
+                                      month: 'short',
+                                    })}
+                                  </span>
+                                </div>
+                                <p className="text-[#E5C97B] font-semibold">
+                                  {inq.name} &bull; {inq.contact}
+                                </p>
+                                <p className="text-stone-400">
+                                  Skala: {inq.eventEstimate || 'Belum diisi'}
+                                </p>
+                                {inq.requirements && (
+                                  <p className="text-stone-300 line-clamp-2 pt-0.5">
+                                    {inq.requirements}
+                                  </p>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                    <SuperadminClientDirectory
                     clientGroups={effectiveClientGroups}
                     defaultSystemUsers={defaultSystemUsers}
                     panitiaUsers={panitiaUsers}
@@ -18684,6 +19146,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     onDeleteClientGroup={handleDeleteClientGroup}
                     onToast={showToast}
                   />
+                  </div>
                 )}
 
                 {/* ===========================================================

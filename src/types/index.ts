@@ -198,6 +198,23 @@ export type GiftTransactionChannel =
   | 'MAYAR'
   | 'PAYMENT_LINK';
 
+export interface EnterpriseInquiryRecord {
+  id: string;
+  name: string;
+  contact: string;
+  company: string;
+  eventEstimate: string;
+  requirements: string;
+  status: 'new' | 'contacted' | 'closed';
+  createdAt: string;
+}
+
+export type WorkspaceLifecycleStatus =
+  | 'ACTIVE'
+  | 'EXPIRING_SOON'
+  | 'GRACE_ARCHIVE'
+  | 'ARCHIVED';
+
 export interface GiftTransactionRecord {
   id: string;
   orderRef: string;
@@ -493,11 +510,19 @@ export interface WeddingSettings {
   // Package & Subscription Synchronization (Catalog <-> Manager <-> Public Invitation)
   subscriptionPackageId?:
     | 'GRATIS'
+    | 'PERSONAL'
     | 'PREMIUM'
     | 'BUSINESS'
     | 'ENTERPRISE'
     | 'MITRA_SILVER'
     | 'MITRA_GOLD';
+  subscriptionStartedAt?: string;
+  subscriptionExpiresAt?: string;
+  subscriptionBillingCycle?: 'one_time' | 'monthly' | 'yearly' | 'custom';
+  archiveExportedAt?: string;
+  archiveExportedToEmail?: string;
+  lifecycleStatus?: WorkspaceLifecycleStatus;
+  enterpriseInquiries?: EnterpriseInquiryRecord[];
   ownerGoogleEmail?: string;
 
   // Extended Catalog-Synced Invitation Modules (Live Streaming, Wishlist, IG Story)

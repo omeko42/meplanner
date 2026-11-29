@@ -17,6 +17,7 @@ export type ShowcasePackageTier =
   | 'EXCLUSIVE'
   | 'ROYAL VIP'
   | 'GRATIS'
+  | 'PERSONAL'
   | 'PREMIUM'
   | 'BUSINESS'
   | 'ENTERPRISE'

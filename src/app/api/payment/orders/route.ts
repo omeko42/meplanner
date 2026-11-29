@@ -70,15 +70,28 @@ export async function POST(req: NextRequest) {
       );
     }
     const packageId = String(body?.packageId || '').trim().toUpperCase();
+    const billingCycle =
+      String(body?.billingCycle || 'monthly').trim().toLowerCase() === 'yearly'
+        ? 'yearly'
+        : 'monthly';
     const buyerEmail = String(body?.buyerEmail || '').trim().toLowerCase();
     const buyerCoupleName = String(body?.buyerCoupleName || '').trim();
     const channelCategory = String(body?.channelCategory || '').trim().toUpperCase();
     const currency = String(body?.currency || 'IDR').trim().toUpperCase();
 
     const pkg = PACKAGE_CATALOG.find((p) => p.id === packageId);
-    if (!pkg) {
-      return apiError('Paket tidak dikenal.', 400, { code: 'UNKNOWN_PACKAGE' });
+    if (!pkg || pkg.billingMode === 'CUSTOM') {
+      return apiError(
+        pkg?.billingMode === 'CUSTOM'
+          ? 'Paket Enterprise menggunakan penawaran khusus. Silakan kirim Form Permintaan Enterprise.'
+          : 'Paket tidak dikenal.',
+        400,
+        { code: 'UNKNOWN_PACKAGE' }
+      );
     }
+
+    const effectiveAmount =
+      billingCycle === 'yearly' && pkg.yearlyAmount ? pkg.yearlyAmount : pkg.amount;
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail)) {
       return apiError('Email pembeli tidak valid.', 400, {
@@ -90,7 +103,7 @@ export async function POST(req: NextRequest) {
     // request is rejected rather than silently corrected.
     if (body?.amount !== undefined && body?.amount !== null) {
       const requested = Number(body.amount);
-      if (Number.isFinite(requested) && requested !== pkg.amount) {
+      if (Number.isFinite(requested) && requested !== effectiveAmount) {
         return apiError(
           'Nominal tidak sesuai dengan katalog paket.',
           400,
@@ -143,14 +156,18 @@ export async function POST(req: NextRequest) {
           Authorization: `Bearer ${apiKey}`,
         },
         body: JSON.stringify({
-          name: buyerCoupleName || buyerEmail.split('@')[0] || 'Klien MEPlanner',
+          name: buyerCoupleName || buyerEmail.split('@')[0] || 'Klien MEPlan',
           email: buyerEmail,
-          amount: pkg.amount,
+          amount: effectiveAmount,
           mobile: safeMobile,
           redirectURL: safeReturnUrl,
-          description: `[${orderId}] Langganan MEPlanner — Paket ${pkg.name}${
-            buyerCoupleName ? ` (${buyerCoupleName})` : ''
-          }`.slice(0, 240),
+          description: `[${orderId}] Langganan MEPlan — Paket ${pkg.name}${
+            pkg.billingMode === 'SUBSCRIPTION'
+              ? billingCycle === 'yearly'
+                ? ' (Tahunan)'
+                : ' (Bulanan)'
+              : ''
+          }${buyerCoupleName ? ` (${buyerCoupleName})` : ''}`.slice(0, 240),
           expiredAt: expiresAt,
         }),
         cache: 'no-store',
@@ -204,8 +221,8 @@ export async function POST(req: NextRequest) {
       affiliateCode,
       marketLang: currency === 'USD' ? 'EN' : 'ID',
       currency: pkg.currency === 'USD' ? 'USD' : currency === 'USD' ? 'USD' : 'IDR',
-      amountNumeric: pkg.amount,
-      amountDisplay: `Rp ${pkg.amount.toLocaleString('id-ID')}`,
+      amountNumeric: effectiveAmount,
+      amountDisplay: `Rp ${effectiveAmount.toLocaleString('id-ID')}`,
       channelId: channelCategory === 'MAYAR' ? 'mayar-saas-auto' : mappedCategory.toLowerCase(),
       channelCategory: mappedCategory,
       channelProviderName:
