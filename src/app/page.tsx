@@ -3892,7 +3892,7 @@ function WeddingAppContent() {
         type="button"
         onClick={handleOpenLandingPage}
         className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-stone-800 hover:bg-stone-700 text-[#FAF3E3] border border-stone-700 text-[10px] sm:text-[11px] font-extrabold transition-all whitespace-nowrap"
-        title="Kembali ke Katalog MEPlanner"
+        title="Kembali ke MEPlan"
       >
         <span>&larr; Katalog</span>
       </button>
@@ -4411,7 +4411,7 @@ function WeddingAppContent() {
                 </div>
                 <div className="leading-tight">
                   <p className="text-base font-extrabold text-white tracking-tight">
-                    MEPlanner
+                    MEPlan
                   </p>
                   <p className="text-[11px] text-stone-200 font-medium">
                     My Event Planner &bull; Undangan &amp; Manajemen Acara
@@ -4770,7 +4770,7 @@ function WeddingAppContent() {
                       {loginLang === 'ID'
                         ? 'Gunakan akun Google Anda untuk melanjutkan ke '
                         : 'Use your Google account to continue to '}
-                      <span className="font-bold text-[#8B6914]">MEPlanner</span>
+                      <span className="font-bold text-[#8B6914]">MEPlan</span>
                     </p>
                   </div>
 
