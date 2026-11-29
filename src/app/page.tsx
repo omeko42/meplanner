@@ -4361,6 +4361,7 @@ function WeddingAppContent() {
             )
           )}
           <PublicInvitationView
+            clientId={activePublicClientId}
             settings={activePublicState.settings}
             guests={activePublicState.guests}
             wishes={activePublicState.wishes}

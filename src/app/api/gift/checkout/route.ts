@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'node:crypto';
 import { apiError, rateLimitByIp, rejectDisallowedOrigin } from '@/lib/apiGuard';
 import { SITE_URL } from '@/lib/env';
+import { serverStore } from '@/lib/serverStore';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,6 +37,8 @@ export async function POST(req: NextRequest) {
     }
 
     const body = (await req.json().catch(() => null)) as {
+      clientId?: string;
+      invitationCode?: string;
       provider?: string;
       amount?: number;
       guestName?: string;
@@ -44,6 +47,10 @@ export async function POST(req: NextRequest) {
       returnUrl?: string;
     } | null;
 
+    const clientId = String(body?.clientId || 'client-utama').trim().slice(0, 80);
+    const invitationCode = body?.invitationCode
+      ? String(body.invitationCode).trim().slice(0, 64)
+      : undefined;
     const provider = String(body?.provider || 'MIDTRANS').trim().toUpperCase();
     const amount = Math.round(Number(body?.amount) || 0);
     const guestName = String(body?.guestName || 'Tamu Undangan')
@@ -133,6 +140,23 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      await serverStore.reconcileWithSupabase();
+      serverStore.recordGiftTransaction({
+        clientId,
+        orderRef: orderId,
+        guestName,
+        invitationCode,
+        channel: 'MIDTRANS',
+        providerLabel: 'Midtrans Checkout',
+        amount,
+        amountDisplay: `Rp ${amount.toLocaleString('id-ID')}`,
+        currency: 'IDR',
+        note: note || undefined,
+        status: 'PENDING',
+        gatewayOrderId: orderId,
+      });
+      await serverStore.persistStateToSupabaseDirect();
+
       return NextResponse.json({
         success: true,
         provider: 'MIDTRANS',
@@ -184,6 +208,23 @@ export async function POST(req: NextRequest) {
           { code: 'XENDIT_ERROR' }
         );
       }
+
+      await serverStore.reconcileWithSupabase();
+      serverStore.recordGiftTransaction({
+        clientId,
+        orderRef: orderId,
+        guestName,
+        invitationCode,
+        channel: 'XENDIT',
+        providerLabel: 'Xendit Invoice',
+        amount,
+        amountDisplay: `Rp ${amount.toLocaleString('id-ID')}`,
+        currency: 'IDR',
+        note: note || undefined,
+        status: 'PENDING',
+        gatewayOrderId: orderId,
+      });
+      await serverStore.persistStateToSupabaseDirect();
 
       return NextResponse.json({
         success: true,

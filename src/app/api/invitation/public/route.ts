@@ -70,6 +70,7 @@ function sanitizePublicSettings(settings: WeddingSettings): WeddingSettings {
   delete safe.waTemplateVip;
   delete safe.waTemplateRegular;
   delete safe.ownerGoogleEmail;
+  delete safe.giftTransactions;
   safe.googleSheetId = '';
   return safe;
 }

@@ -267,6 +267,49 @@ export async function POST(req: NextRequest) {
         });
       }
 
+      case 'UPDATE_GIFT_TRANSACTION_STATUS': {
+        await serverStore.reconcileWithSupabase();
+        const updated = serverStore.updateGiftTransactionStatus({
+          id: payload?.id,
+          orderRef: payload?.orderRef,
+          clientId: payload?.clientId,
+          status: payload?.status,
+          verifiedBy:
+            payload?.verifiedBy ||
+            adminSession?.nama ||
+            adminSession?.username ||
+            'Admin',
+          referenceNo: payload?.referenceNo,
+        });
+        if (!updated) {
+          return apiError('Transaksi amplop digital tidak ditemukan.', 404, {
+            code: 'TRANSACTION_NOT_FOUND',
+          });
+        }
+        await serverStore.persistStateToSupabaseDirect();
+        return NextResponse.json({
+          success: true,
+          transaction: updated,
+          data: serverStore.getFullState(hideBudget),
+        });
+      }
+
+      case 'DELETE_GIFT_TRANSACTION': {
+        await serverStore.reconcileWithSupabase();
+        const deleted = serverStore.deleteGiftTransaction({
+          id: String(payload?.id || payload?.orderRef || ''),
+          clientId: payload?.clientId,
+        });
+        if (deleted) {
+          await serverStore.persistStateToSupabaseDirect();
+        }
+        return NextResponse.json({
+          success: true,
+          deleted,
+          data: serverStore.getFullState(hideBudget),
+        });
+      }
+
       case 'RESET_DEFAULT': {
         const state = serverStore.resetToDefault();
         return NextResponse.json({

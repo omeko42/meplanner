@@ -10,6 +10,9 @@ import {
   BudgetVendorItem,
   RsvpStatus,
   AdminUser,
+  GiftTransactionRecord,
+  GiftTransactionChannel,
+  GiftTransactionStatus,
 } from '@/types';
 import {
   INITIAL_SETTINGS,
@@ -1509,5 +1512,249 @@ export const serverStore = {
     const fresh = createDefaultStore();
     persistStore(fresh);
     return sanitizeStoreForClient(fresh);
+  },
+
+  recordGiftTransaction: (input: {
+    clientId?: string;
+    orderRef?: string;
+    guestName: string;
+    invitationCode?: string;
+    channel: GiftTransactionChannel;
+    providerLabel: string;
+    accountNumber?: string;
+    amount: number;
+    amountDisplay: string;
+    currency?: string;
+    note?: string;
+    referenceNo?: string;
+    status?: GiftTransactionStatus;
+    gatewayOrderId?: string;
+    gatewayPaymentType?: string;
+  }): GiftTransactionRecord => {
+    const store = getStore();
+    const targetClientId =
+      input.clientId && input.clientId.trim() ? input.clientId.trim() : 'client-utama';
+    const workspace =
+      targetClientId !== 'client-utama'
+        ? store.settings.clientWorkspaces?.[targetClientId]
+        : undefined;
+    const targetSettings: WeddingSettings = workspace?.settings || store.settings;
+
+    const nowIso = new Date().toISOString();
+    const orderRef =
+      input.orderRef?.trim() ||
+      `GIFT-${Date.now().toString(36).toUpperCase()}-${crypto
+        .randomBytes(2)
+        .toString('hex')
+        .toUpperCase()}`;
+
+    const record: GiftTransactionRecord = {
+      id: `gft_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`,
+      orderRef,
+      clientId: workspace ? targetClientId : 'client-utama',
+      guestName: input.guestName.trim().slice(0, 100) || 'Tamu Undangan',
+      invitationCode: input.invitationCode?.trim().slice(0, 64) || undefined,
+      channel: input.channel,
+      providerLabel: input.providerLabel.trim().slice(0, 80) || input.channel,
+      accountNumber: input.accountNumber?.trim().slice(0, 120) || undefined,
+      amount: Math.max(0, Math.round(Number(input.amount) || 0)),
+      amountDisplay: input.amountDisplay.trim().slice(0, 80) || 'Rp 0',
+      currency: (input.currency || 'IDR').trim().toUpperCase().slice(0, 12),
+      note: input.note?.trim().slice(0, 240) || undefined,
+      referenceNo: input.referenceNo?.trim().slice(0, 80) || undefined,
+      status: input.status || 'PENDING',
+      gatewayOrderId: input.gatewayOrderId?.trim().slice(0, 100) || undefined,
+      gatewayPaymentType: input.gatewayPaymentType?.trim().slice(0, 60) || undefined,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    const existing = Array.isArray(targetSettings.giftTransactions)
+      ? targetSettings.giftTransactions
+      : [];
+    const deduped = existing.filter((item) => item.orderRef !== record.orderRef);
+    targetSettings.giftTransactions = [record, ...deduped].slice(0, 500);
+
+    // Mirror into invitationAnalytics for backward compatibility
+    const prevAnalytics = targetSettings.invitationAnalytics || {
+      totalShares: 0,
+      waShares: 0,
+      linkCopies: 0,
+      totalViews: 0,
+      uniqueVisitors: 0,
+      totalClicks: 0,
+      openCoverClicks: 0,
+      mapsClicks: 0,
+      giftCopyClicks: 0,
+      qrisClicks: 0,
+      rsvpSubmits: 0,
+      recentEvents: [],
+    };
+    const isQrisLike = record.channel === 'QRIS';
+    const noteSuffix = record.note ? ` (${record.note})` : '';
+    targetSettings.invitationAnalytics = {
+      ...prevAnalytics,
+      totalClicks: (prevAnalytics.totalClicks || 0) + 1,
+      giftCopyClicks: isQrisLike
+        ? prevAnalytics.giftCopyClicks || 0
+        : (prevAnalytics.giftCopyClicks || 0) + 1,
+      qrisClicks: isQrisLike
+        ? (prevAnalytics.qrisClicks || 0) + 1
+        : prevAnalytics.qrisClicks || 0,
+      lastUpdatedAt: nowIso,
+      recentEvents: [
+        {
+          id: `evt_${record.id}`,
+          timestamp: nowIso,
+          type: isQrisLike ? ('CLICK_QRIS' as const) : ('CLICK_GIFT_COPY' as const),
+          guestName: record.guestName,
+          invitationCode: record.invitationCode,
+          detail: `[${record.orderRef}] ${record.providerLabel} • ${record.amountDisplay}${noteSuffix}`,
+        },
+        ...(prevAnalytics.recentEvents || []),
+      ].slice(0, 200),
+    };
+
+    persistStore(store, true, false);
+    return record;
+  },
+
+  confirmGiftTransactionByGuest: (input: {
+    orderRef: string;
+    clientId?: string;
+    referenceNo?: string;
+    note?: string;
+  }): GiftTransactionRecord | null => {
+    const store = getStore();
+    const cleanRef = input.orderRef.trim();
+    if (!cleanRef) return null;
+
+    const candidateSettings: WeddingSettings[] = [];
+    if (
+      input.clientId &&
+      input.clientId !== 'client-utama' &&
+      store.settings.clientWorkspaces?.[input.clientId]?.settings
+    ) {
+      candidateSettings.push(store.settings.clientWorkspaces[input.clientId].settings);
+    }
+    candidateSettings.push(store.settings);
+    if (store.settings.clientWorkspaces) {
+      for (const [cid, ws] of Object.entries(store.settings.clientWorkspaces)) {
+        if (cid !== input.clientId && ws?.settings) {
+          candidateSettings.push(ws.settings);
+        }
+      }
+    }
+
+    for (const targetSettings of candidateSettings) {
+      const list = targetSettings.giftTransactions;
+      if (!Array.isArray(list)) continue;
+      const idx = list.findIndex(
+        (item) => item.orderRef === cleanRef || item.gatewayOrderId === cleanRef
+      );
+      if (idx >= 0) {
+        const current = list[idx];
+        // Never downgrade a webhook-verified PAID_VERIFIED transaction
+        const nextStatus: GiftTransactionStatus =
+          current.status === 'PAID_VERIFIED' ? 'PAID_VERIFIED' : 'CONFIRMED_BY_GUEST';
+        const updated: GiftTransactionRecord = {
+          ...current,
+          status: nextStatus,
+          referenceNo: input.referenceNo?.trim().slice(0, 80) || current.referenceNo,
+          note: input.note?.trim().slice(0, 240) || current.note,
+          updatedAt: new Date().toISOString(),
+        };
+        list[idx] = updated;
+        persistStore(store, true, false);
+        return updated;
+      }
+    }
+    return null;
+  },
+
+  updateGiftTransactionStatus: (input: {
+    orderRef?: string;
+    id?: string;
+    clientId?: string;
+    status: GiftTransactionStatus;
+    verifiedBy?: string;
+    referenceNo?: string;
+    gatewayPaymentType?: string;
+  }): GiftTransactionRecord | null => {
+    const store = getStore();
+    const lookupKey = (input.orderRef || input.id || '').trim();
+    if (!lookupKey) return null;
+
+    const candidateSettings: WeddingSettings[] = [];
+    if (
+      input.clientId &&
+      input.clientId !== 'client-utama' &&
+      store.settings.clientWorkspaces?.[input.clientId]?.settings
+    ) {
+      candidateSettings.push(store.settings.clientWorkspaces[input.clientId].settings);
+    }
+    candidateSettings.push(store.settings);
+    if (store.settings.clientWorkspaces) {
+      for (const [cid, ws] of Object.entries(store.settings.clientWorkspaces)) {
+        if (cid !== input.clientId && ws?.settings) {
+          candidateSettings.push(ws.settings);
+        }
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    for (const targetSettings of candidateSettings) {
+      const list = targetSettings.giftTransactions;
+      if (!Array.isArray(list)) continue;
+      const idx = list.findIndex(
+        (item) =>
+          item.orderRef === lookupKey ||
+          item.gatewayOrderId === lookupKey ||
+          item.id === lookupKey
+      );
+      if (idx >= 0) {
+        const current = list[idx];
+        const updated: GiftTransactionRecord = {
+          ...current,
+          status: input.status,
+          referenceNo: input.referenceNo?.trim().slice(0, 80) || current.referenceNo,
+          gatewayPaymentType:
+            input.gatewayPaymentType?.trim().slice(0, 60) || current.gatewayPaymentType,
+          verifiedBy:
+            input.status === 'PAID_VERIFIED'
+              ? input.verifiedBy?.trim().slice(0, 80) || current.verifiedBy || 'Admin'
+              : current.verifiedBy,
+          verifiedAt:
+            input.status === 'PAID_VERIFIED' ? nowIso : current.verifiedAt,
+          updatedAt: nowIso,
+        };
+        list[idx] = updated;
+        persistStore(store, true, false);
+        return updated;
+      }
+    }
+    return null;
+  },
+
+  deleteGiftTransaction: (input: { id: string; clientId?: string }): boolean => {
+    const store = getStore();
+    const targetClientId =
+      input.clientId && input.clientId.trim() ? input.clientId.trim() : 'client-utama';
+    const targetSettings =
+      targetClientId !== 'client-utama' &&
+      store.settings.clientWorkspaces?.[targetClientId]?.settings
+        ? store.settings.clientWorkspaces[targetClientId].settings
+        : store.settings;
+
+    if (!Array.isArray(targetSettings.giftTransactions)) return false;
+    const before = targetSettings.giftTransactions.length;
+    targetSettings.giftTransactions = targetSettings.giftTransactions.filter(
+      (item) => item.id !== input.id && item.orderRef !== input.id
+    );
+    if (targetSettings.giftTransactions.length !== before) {
+      persistStore(store, true, false);
+      return true;
+    }
+    return false;
   },
 };

@@ -1913,6 +1913,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     priceEstimate: '',
     storeUrl: '',
   });
+  const [giftLedgerFilter, setGiftLedgerFilter] = useState<
+    'ALL' | 'PENDING' | 'CONFIRMED_BY_GUEST' | 'PAID_VERIFIED' | 'CANCELLED'
+  >('ALL');
   const [isGuestReceptionModalOpen, setIsGuestReceptionModalOpen] = useState<boolean>(false);
   const [receptionSearchInput, setReceptionSearchInput] = useState<string>('');
   const [checkedInGuest, setCheckedInGuest] = useState<WeddingGuest | null>(null);
@@ -5357,6 +5360,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     const nextSettings: WeddingSettings = {
       ...state.settings,
       ...settingsForm,
+      giftTransactions: state.settings.giftTransactions,
       updatedBy: adminUser.username,
     };
     await commitImmediateSettings(nextSettings);
@@ -14165,6 +14169,27 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                                     }
                                                     className="w-full px-3 py-1.5 rounded-lg border border-stone-300 bg-white text-xs"
                                                   />
+
+                                                  <div className="pt-1 space-y-1">
+                                                    <label className="block font-bold text-stone-700 text-[11px]">
+                                                      String Payload QRIS Dinamis EMVCo (Opsional — Kunci Nominal Otomatis)
+                                                    </label>
+                                                    <input
+                                                      type="text"
+                                                      value={settingsForm.qrisPayload || ''}
+                                                      onChange={(e) =>
+                                                        setSettingsForm({
+                                                          ...settingsForm,
+                                                          qrisPayload: e.target.value,
+                                                        })
+                                                      }
+                                                      placeholder="000201010211...5802ID...6304XXXX (hasil scan teks QRIS statis Anda)"
+                                                      className="w-full px-3 py-1.5 rounded-lg border border-stone-300 bg-white text-[11px] font-mono"
+                                                    />
+                                                    <p className="text-[10px] text-stone-500">
+                                                      Jika diisi, sistem otomatis menghasilkan QRIS Dinamis dengan nominal persis pilihan tamu (0% potongan tambahan). Jika dikosongkan, undangan menampilkan gambar QRIS statis di atas.
+                                                    </p>
+                                                  </div>
                                                 </div>
                                               </div>
                                             </div>
@@ -14315,16 +14340,37 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                                       />
                                                     </div>
                                                   ) : (
-                                                    <p className="text-[11px] text-stone-600 bg-white px-3 py-2 rounded-lg border border-stone-200">
-                                                      Mode API otomatis memproses nominal bebas tamu melalui server menggunakan{' '}
-                                                      <strong>
-                                                        {settingsForm.giftGatewayConfig?.provider ===
-                                                        'XENDIT'
-                                                          ? 'XENDIT_SECRET_KEY'
-                                                          : 'MIDTRANS_SERVER_KEY'}
-                                                      </strong>{' '}
-                                                      di pengaturan server.
-                                                    </p>
+                                                    <div className="space-y-2 text-[11px] text-stone-600 bg-white px-3 py-2.5 rounded-lg border border-stone-200">
+                                                      <p>
+                                                        Mode API otomatis memproses nominal bebas tamu melalui server menggunakan{' '}
+                                                        <strong>
+                                                          {settingsForm.giftGatewayConfig?.provider ===
+                                                          'XENDIT'
+                                                            ? 'XENDIT_SECRET_KEY & XENDIT_WEBHOOK_TOKEN'
+                                                            : 'MIDTRANS_SERVER_KEY'}
+                                                        </strong>{' '}
+                                                        di pengaturan server, lalu mencatat status <strong>LUNAS</strong> otomatis via webhook.
+                                                      </p>
+                                                      <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-stone-50 border border-stone-200">
+                                                        <span className="font-mono text-[10px] text-stone-800 truncate">
+                                                          Webhook URL: https://meplan.biz.id/api/gift/webhook
+                                                        </span>
+                                                        <button
+                                                          type="button"
+                                                          onClick={() => {
+                                                            navigator.clipboard?.writeText(
+                                                              'https://meplan.biz.id/api/gift/webhook'
+                                                            );
+                                                            showToast(
+                                                              'URL Webhook disalin ke clipboard.'
+                                                            );
+                                                          }}
+                                                          className="px-2 py-0.5 rounded bg-white border border-stone-300 text-[10px] font-bold text-stone-700 hover:bg-stone-100 shrink-0 cursor-pointer"
+                                                        >
+                                                          Salin URL
+                                                        </button>
+                                                      </div>
+                                                    </div>
                                                   )}
 
                                                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -14643,74 +14689,396 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                                 )}
                                             </div>
 
-                                            {/* 5. Buku Catatan Pengirim Amplop Digital & Kado (Real-Time) */}
+                                            {/* 5. Buku Kas & Catatan Transaksi Amplop Digital & Kado (Cloud + Webhook Real-Time) */}
                                             {(() => {
-                                              const giftRecords = (
+                                              const structuredTx = Array.isArray(
+                                                state.settings.giftTransactions
+                                              )
+                                                ? state.settings.giftTransactions
+                                                : [];
+                                              const legacyEvents = (
                                                 state.settings.invitationAnalytics
                                                   ?.recentEvents || []
                                               ).filter(
                                                 (ev) =>
-                                                  ev.type === 'CLICK_GIFT_COPY' ||
-                                                  ev.type === 'CLICK_QRIS'
+                                                  (ev.type === 'CLICK_GIFT_COPY' ||
+                                                    ev.type === 'CLICK_QRIS') &&
+                                                  !structuredTx.some(
+                                                    (tx) =>
+                                                      ev.id === `evt_${tx.id}` ||
+                                                      (ev.detail || '').includes(tx.orderRef)
+                                                  )
                                               );
+
+                                              const totalVerifiedIdr = structuredTx
+                                                .filter(
+                                                  (tx) =>
+                                                    tx.status === 'PAID_VERIFIED' &&
+                                                    tx.currency === 'IDR'
+                                                )
+                                                .reduce((sum, tx) => sum + (tx.amount || 0), 0);
+
+                                              const totalPendingIdr = structuredTx
+                                                .filter(
+                                                  (tx) =>
+                                                    (tx.status === 'PENDING' ||
+                                                      tx.status === 'CONFIRMED_BY_GUEST') &&
+                                                    tx.currency === 'IDR'
+                                                )
+                                                .reduce((sum, tx) => sum + (tx.amount || 0), 0);
+
+                                              const filteredTx =
+                                                giftLedgerFilter === 'ALL'
+                                                  ? structuredTx
+                                                  : structuredTx.filter(
+                                                      (tx) => tx.status === giftLedgerFilter
+                                                    );
+
+                                              const handleUpdateTxStatus = async (
+                                                txId: string,
+                                                nextStatus:
+                                                  | 'PAID_VERIFIED'
+                                                  | 'CANCELLED'
+                                                  | 'PENDING'
+                                              ) => {
+                                                const nowIso = new Date().toISOString();
+                                                const nextList = structuredTx.map((item) =>
+                                                  item.id === txId
+                                                    ? {
+                                                        ...item,
+                                                        status: nextStatus,
+                                                        verifiedBy:
+                                                          nextStatus === 'PAID_VERIFIED'
+                                                            ? adminUser.nama ||
+                                                              adminUser.username
+                                                            : item.verifiedBy,
+                                                        verifiedAt:
+                                                          nextStatus === 'PAID_VERIFIED'
+                                                            ? nowIso
+                                                            : item.verifiedAt,
+                                                        updatedAt: nowIso,
+                                                      }
+                                                    : item
+                                                );
+                                                await commitImmediateSettings({
+                                                  ...state.settings,
+                                                  ...settingsForm,
+                                                  giftTransactions: nextList,
+                                                  updatedBy: adminUser.username,
+                                                });
+                                                showToast(
+                                                  nextStatus === 'PAID_VERIFIED'
+                                                    ? 'Transaksi amplop digital diverifikasi LUNAS.'
+                                                    : 'Status transaksi amplop digital diperbarui.'
+                                                );
+                                              };
+
+                                              const handleDeleteTx = async (txId: string) => {
+                                                const nextList = structuredTx.filter(
+                                                  (item) => item.id !== txId
+                                                );
+                                                await commitImmediateSettings({
+                                                  ...state.settings,
+                                                  ...settingsForm,
+                                                  giftTransactions: nextList,
+                                                  updatedBy: adminUser.username,
+                                                });
+                                                showToast(
+                                                  'Catatan transaksi amplop digital dihapus.'
+                                                );
+                                              };
+
+                                              const handleExportGiftCsv = () => {
+                                                const escapeCell = (val: string | number | undefined) => {
+                                                  const s = String(val ?? '').replace(/"/g, '""');
+                                                  return `"${s}"`;
+                                                };
+                                                const header = [
+                                                  'Tanggal',
+                                                  'Kode Ref',
+                                                  'Nama Tamu',
+                                                  'Saluran',
+                                                  'Nominal (Angka)',
+                                                  'Nominal / Keterangan',
+                                                  'Status',
+                                                  'No. Referensi Transfer',
+                                                  'Catatan Tamu',
+                                                  'Diverifikasi Oleh',
+                                                ];
+                                                const rows = structuredTx.map((tx) => [
+                                                  new Date(tx.createdAt).toLocaleString('id-ID'),
+                                                  tx.orderRef,
+                                                  tx.guestName,
+                                                  `${tx.providerLabel} (${tx.channel})`,
+                                                  tx.amount,
+                                                  tx.amountDisplay,
+                                                  tx.status,
+                                                  tx.referenceNo || '',
+                                                  tx.note || '',
+                                                  tx.verifiedBy || '',
+                                                ]);
+                                                const csvContent =
+                                                  '\uFEFF' +
+                                                  [header, ...rows]
+                                                    .map((r) => r.map(escapeCell).join(','))
+                                                    .join('\n');
+                                                const blob = new Blob([csvContent], {
+                                                  type: 'text/csv;charset=utf-8;',
+                                                });
+                                                const url = URL.createObjectURL(blob);
+                                                const a = document.createElement('a');
+                                                a.href = url;
+                                                a.download = `Buku-Amplop-Digital-${new Date()
+                                                  .toISOString()
+                                                  .slice(0, 10)}.csv`;
+                                                a.click();
+                                                URL.revokeObjectURL(url);
+                                              };
+
                                               return (
-                                                <div className="p-3 rounded-xl bg-emerald-50/40 border border-emerald-200/80 space-y-2.5">
+                                                <div className="p-3.5 rounded-xl bg-emerald-50/40 border border-emerald-200/80 space-y-3">
                                                   <div className="flex items-center justify-between gap-2 flex-wrap">
                                                     <div>
                                                       <p className="font-bold text-stone-900 text-xs">
-                                                        5. 💳 Buku Catatan Pengirim Amplop Digital &amp; Kado
+                                                        5. Buku Kas &amp; Catatan Amplop Digital / Kado (Cloud + Webhook)
                                                       </p>
                                                       <p className="text-[11px] text-stone-500">
-                                                        Rekap otomatis tamu yang melanjutkan transaksi rekening, QRIS, atau pengiriman kado beserta nominalnya.
+                                                        Semua pengirim QRIS, transfer bank, kado fisik, dan pembayaran Midtrans/Xendit tercatat otomatis di sini.
                                                       </p>
                                                     </div>
-                                                    <span className="px-2.5 py-0.5 rounded-full bg-white border border-emerald-300 text-emerald-800 font-extrabold text-[10px]">
-                                                      {giftRecords.length} Transaksi Tercatat
-                                                    </span>
+                                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                                      <span className="px-2.5 py-0.5 rounded-full bg-white border border-emerald-300 text-emerald-800 font-extrabold text-[10px]">
+                                                        {structuredTx.length + legacyEvents.length} Transaksi
+                                                      </span>
+                                                      {structuredTx.length > 0 && (
+                                                        <button
+                                                          type="button"
+                                                          onClick={handleExportGiftCsv}
+                                                          className="px-2.5 py-1 rounded-full bg-stone-900 hover:bg-stone-800 text-white font-bold text-[10px] cursor-pointer transition-colors"
+                                                        >
+                                                          Export CSV
+                                                        </button>
+                                                      )}
+                                                    </div>
                                                   </div>
 
-                                                  {giftRecords.length === 0 ? (
+                                                  {/* 3 Summary KPI Cards */}
+                                                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                                    <div className="rounded-lg bg-white border border-emerald-200 px-3 py-2">
+                                                      <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                                                        Terverifikasi Lunas
+                                                      </p>
+                                                      <p className="text-sm font-extrabold text-stone-900 mt-0.5">
+                                                        Rp {totalVerifiedIdr.toLocaleString('id-ID')}
+                                                      </p>
+                                                    </div>
+                                                    <div className="rounded-lg bg-white border border-amber-200 px-3 py-2">
+                                                      <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700">
+                                                        Menunggu Verifikasi
+                                                      </p>
+                                                      <p className="text-sm font-extrabold text-stone-900 mt-0.5">
+                                                        Rp {totalPendingIdr.toLocaleString('id-ID')}
+                                                      </p>
+                                                    </div>
+                                                    <div className="rounded-lg bg-white border border-stone-200 px-3 py-2">
+                                                      <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
+                                                        Total Tercatat (Cloud)
+                                                      </p>
+                                                      <p className="text-sm font-extrabold text-stone-900 mt-0.5">
+                                                        {structuredTx.length} Transaksi
+                                                      </p>
+                                                    </div>
+                                                  </div>
+
+                                                  {/* Status Filter Pills */}
+                                                  {structuredTx.length > 0 && (
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                      {(
+                                                        [
+                                                          { id: 'ALL', label: 'Semua' },
+                                                          { id: 'PAID_VERIFIED', label: 'Lunas' },
+                                                          {
+                                                            id: 'CONFIRMED_BY_GUEST',
+                                                            label: 'Dikonfirmasi Tamu',
+                                                          },
+                                                          { id: 'PENDING', label: 'Menunggu' },
+                                                          { id: 'CANCELLED', label: 'Dibatalkan' },
+                                                        ] as const
+                                                      ).map((f) => (
+                                                        <button
+                                                          key={f.id}
+                                                          type="button"
+                                                          onClick={() => setGiftLedgerFilter(f.id)}
+                                                          className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
+                                                            giftLedgerFilter === f.id
+                                                              ? 'bg-stone-900 text-white border-stone-900'
+                                                              : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-50'
+                                                          }`}
+                                                        >
+                                                          {f.label}
+                                                        </button>
+                                                      ))}
+                                                    </div>
+                                                  )}
+
+                                                  {filteredTx.length === 0 && legacyEvents.length === 0 ? (
                                                     <p className="text-xs text-stone-500 italic bg-white p-3 rounded-lg border border-stone-200">
-                                                      Belum ada pencatatan pengiriman amplop digital atau kado dari tamu.
+                                                      Belum ada pencatatan pengiriman amplop digital atau kado untuk filter ini.
                                                     </p>
                                                   ) : (
-                                                    <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
-                                                      {giftRecords.map((rec) => (
-                                                        <div
-                                                          key={rec.id}
-                                                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 px-3 py-2 rounded-lg bg-white border border-stone-200 text-xs"
-                                                        >
-                                                          <div className="min-w-0">
-                                                            <div className="flex items-center gap-1.5 flex-wrap">
-                                                              <span
-                                                                className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold border ${
-                                                                  rec.type === 'CLICK_QRIS'
-                                                                    ? 'bg-purple-50 text-purple-800 border-purple-200'
-                                                                    : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                                                }`}
-                                                              >
-                                                                {rec.type === 'CLICK_QRIS'
-                                                                  ? '📱 QRIS'
-                                                                  : '💳 TRANSFER / KADO'}
-                                                              </span>
-                                                              <span className="font-extrabold text-stone-900">
-                                                                {rec.guestName || 'Tamu Kehormatan'}
-                                                              </span>
+                                                    <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                                                      {filteredTx.map((tx) => {
+                                                        const statusBadge =
+                                                          tx.status === 'PAID_VERIFIED'
+                                                            ? {
+                                                                label: tx.verifiedBy
+                                                                  ? `Lunas (${tx.verifiedBy})`
+                                                                  : 'Lunas',
+                                                                cls: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+                                                              }
+                                                            : tx.status === 'CONFIRMED_BY_GUEST'
+                                                              ? {
+                                                                  label: 'Dikonfirmasi Tamu',
+                                                                  cls: 'bg-sky-50 text-sky-800 border-sky-200',
+                                                                }
+                                                              : tx.status === 'CANCELLED'
+                                                                ? {
+                                                                    label: 'Dibatalkan',
+                                                                    cls: 'bg-rose-50 text-rose-700 border-rose-200',
+                                                                  }
+                                                                : {
+                                                                    label: 'Menunggu Transfer',
+                                                                    cls: 'bg-amber-50 text-amber-800 border-amber-200',
+                                                                  };
+
+                                                        return (
+                                                          <div
+                                                            key={tx.id}
+                                                            className="flex flex-col gap-2 px-3 py-2.5 rounded-lg bg-white border border-stone-200 text-xs"
+                                                          >
+                                                            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                                                              <div className="min-w-0 space-y-0.5">
+                                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                                  <span className="px-2 py-0.5 rounded-md bg-stone-100 border border-stone-200 font-mono text-[9px] font-bold text-stone-700">
+                                                                    {tx.orderRef}
+                                                                  </span>
+                                                                  <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-[#FAF3E3] text-[#8B6914] border border-[#D4AF37]/40">
+                                                                    {tx.providerLabel}
+                                                                  </span>
+                                                                  <span
+                                                                    className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold border ${statusBadge.cls}`}
+                                                                  >
+                                                                    {statusBadge.label}
+                                                                  </span>
+                                                                </div>
+                                                                <p className="font-extrabold text-stone-900">
+                                                                  {tx.guestName}{' '}
+                                                                  <span className="text-[#8B6914]">
+                                                                    &bull; {tx.amountDisplay}
+                                                                  </span>
+                                                                </p>
+                                                                {(tx.referenceNo || tx.note || tx.gatewayPaymentType) && (
+                                                                  <p className="text-[11px] text-stone-600 break-words">
+                                                                    {tx.gatewayPaymentType
+                                                                      ? `Metode: ${tx.gatewayPaymentType} `
+                                                                      : ''}
+                                                                    {tx.referenceNo
+                                                                      ? `Ref: ${tx.referenceNo} `
+                                                                      : ''}
+                                                                    {tx.note ? `• "${tx.note}"` : ''}
+                                                                  </p>
+                                                                )}
+                                                              </div>
+
+                                                              <div className="flex flex-col sm:items-end gap-1.5 shrink-0">
+                                                                <span className="text-[10px] font-mono text-stone-400">
+                                                                  {new Date(
+                                                                    tx.createdAt
+                                                                  ).toLocaleString('id-ID', {
+                                                                    day: '2-digit',
+                                                                    month: 'short',
+                                                                    hour: '2-digit',
+                                                                    minute: '2-digit',
+                                                                  })}
+                                                                </span>
+                                                                <div className="flex items-center gap-1 flex-wrap">
+                                                                  {tx.status !== 'PAID_VERIFIED' && (
+                                                                    <button
+                                                                      type="button"
+                                                                      onClick={() =>
+                                                                        void handleUpdateTxStatus(
+                                                                          tx.id,
+                                                                          'PAID_VERIFIED'
+                                                                        )
+                                                                      }
+                                                                      className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold cursor-pointer"
+                                                                    >
+                                                                      Verifikasi Lunas
+                                                                    </button>
+                                                                  )}
+                                                                  {tx.status !== 'CANCELLED' && (
+                                                                    <button
+                                                                      type="button"
+                                                                      onClick={() =>
+                                                                        void handleUpdateTxStatus(
+                                                                          tx.id,
+                                                                          'CANCELLED'
+                                                                        )
+                                                                      }
+                                                                      className="px-2 py-0.5 rounded bg-stone-100 hover:bg-stone-200 text-stone-600 text-[10px] font-bold cursor-pointer"
+                                                                    >
+                                                                      Batalkan
+                                                                    </button>
+                                                                  )}
+                                                                  <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                      void handleDeleteTx(tx.id)
+                                                                    }
+                                                                    className="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10px] font-bold cursor-pointer"
+                                                                  >
+                                                                    Hapus
+                                                                  </button>
+                                                                </div>
+                                                              </div>
                                                             </div>
-                                                            <p className="text-[11px] text-stone-600 mt-0.5 break-words">
-                                                              {rec.detail}
-                                                            </p>
                                                           </div>
-                                                          <span className="text-[10px] font-mono text-stone-400 shrink-0">
-                                                            {new Date(rec.timestamp).toLocaleString('id-ID', {
-                                                              day: '2-digit',
-                                                              month: 'short',
-                                                              hour: '2-digit',
-                                                              minute: '2-digit',
-                                                            })}
-                                                          </span>
-                                                        </div>
-                                                      ))}
+                                                        );
+                                                      })}
+
+                                                      {giftLedgerFilter === 'ALL' &&
+                                                        legacyEvents.map((rec) => (
+                                                          <div
+                                                            key={rec.id}
+                                                            className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 px-3 py-2 rounded-lg bg-stone-50 border border-stone-200 text-xs"
+                                                          >
+                                                            <div className="min-w-0">
+                                                              <div className="flex items-center gap-1.5 flex-wrap">
+                                                                <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold border bg-white text-stone-700 border-stone-200">
+                                                                  {rec.type === 'CLICK_QRIS'
+                                                                    ? 'QRIS (Log Lama)'
+                                                                    : 'Transfer / Kado (Log Lama)'}
+                                                                </span>
+                                                                <span className="font-extrabold text-stone-900">
+                                                                  {rec.guestName || 'Tamu Kehormatan'}
+                                                                </span>
+                                                              </div>
+                                                              <p className="text-[11px] text-stone-600 mt-0.5 break-words">
+                                                                {rec.detail}
+                                                              </p>
+                                                            </div>
+                                                            <span className="text-[10px] font-mono text-stone-400 shrink-0">
+                                                              {new Date(
+                                                                rec.timestamp
+                                                              ).toLocaleString('id-ID', {
+                                                                day: '2-digit',
+                                                                month: 'short',
+                                                                hour: '2-digit',
+                                                                minute: '2-digit',
+                                                              })}
+                                                            </span>
+                                                          </div>
+                                                        ))}
                                                     </div>
                                                   )}
                                                 </div>
