@@ -24,7 +24,7 @@ const securityHeaders = [
       "font-src 'self' data: https:",
       "media-src 'self' blob: https:",
       "connect-src 'self' https://*.supabase.co https://challenges.cloudflare.com https://api.resend.com https://accounts.google.com https://www.googleapis.com https://oauth2.googleapis.com",
-      "frame-src 'self' https://challenges.cloudflare.com https://accounts.google.com",
+      "frame-src 'self' https://challenges.cloudflare.com https://accounts.google.com https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.google.com https://maps.google.com",
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",

@@ -3673,132 +3673,115 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
           </div>
         )}
 
-        <p className="inline-flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-bold tracking-wide text-stone-700 flex-wrap">
-          {onOpenLandingPage ? (
+        <div className="flex flex-col items-center gap-2.5">
+          <p className="inline-flex items-center justify-center gap-1.5 text-[11px] font-medium tracking-wide text-stone-600 flex-wrap">
+            {onOpenLandingPage ? (
+              <button
+                type="button"
+                onClick={onOpenLandingPage}
+                title={
+                  lang === 'ID'
+                    ? 'Buka Halaman Katalog Komersial MEPlanner'
+                    : 'Open MEPlanner Commercial Catalog'
+                }
+                className="inline-flex items-center gap-1.5 text-stone-800 hover:text-[#8B6914] transition-colors cursor-pointer"
+              >
+                <WeddingRingsIcon
+                  className="w-3.5 h-3.5 shrink-0 opacity-90"
+                  logoUrl={brandLogoUrl}
+                />
+                <span className="font-semibold tracking-tight">MEPlanner</span>
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-stone-800">
+                <WeddingRingsIcon
+                  className="w-3.5 h-3.5 shrink-0 opacity-90"
+                  logoUrl={brandLogoUrl}
+                />
+                <span className="font-semibold tracking-tight">MEPlanner</span>
+              </span>
+            )}
+            <span className="text-stone-400">&middot;</span>
+            <span>
+              {lang === 'ID' ? 'oleh' : 'by'}{' '}
+              <a
+                href={developerUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-stone-800 hover:text-[#8B6914] underline decoration-[#D4AF37]/50 underline-offset-2 transition-colors"
+              >
+                omeko42
+              </a>{' '}
+              &copy; 2026
+            </span>
+          </p>
+
+          <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
             <button
               type="button"
-              onClick={onOpenLandingPage}
+              onClick={() => void handleSharePublicLink()}
               title={
                 lang === 'ID'
-                  ? 'Buka Halaman Katalog Komersial MEPlanner'
-                  : 'Open MEPlanner Commercial Catalog'
+                  ? 'Bagikan atau salin tautan undangan ini'
+                  : 'Share or copy this invitation link'
               }
-              className="inline-flex items-center gap-1.5 hover:text-[#8B6914] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFFDF9] hover:bg-[#FAF3E3] border border-[#E7DCC8] text-stone-700 hover:text-[#8B6914] text-[10px] sm:text-[11px] font-semibold transition-colors cursor-pointer"
             >
-              <WeddingRingsIcon
-                className="w-4 h-4 shrink-0"
-                logoUrl={brandLogoUrl}
-              />
-              <span className="underline decoration-[#D4AF37]/60 underline-offset-2 font-extrabold">
-                {lang === 'ID'
-                  ? 'MEPlanner • Perencana Acara'
-                  : 'MEPlanner • My Event Planner'}
-              </span>
+              {shareCopiedToast ? (
+                <>
+                  <Check className="w-3 h-3 text-emerald-600" />
+                  <span className="text-emerald-700">
+                    {lang === 'ID' ? 'Tautan Disalin' : 'Link Copied'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3 h-3 text-[#B68D40]" />
+                  <span>{lang === 'ID' ? 'Bagikan Tautan' : 'Share Link'}</span>
+                </>
+              )}
             </button>
-          ) : (
-            <span className="inline-flex items-center gap-1.5">
-              <WeddingRingsIcon
-                className="w-4 h-4 shrink-0"
-                logoUrl={brandLogoUrl}
-              />
-              <span>
-                {lang === 'ID'
-                  ? 'MEPlanner • Perencana Acara'
-                  : 'MEPlanner • My Event Planner'}
-              </span>
-            </span>
-          )}
-          <span>
-            {lang === 'ID' ? 'oleh' : 'by'}{' '}
+
+            {onOpenLandingPage && (
+              <button
+                type="button"
+                onClick={onOpenLandingPage}
+                title={
+                  lang === 'ID'
+                    ? 'Buka Halaman Katalog Komersial MEPlanner'
+                    : 'Open MEPlanner Commercial Catalog'
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FAF6EE] hover:bg-[#F3E5C8] border border-[#D4AF37]/40 text-[#8B6914] text-[10px] sm:text-[11px] font-semibold transition-colors cursor-pointer"
+              >
+                <Sparkles className="w-3 h-3 text-[#B68D40] shrink-0" />
+                <span>{lang === 'ID' ? 'Katalog Tema' : 'Theme Catalog'}</span>
+              </button>
+            )}
+
             <a
-              href={developerUrl}
+              href={`mailto:${businessEmail}`}
+              title={
+                lang === 'ID'
+                  ? `Hubungi Email Resmi MEPlanner (${businessEmail})`
+                  : `Contact Official MEPlanner Email (${businessEmail})`
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white hover:bg-[#FAF6EE] border border-stone-200/90 text-stone-600 hover:text-[#8B6914] text-[10px] sm:text-[11px] font-medium transition-colors"
+            >
+              <Send className="w-3 h-3 text-stone-400 shrink-0" />
+              <span>{lang === 'ID' ? 'Kontak' : 'Contact'}</span>
+            </a>
+
+            <a
+              href="https://www.linkedin.com/in/omeko42"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[#8B6914] hover:text-[#B68D40] underline decoration-[#D4AF37]/60 underline-offset-2 font-extrabold"
+              title="LinkedIn Resmi MEPlanner (omeko42)"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white hover:bg-[#FAF6EE] border border-stone-200/90 text-stone-500 hover:text-stone-900 text-[10px] sm:text-[11px] font-medium transition-colors"
             >
-              omeko42
-            </a>{' '}
-            &copy; 2026
-          </span>
-        </p>
-
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          {onOpenLandingPage && (
-            <button
-              type="button"
-              onClick={onOpenLandingPage}
-              title={
-                lang === 'ID'
-                  ? 'Buka Halaman Katalog Komersial MEPlanner'
-                  : 'Open MEPlanner Commercial Catalog'
-              }
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-[#FAF3E3] via-[#FFFDF9] to-[#F3E5C8] hover:from-[#F3E5C8] hover:to-[#FAF3E3] text-[#8B6914] border border-[#D4AF37]/60 text-[10px] sm:text-[11px] font-bold shadow-2xs transition-all hover:scale-[1.02] cursor-pointer"
-            >
-              <Sparkles className="w-3 h-3 text-[#D4AF37] shrink-0" />
-              <span>{lang === 'ID' ? 'Katalog' : 'Catalog'}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => void handleSharePublicLink()}
-            title={
-              lang === 'ID'
-                ? 'Bagikan atau salin tautan undangan ini'
-                : 'Share or copy this invitation link'
-            }
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white hover:bg-[#FAF3E3] border border-[#D4AF37]/50 text-[#8B6914] text-[10px] sm:text-[11px] font-bold shadow-2xs transition-all hover:scale-[1.02]"
-          >
-            {shareCopiedToast ? (
-              <>
-                <Check className="w-3 h-3 text-emerald-600" />
-                <span className="text-emerald-700">
-                  {lang === 'ID' ? 'Tautan Disalin!' : 'Link Copied!'}
-                </span>
-              </>
-            ) : (
-              <>
-                <Copy className="w-3 h-3 text-[#B68D40]" />
-                <span>{lang === 'ID' ? 'Bagikan Tautan' : 'Share Link'}</span>
-              </>
-            )}
-          </button>
-
-          <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-widest text-stone-500">
-            {lang === 'ID' ? 'Hubungi Kami:' : 'Contact Us:'}
-          </span>
-
-          {/* Kontak Email Resmi MEPlanner */}
-          <a
-            href={`mailto:${businessEmail}`}
-            title={
-              lang === 'ID'
-                ? `Hubungi Email Resmi MEPlanner (${businessEmail})`
-                : `Contact Official MEPlanner Email (${businessEmail})`
-            }
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FAF3E3] hover:bg-[#F3E5C8] border border-[#D4AF37]/50 text-[#8B6914] text-[10px] sm:text-[11px] font-bold shadow-2xs transition-all hover:scale-[1.02]"
-          >
-            <Send className="w-3 h-3 text-[#B68D40] shrink-0" />
-            <span>{businessEmail}</span>
-          </a>
-
-          {/* LinkedIn Official Profile Badge Link */}
-          <a
-            href="https://www.linkedin.com/in/omeko42"
-            target="_blank"
-            rel="noopener noreferrer"
-            title="LinkedIn Resmi MEPlanner (omeko42)"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#0A66C2] hover:bg-[#004182] text-white text-[10px] sm:text-[11px] font-bold shadow-2xs transition-all hover:scale-[1.02]"
-          >
-            {/* LinkedIn Official SVG Icon */}
-            <svg
-              className="w-3.5 h-3.5 fill-current shrink-0"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z" />
-            </svg>
-            <span>LinkedIn</span>
-          </a>
+              <span>LinkedIn</span>
+              <ExternalLink className="w-2.5 h-2.5 opacity-60 shrink-0" />
+            </a>
+          </div>
         </div>
       </div>
     );
@@ -4079,7 +4062,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
             backgroundColor: `rgba(${activeVeilRgb}, ${(overlayOpacity / 100).toFixed(2)})`,
           }}
         />
-        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-[#FFFDF9]/85 via-white/45 to-[#FFFDF9]/92" />
+        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-[#FFFDF9]/85 via-white/45 to-[#FFFDF9]/95" />
         <header className="fixed top-0 inset-x-0 z-40 bg-white/80 backdrop-blur-xl border-b border-[#D4AF37]/25 shadow-2xs">
           <div className="max-w-5xl mx-auto flex items-center justify-between gap-2 px-3.5 sm:px-8 py-2.5 sm:py-3">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/85 backdrop-blur-md border border-[#D4AF37]/40 shadow-2xs min-w-0">
@@ -4192,7 +4175,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
             backgroundColor: `rgba(${activeVeilRgb}, ${(overlayOpacity / 100).toFixed(2)})`,
           }}
         />
-        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-[#FFFDF9]/85 via-white/45 to-[#FFFDF9]/92" />
+        <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-[#FFFDF9]/85 via-white/45 to-[#FFFDF9]/95" />
 
         {/* Subtle Top Bar */}
         <header className="fixed top-0 inset-x-0 z-40 bg-white/85 backdrop-blur-xl border-b border-[#D4AF37]/25 shadow-2xs">
@@ -4248,7 +4231,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
         </header>
 
         {/* Center Cover Invitation Gate Card — Distinct per Layout Archetype */}
-        <div className="relative z-10 max-w-xl mx-auto px-3.5 sm:px-5 py-4 sm:py-6 text-center flex flex-col items-center my-auto w-full">
+        <div className="relative z-10 max-w-2xl mx-auto px-3.5 sm:px-5 py-4 sm:py-6 text-center flex flex-col items-center my-auto w-full">
           {layoutArchetype === 'EDITORIAL_CLASSIC' ? (
             /* ARCHETYPE 5 (EDITORIAL_CLASSIC): FULL-BLEED DARK-OVERLAY EDITORIAL CINEMA COVER (1:1 WITH LANDING MOCKUP) */
             <div className="w-full relative overflow-hidden rounded-[2.25rem] sm:rounded-[2.75rem] min-h-[520px] sm:min-h-[600px] bg-stone-950 border border-[#D4AF37]/40 shadow-[0_25px_70px_rgba(0,0,0,0.32)] flex flex-col justify-between p-6 sm:p-10 text-center text-white">
@@ -4280,7 +4263,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                   )
                 )}
               </div>
-              <div className="absolute inset-0 bg-gradient-to-b from-stone-950/60 via-stone-950/38 to-stone-950/88 z-10 pointer-events-none" />
+              <div className="absolute inset-0 bg-gradient-to-b from-stone-950/65 via-stone-950/45 to-stone-950/90 z-10 pointer-events-none" />
 
               {/* Top Uppercase Editorial Label */}
               <div className="relative z-20 pt-1">
@@ -4302,39 +4285,52 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                       : '')}
                 </p>
 
-                {/* 4 Frosted-Glass Countdown Boxes */}
-                <div className="grid grid-cols-4 gap-2.5 sm:gap-3.5 pt-2 max-w-[280px] sm:max-w-[360px] mx-auto">
-                  {[
-                    {
-                      val: countdown.days,
-                      label: lang === 'ID' ? 'Hari' : 'Days',
-                    },
-                    {
-                      val: countdown.hours,
-                      label: lang === 'ID' ? 'Jam' : 'Hrs',
-                    },
-                    {
-                      val: countdown.minutes,
-                      label: lang === 'ID' ? 'Menit' : 'Min',
-                    },
-                    {
-                      val: countdown.seconds,
-                      label: lang === 'ID' ? 'Detik' : 'Sec',
-                    },
-                  ].map((item) => (
-                    <div
-                      key={item.label}
-                      className="rounded-2xl bg-white/20 backdrop-blur-md border border-white/30 py-2.5 sm:py-3.5 px-1.5 text-center shadow-lg"
-                    >
-                      <div className="text-base sm:text-2xl font-extrabold text-white leading-none">
-                        {String(item.val).padStart(2, '0')}
+                {/* 4 Frosted-Glass Countdown Boxes or Editorial Celebration Pill */}
+                {countdown.days + countdown.hours + countdown.minutes + countdown.seconds > 0 ? (
+                  <div className="grid grid-cols-4 gap-2.5 sm:gap-3.5 pt-2 max-w-[280px] sm:max-w-[360px] mx-auto">
+                    {[
+                      {
+                        val: countdown.days,
+                        label: lang === 'ID' ? 'Hari' : 'Days',
+                      },
+                      {
+                        val: countdown.hours,
+                        label: lang === 'ID' ? 'Jam' : 'Hrs',
+                      },
+                      {
+                        val: countdown.minutes,
+                        label: lang === 'ID' ? 'Menit' : 'Min',
+                      },
+                      {
+                        val: countdown.seconds,
+                        label: lang === 'ID' ? 'Detik' : 'Sec',
+                      },
+                    ].map((item) => (
+                      <div
+                        key={item.label}
+                        className="rounded-2xl bg-stone-950/45 backdrop-blur-md border border-white/25 py-2.5 sm:py-3.5 px-1.5 text-center shadow-lg"
+                      >
+                        <div className="text-base sm:text-2xl font-extrabold text-white leading-none tabular-nums">
+                          {String(item.val).padStart(2, '0')}
+                        </div>
+                        <div className="text-[10px] sm:text-xs text-[#FAF3E3] font-medium mt-1">
+                          {item.label}
+                        </div>
                       </div>
-                      <div className="text-[10px] sm:text-xs text-[#FAF3E3] font-medium mt-1">
-                        {item.label}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="pt-2">
+                    <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-stone-950/50 backdrop-blur-md border border-[#D4AF37]/50 text-[#FAF3E3] text-xs font-semibold tracking-wider uppercase shadow-md">
+                      <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+                      <span>
+                        {lang === 'ID'
+                          ? 'Hari Bahagia Telah Tiba'
+                          : 'The Celebration Has Begun'}
+                      </span>
+                    </span>
+                  </div>
+                )}
 
                 {/* Frosted-Glass Guest Box (Kepada Yth / To) */}
                 <div className="pt-2">
@@ -4384,7 +4380,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                   ? 'rounded-t-[10rem] sm:rounded-t-[13rem] rounded-b-[2.5rem] bg-white/90 border-4 border-white shadow-[0_25px_70px_rgba(94,140,106,0.16)] pt-10 sm:pt-14'
                   : layoutArchetype === 'NUSANTARA_HERITAGE'
                   ? 'rounded-3xl bg-[radial-gradient(ellipse_at_top,_#f0d8b8,_#fdf8f0_70%)] border-y-4 border-double border-[#C89D54] border-x-2 border-x-[#C89D54]/80 shadow-[0_25px_70px_rgba(139,90,43,0.20)]'
-                  : 'rounded-3xl bg-white/92 border border-stone-200/90 shadow-[0_25px_70px_rgba(40,75,122,0.14)] p-5 sm:p-8'
+                  : 'rounded-3xl bg-white/95 border border-stone-200/90 shadow-[0_25px_70px_rgba(40,75,122,0.14)] p-5 sm:p-8'
               }`}
             >
               <FloralCornerOrnament position="top-left" enabled={showFloral} />
@@ -4572,11 +4568,15 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
         </div>
 
         {/* Bottom Footer Note + Developer Credit */}
-        <div className="relative z-10 text-center pb-4 sm:pb-5 px-4">
-          <p className="text-[11px] text-stone-700 font-medium">
-            {localizedSubtitle}
-          </p>
-          {renderDeveloperCreditBar(true)}
+        <div className="relative z-10 text-center pb-5 sm:pb-6 px-3.5 sm:px-5">
+          <div className="max-w-xl mx-auto rounded-2xl bg-[#FFFDF9]/90 backdrop-blur-md border border-[#E7DCC8] px-4 py-3 shadow-sm">
+            {localizedSubtitle && (
+              <p className="text-[11px] text-stone-700 font-medium mb-1">
+                {localizedSubtitle}
+              </p>
+            )}
+            {renderDeveloperCreditBar(true)}
+          </div>
         </div>
       </div>
     );
@@ -4652,9 +4652,9 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                 {initialsMonogram}
               </span>
             </div>
-            <div className="truncate">
+            <div className="min-w-0 truncate">
               <p
-                className={`font-editorial text-xs sm:text-base font-bold truncate ${
+                className={`font-editorial text-sm sm:text-base font-bold truncate ${
                   layoutArchetype === 'NUSANTARA_HERITAGE'
                     ? 'text-[#6b4226]'
                     : 'text-stone-900'
@@ -4662,7 +4662,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
               >
                 {displayTitleShort}
               </p>
-              <p className="text-[10px] text-[#9A742B] font-medium truncate">
+              <p className="hidden sm:block text-[10px] text-[#9A742B] font-medium truncate">
                 {sanitizedHeroBadge} &bull; {localizedPrimaryDate}
               </p>
             </div>
@@ -5627,7 +5627,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     )
                   )}
                 </div>
-                <div className="absolute inset-0 bg-gradient-to-b from-stone-950/60 via-stone-950/38 to-stone-950/88 z-10 pointer-events-none" />
+                <div className="absolute inset-0 bg-gradient-to-b from-stone-950/65 via-stone-950/45 to-stone-950/90 z-10 pointer-events-none" />
 
                 {/* Top Uppercase Editorial Label */}
                 <div className="relative z-20 pt-2">
@@ -5649,45 +5649,57 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                         : '')}
                   </p>
 
-                  {/* 4 Frosted-Glass Live Countdown Boxes (Hari/Jam/Menit/Detik or Days/Hrs/Min/Sec) */}
-                  {activeCountdownEvent && (
-                    <div className="grid grid-cols-4 gap-2.5 sm:gap-3.5 pt-2 max-w-[280px] sm:max-w-[360px] mx-auto">
-                      {[
-                        {
-                          val: countdown.days,
-                          label: lang === 'ID' ? 'Hari' : 'Days',
-                        },
-                        {
-                          val: countdown.hours,
-                          label: lang === 'ID' ? 'Jam' : 'Hrs',
-                        },
-                        {
-                          val: countdown.minutes,
-                          label: lang === 'ID' ? 'Menit' : 'Min',
-                        },
-                        {
-                          val: countdown.seconds,
-                          label: lang === 'ID' ? 'Detik' : 'Sec',
-                        },
-                      ].map((item) => (
-                        <div
-                          key={item.label}
-                          className="rounded-2xl bg-white/20 backdrop-blur-md border border-white/30 py-2.5 sm:py-3.5 px-1.5 text-center shadow-lg"
-                        >
-                          <div className="text-base sm:text-2xl font-extrabold text-white leading-none">
-                            {String(item.val).padStart(2, '0')}
+                  {/* 4 Frosted-Glass Live Countdown Boxes or Editorial Celebration Pill */}
+                  {activeCountdownEvent &&
+                    (countdown.days + countdown.hours + countdown.minutes + countdown.seconds > 0 ? (
+                      <div className="grid grid-cols-4 gap-2.5 sm:gap-3.5 pt-2 max-w-[280px] sm:max-w-[360px] mx-auto">
+                        {[
+                          {
+                            val: countdown.days,
+                            label: lang === 'ID' ? 'Hari' : 'Days',
+                          },
+                          {
+                            val: countdown.hours,
+                            label: lang === 'ID' ? 'Jam' : 'Hrs',
+                          },
+                          {
+                            val: countdown.minutes,
+                            label: lang === 'ID' ? 'Menit' : 'Min',
+                          },
+                          {
+                            val: countdown.seconds,
+                            label: lang === 'ID' ? 'Detik' : 'Sec',
+                          },
+                        ].map((item) => (
+                          <div
+                            key={item.label}
+                            className="rounded-2xl bg-stone-950/45 backdrop-blur-md border border-white/25 py-2.5 sm:py-3.5 px-1.5 text-center shadow-lg"
+                          >
+                            <div className="text-base sm:text-2xl font-extrabold text-white leading-none tabular-nums">
+                              {String(item.val).padStart(2, '0')}
+                            </div>
+                            <div className="text-[10px] sm:text-xs text-[#FAF3E3] font-medium mt-1">
+                              {item.label}
+                            </div>
                           </div>
-                          <div className="text-[10px] sm:text-xs text-[#FAF3E3] font-medium mt-1">
-                            {item.label}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="pt-2">
+                        <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-stone-950/50 backdrop-blur-md border border-[#D4AF37]/50 text-[#FAF3E3] text-xs font-semibold tracking-wider uppercase shadow-md">
+                          <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+                          <span>
+                            {lang === 'ID'
+                              ? 'Hari Bahagia Telah Tiba'
+                              : 'The Celebration Has Begun'}
+                          </span>
+                        </span>
+                      </div>
+                    ))}
 
                   {/* Frosted-Glass Guest Box (Kepada Yth / To) */}
                   <div className="pt-2">
-                    <div className="inline-block px-5 sm:px-7 py-2.5 sm:py-3.5 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 shadow-lg">
+                    <div className="inline-block px-5 sm:px-7 py-2.5 sm:py-3.5 rounded-2xl bg-stone-950/45 backdrop-blur-md border border-white/25 shadow-lg">
                       <p className="text-[10px] uppercase tracking-[0.22em] text-[#FAF3E3] font-semibold">
                         {lang === 'ID' ? 'Kepada Yth:' : 'To:'}
                       </p>
@@ -5695,11 +5707,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                         {heroGuestDisplayName}
                       </p>
                       {hasCustomGuestInstitution && (
-                        <p className="text-[11px] sm:text-xs font-normal italic text-white/75 mt-0.5 break-words">
+                        <p className="text-[11px] sm:text-xs font-normal italic text-white/80 mt-0.5 break-words">
                           {guestRawInstitution}
                         </p>
                       )}
-                      <p className="text-[10px] sm:text-[11px] font-normal text-white/65 mt-0.5">
+                      <p className="text-[10px] sm:text-[11px] font-normal text-white/70 mt-0.5">
                         {guestLocationLabel}
                       </p>
                     </div>
@@ -5708,7 +5720,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
                 {/* Bottom Date & Save to Calendar Pill */}
                 <div className="relative z-20 pt-4 flex flex-col items-center gap-3">
-                  <p className="text-[11px] sm:text-xs text-white/80 font-medium">
+                  <p className="text-[11px] sm:text-xs text-white/90 font-medium drop-shadow-xs">
                     {localizedPrimaryDate}
                     {mainScheduleEvent?.venue || activeCountdownEvent?.venue
                       ? ` • ${mainScheduleEvent?.venue || activeCountdownEvent?.venue}`
@@ -5719,7 +5731,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                       href={googleCalendarUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/30 text-white text-xs font-bold px-4 py-2 rounded-full inline-flex items-center gap-2 transition-all"
+                      className="bg-stone-950/60 hover:bg-stone-950/80 backdrop-blur-md border border-white/35 text-white text-xs font-bold px-4.5 py-2.5 rounded-full inline-flex items-center gap-2 shadow-md transition-all"
                     >
                       <Calendar className="w-3.5 h-3.5 text-[#F3D77D]" />
                       <span>{lang === 'ID' ? 'Simpan ke Kalender' : 'Save to Calendar'}</span>
@@ -5770,7 +5782,15 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       {settings.showCoupleSection !== false && (
         <section id="mempelai" className="relative z-10 py-10 sm:py-16 px-3 sm:px-4 max-w-5xl mx-auto">
           <EditorialSectionHeader
-            badge={coverBadgeLabel}
+            badge={
+              eventType === 'WEDDING'
+                ? lang === 'ID'
+                  ? 'Mempelai Berbahagia'
+                  : 'The Happy Couple'
+                : lang === 'ID'
+                ? 'Profil Utama'
+                : 'Featured Hosts'
+            }
             title={profileTitle}
             archetype={layoutArchetype}
           />
@@ -5778,20 +5798,20 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
           <div
             className={
               hasSecondProfile
-                ? 'relative grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 items-stretch'
+                ? 'relative grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6 md:gap-10 items-stretch'
                 : 'relative max-w-lg mx-auto'
             }
           >
             {/* Primary Host / Groom Card */}
             <div
-              className={`inv-reveal inv-reveal-left relative h-full min-w-0 overflow-hidden backdrop-blur-xl p-5 sm:p-8 flex flex-col justify-between transition-all ${
+              className={`inv-reveal inv-reveal-up relative h-full min-w-0 overflow-hidden backdrop-blur-xl p-5 sm:p-8 flex flex-col justify-between transition-all ${
                 layoutArchetype === 'NUSANTARA_HERITAGE'
                   ? 'rounded-3xl bg-[#fdf8f0]/95 border-2 border-[#C89D54] outline outline-1 outline-offset-4 outline-[#8b5a2b]/35 text-center items-center shadow-[0_18px_50px_rgba(139,90,43,0.15)]'
                   : layoutArchetype === 'MODERN_BENTO'
                   ? 'rounded-3xl bg-white border border-stone-200/95 text-center sm:text-left shadow-[0_18px_50px_rgba(40,75,122,0.10)]'
                   : layoutArchetype === 'POLAROID_MAGAZINE'
                   ? 'rounded-2xl bg-white border border-stone-200/95 text-center items-center shadow-[0_18px_45px_rgba(28,25,23,0.12)]'
-                  : 'rounded-3xl bg-white/85 border border-white/95 text-center items-center shadow-[0_18px_50px_rgba(175,145,95,0.12)]'
+                  : 'rounded-3xl bg-[#FFFDF9]/95 border border-[#E7DCC8] text-center items-center shadow-[0_18px_50px_rgba(175,145,95,0.12)]'
               }`}
             >
               <FloralCornerOrnament position="top-left" size="sm" enabled={showFloral} />
@@ -5982,7 +6002,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                       ꧁༺ &amp; ༻꧂
                     </span>
                   ) : (
-                    <span className="w-14 h-14 rounded-full bg-white/95 border-2 border-[#D4AF37]/60 shadow-[0_10px_30px_rgba(197,160,89,0.28)] flex items-center justify-center font-script text-4xl sm:text-5xl text-[#B68D40]">
+                    <span className="w-12 h-12 rounded-full bg-[#FFFDF9] border border-[#D4AF37]/60 shadow-[0_8px_24px_rgba(197,160,89,0.24)] flex items-center justify-center font-script text-3xl text-[#B68D40]">
                       &amp;
                     </span>
                   )}
@@ -5990,14 +6010,14 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
                 {/* Secondary Host / Bride Card */}
                 <div
-                  className={`inv-reveal inv-reveal-right relative h-full min-w-0 overflow-hidden backdrop-blur-xl p-5 sm:p-8 flex flex-col justify-between transition-all ${
+                  className={`inv-reveal inv-reveal-up relative h-full min-w-0 overflow-hidden backdrop-blur-xl p-5 sm:p-8 flex flex-col justify-between transition-all ${
                     layoutArchetype === 'NUSANTARA_HERITAGE'
                       ? 'rounded-3xl bg-[#fdf8f0]/95 border-2 border-[#C89D54] outline outline-1 outline-offset-4 outline-[#8b5a2b]/35 text-center items-center shadow-[0_18px_50px_rgba(139,90,43,0.15)]'
                       : layoutArchetype === 'MODERN_BENTO'
                       ? 'rounded-3xl bg-white border border-stone-200/95 text-center sm:text-left shadow-[0_18px_50px_rgba(40,75,122,0.10)]'
                       : layoutArchetype === 'POLAROID_MAGAZINE'
                       ? 'rounded-2xl bg-white border border-stone-200/95 text-center items-center shadow-[0_18px_45px_rgba(28,25,23,0.12)]'
-                      : 'rounded-3xl bg-white/85 border border-white/95 text-center items-center shadow-[0_18px_50px_rgba(175,145,95,0.12)]'
+                      : 'rounded-3xl bg-[#FFFDF9]/95 border border-[#E7DCC8] text-center items-center shadow-[0_18px_50px_rgba(175,145,95,0.12)]'
                   }`}
                 >
                   <FloralCornerOrnament position="top-left" size="sm" enabled={showFloral} />
@@ -6176,8 +6196,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     layoutArchetype === 'NUSANTARA_HERITAGE'
                       ? 'bg-[#FFFDF9]/95 border-2 border-[#C5A059]/60 outline outline-1 outline-offset-4 outline-[#C5A059]/30 shadow-[0_18px_50px_rgba(175,145,95,0.16)]'
                       : ev.highlight
-                      ? 'bg-gradient-to-b from-white/95 via-[#FFFDF9]/95 to-[#FAF3E3]/90 border-2 border-[#D4AF37]/60 shadow-[0_20px_55px_rgba(197,160,89,0.20)]'
-                      : 'bg-white/85 border border-white/95 shadow-[0_15px_45px_rgba(175,145,95,0.12)]'
+                      ? 'bg-gradient-to-b from-[#FFFDF9] via-[#FFFDF9] to-[#FAF3E3]/90 border-2 border-[#D4AF37]/60 shadow-[0_20px_55px_rgba(197,160,89,0.20)]'
+                      : 'bg-[#FFFDF9]/95 border border-[#E7DCC8] shadow-[0_15px_45px_rgba(175,145,95,0.12)]'
                   }`}
                 >
                   <FloralCornerOrnament position="top-right" size="sm" enabled={showFloral} />
@@ -6189,7 +6209,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                         </span>
                         {ev.highlight && (
                           <span className="px-2.5 py-1 rounded-full bg-gradient-to-r from-[#C5A059] to-[#B68D40] text-white text-[10px] font-bold uppercase tracking-wider shadow-2xs">
-                            {lang === 'ID' ? '★ Acara Utama' : '★ Main Event'}
+                            {lang === 'ID' ? 'Acara Utama' : 'Main Event'}
                           </span>
                         )}
                       </div>
@@ -6297,17 +6317,14 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                                 : `LIVE • ${streamPlatform}`}
                             </span>
                           </span>
-                          <span className="text-[11px] font-bold text-[#8B6914]">
-                            {lang === 'ID'
-                              ? '📺 Siaran Langsung Acara'
-                              : '📺 Live Event Broadcast'}
-                          </span>
                         </div>
                         <h3 className="font-editorial text-lg sm:text-xl font-bold text-stone-900">
                           {lang === 'EN'
-                            ? '📺 Live Event Streaming'
-                            : settings.liveStreamingLabel?.trim() ||
-                              '📺 Siaran Langsung Acara'}
+                            ? 'Live Event Streaming'
+                            : (settings.liveStreamingLabel?.trim() || 'Siaran Langsung Acara').replace(
+                                /^[^A-Za-z0-9]+/,
+                                ''
+                              ) || 'Siaran Langsung Acara'}
                         </h3>
                         <p className="text-xs text-stone-600 leading-relaxed">
                           {lang === 'ID'
@@ -6325,17 +6342,18 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                         <span>
                           {ytVideoId
                             ? lang === 'ID'
-                              ? `Buka di ${streamPlatform} ↗`
-                              : `Open in ${streamPlatform} ↗`
+                              ? `Buka di ${streamPlatform}`
+                              : `Open in ${streamPlatform}`
                             : lang === 'ID'
-                            ? `Gabung Siaran Langsung (${streamPlatform}) ↗`
-                            : `Join Live Broadcast (${streamPlatform}) ↗`}
+                            ? `Gabung Siaran Langsung (${streamPlatform})`
+                            : `Join Live Broadcast (${streamPlatform})`}
                         </span>
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                       </a>
                     </div>
 
                     {ytVideoId ? (
-                      <div className="w-full aspect-video rounded-2xl overflow-hidden border border-[#D4AF37]/45 bg-stone-950 shadow-md">
+                      <div className="relative z-10 isolate w-full aspect-video rounded-2xl overflow-hidden border border-[#D4AF37]/45 bg-stone-950 shadow-md">
                         <iframe
                           src={`https://www.youtube.com/embed/${ytVideoId}?rel=0`}
                           title={`Live Streaming — ${displayTitleShort}`}
@@ -6427,12 +6445,10 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     {effectiveLoveStory.map((story, i) => (
                       <div
                         key={story.id || i}
-                        className={`inv-reveal ${
-                          i % 2 === 0 ? 'inv-reveal-left' : 'inv-reveal-right'
-                        } relative h-full min-w-0 overflow-hidden rounded-3xl bg-white/85 backdrop-blur-xl p-5 sm:p-6 shadow-[0_14px_40px_rgba(175,145,95,0.10)] flex flex-col justify-between ${
+                        className={`inv-reveal inv-reveal-up relative h-full min-w-0 overflow-hidden rounded-3xl bg-[#FFFDF9]/95 backdrop-blur-xl p-5 sm:p-6 shadow-[0_14px_40px_rgba(175,145,95,0.10)] flex flex-col justify-between ${
                           layoutArchetype === 'NUSANTARA_HERITAGE'
                             ? 'border-2 border-[#C5A059]/60 outline outline-1 outline-offset-4 outline-[#C5A059]/30'
-                            : 'border border-white/95'
+                            : 'border border-[#E7DCC8]'
                         }`}
                       >
                         <FloralCornerOrnament
@@ -6490,10 +6506,10 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
           {showGallery &&
             (effectiveGalleryPhotos.length > 0 ? (
               <div
-                className={`inv-reveal inv-reveal-up rounded-[2rem] bg-white/85 backdrop-blur-2xl p-3 sm:p-5 shadow-[0_24px_65px_rgba(160,130,85,0.16)] space-y-3.5 ${
+                className={`inv-reveal inv-reveal-up rounded-[2rem] bg-[#FFFDF9]/95 backdrop-blur-2xl p-3 sm:p-5 shadow-[0_24px_65px_rgba(160,130,85,0.16)] space-y-3.5 ${
                   layoutArchetype === 'NUSANTARA_HERITAGE'
                     ? 'border-2 border-[#C5A059]/60 outline outline-1 outline-offset-4 outline-[#C5A059]/30'
-                    : 'border border-white/95'
+                    : 'border border-[#E7DCC8]'
                 }`}
                 onMouseEnter={() => setIsGalleryHovered(true)}
                 onMouseLeave={() => setIsGalleryHovered(false)}
@@ -6600,13 +6616,13 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                                   }
                             }
                           />
-                          {/* Soft Light Bottom Veil for Caption Legibility */}
-                          <div className="absolute inset-x-0 bottom-0 h-32 z-10 bg-gradient-to-t from-[#FFFDF9]/92 via-[#FFFDF9]/45 to-transparent pointer-events-none" />
+                          {/* Dark Cinematic Bottom Scrim for High-Contrast Caption Legibility */}
+                          <div className="absolute inset-x-0 bottom-0 h-36 sm:h-40 z-10 bg-gradient-to-t from-stone-950/90 via-stone-950/50 to-transparent pointer-events-none" />
 
                           {/* Top Category Pill */}
                           {photo.category && photo.category.trim() !== '' && (
                             <div className="absolute top-3.5 sm:top-5 left-3.5 sm:left-5 z-20 flex items-center gap-2 pointer-events-none">
-                              <span className="px-3 py-1 rounded-full bg-white/90 backdrop-blur-md border border-[#D4AF37]/45 text-[#8B6914] text-[10px] sm:text-xs font-bold uppercase tracking-wider shadow-2xs">
+                              <span className="px-3 py-1 rounded-full bg-stone-950/60 backdrop-blur-md border border-white/25 text-[#FAF3E3] text-[10px] sm:text-xs font-bold uppercase tracking-wider shadow-sm">
                                 {photo.category}
                               </span>
                             </div>
@@ -6614,17 +6630,17 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
                           {/* Photo Title & Caption Centered Above the Bottom Dots */}
                           <div
-                            className={`absolute bottom-11 sm:bottom-14 left-4 sm:left-8 right-4 sm:right-8 z-20 text-center text-stone-900 pointer-events-none transition-all duration-700 ${
+                            className={`absolute bottom-12 sm:bottom-14 left-4 sm:left-8 right-4 sm:right-8 z-20 text-center text-white pointer-events-none transition-all duration-700 ${
                               isSlideActive
                                 ? 'opacity-100 translate-y-0'
                                 : 'opacity-0 translate-y-2'
                             }`}
                           >
-                            <h3 className="font-editorial text-base sm:text-2xl font-bold drop-shadow-[0_1px_8px_rgba(255,255,255,0.95)] truncate">
+                            <h3 className="font-editorial text-base sm:text-2xl font-bold text-white drop-shadow-sm truncate">
                               {photo.title}
                             </h3>
                             {photo.caption && (
-                              <p className="text-[11px] sm:text-sm text-stone-700 font-medium mt-0.5 line-clamp-1 drop-shadow-[0_1px_6px_rgba(255,255,255,0.95)]">
+                              <p className="text-[11px] sm:text-sm text-stone-200 font-medium mt-0.5 line-clamp-1 drop-shadow-xs">
                                 {photo.caption}
                               </p>
                             )}
@@ -6642,7 +6658,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                           ? `Transisi halus ${(galleryTransitionMs / 1000).toFixed(1)} detik • Auto-slide ${gallerySlideSeconds > 0 ? `${gallerySlideSeconds} detik` : 'Manual'}`
                           : `Smooth ${(galleryTransitionMs / 1000).toFixed(1)}s transition • Auto-slide ${gallerySlideSeconds > 0 ? `${gallerySlideSeconds}s` : 'Manual'}`
                       }
-                      className="px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-md border border-[#D4AF37]/40 text-[#8B6914] text-[10px] font-semibold tracking-wide shadow-2xs"
+                      className="px-2.5 py-1 rounded-full bg-stone-950/60 backdrop-blur-md border border-white/25 text-[#FAF3E3] text-[10px] font-semibold tracking-wide shadow-sm"
                     >
                       {(galleryTransitionMs / 1000).toFixed(1)}s &bull;{' '}
                       {gallerySlideSeconds > 0 ? `${gallerySlideSeconds}s` : 'Manual'}
@@ -6651,7 +6667,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
                   {/* Centered Small Dots Overlaid on Bottom of Photo */}
                   <div
-                    className="absolute bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-white/90 backdrop-blur-md border border-[#D4AF37]/40 shadow-md"
+                    className="absolute bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-stone-950/60 backdrop-blur-md border border-white/20 shadow-md"
                     onClick={(e) => e.stopPropagation()}
                   >
                     {effectiveGalleryPhotos.map((photo, idx) => {
@@ -6665,8 +6681,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                           title={photo.title}
                           className={`rounded-full transition-all duration-500 cursor-pointer focus:outline-none ${
                             isActive
-                              ? 'w-3 h-3 sm:w-3.5 sm:h-3.5 bg-[#D4AF37] ring-2 ring-[#FAF3E3] scale-110'
-                              : 'w-2 h-2 sm:w-2.5 sm:h-2.5 bg-stone-300 hover:bg-[#C5A059] hover:scale-110'
+                              ? 'w-3 h-3 sm:w-3.5 sm:h-3.5 bg-[#D4AF37] ring-2 ring-white/50 scale-110'
+                              : 'w-2 h-2 sm:w-2.5 sm:h-2.5 bg-white/45 hover:bg-white/80 hover:scale-110'
                           }`}
                         />
                       );
@@ -6704,11 +6720,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                           <div
                             className={`absolute inset-0 transition-opacity duration-500 ${
                               isActive
-                                ? 'bg-gradient-to-t from-[#FFFDF9]/80 via-transparent to-transparent'
-                                : 'bg-white/10 group-hover:bg-transparent'
+                                ? 'bg-gradient-to-t from-stone-950/80 via-stone-950/20 to-transparent'
+                                : 'bg-gradient-to-t from-stone-950/65 via-transparent to-transparent group-hover:from-stone-950/75'
                             }`}
                           />
-                          <span className="absolute bottom-1 left-2 right-2 text-[10px] font-bold text-stone-900 truncate drop-shadow-[0_1px_4px_rgba(255,255,255,0.95)] text-left hidden sm:block">
+                          <span className="absolute bottom-1.5 left-2 right-2 text-[10px] font-semibold text-white truncate drop-shadow-xs text-left hidden sm:block">
                             {photo.title}
                           </span>
                         </button>
@@ -6740,10 +6756,10 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
           className="relative z-10 py-8 sm:py-12 px-3 sm:px-4 max-w-5xl mx-auto"
         >
           <div
-            className={`inv-reveal inv-reveal-up rounded-3xl bg-white/90 backdrop-blur-xl p-5 sm:p-8 shadow-[0_18px_50px_rgba(175,145,95,0.14)] grid grid-cols-1 lg:grid-cols-12 gap-6 items-center ${
+            className={`inv-reveal inv-reveal-up rounded-3xl bg-[#FFFDF9]/95 backdrop-blur-xl p-5 sm:p-8 shadow-[0_18px_50px_rgba(175,145,95,0.14)] grid grid-cols-1 lg:grid-cols-12 gap-6 items-center ${
               layoutArchetype === 'NUSANTARA_HERITAGE'
                 ? 'border-2 border-[#C5A059]/60 outline outline-1 outline-offset-4 outline-[#C5A059]/30'
-                : 'border border-[#D4AF37]/45'
+                : 'border border-[#E7DCC8]'
             }`}
           >
             {/* Left 5 Cols: Live 9:16 Vertical Story Card Preview */}
@@ -6765,13 +6781,13 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
                 <div className="relative z-10 w-full rounded-xl bg-white/5 border border-[#D4AF37]/35 px-3 py-2 space-y-0.5">
                   <p className="text-[9px] font-bold uppercase tracking-wider text-[#D4AF37] break-words leading-snug">
-                    {visibleEvents[0]?.title || scheduleTitle}
+                    {mainScheduleEvent?.title || visibleEvents[0]?.title || scheduleTitle}
                   </p>
                   <p className="text-[10px] font-bold text-white break-words leading-snug">
                     {localizedPrimaryDate}
                   </p>
                   <p className="text-[9px] text-stone-300 break-words leading-snug">
-                    {visibleEvents[0]?.venue || settings.event1Venue}
+                    {mainScheduleEvent?.venue || visibleEvents[0]?.venue || settings.event1Venue}
                   </p>
                 </div>
 
@@ -6822,8 +6838,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                 <Camera className="w-3.5 h-3.5 text-[#8B6914]" />
                 <span>
                   {lang === 'ID'
-                    ? '📸 Kartu Story Instagram & Undangan Digital'
-                    : '📸 Instagram Story & E-Invitation Card'}
+                    ? 'Kartu Story Instagram & Undangan Digital'
+                    : 'Instagram Story & E-Invitation Card'}
                 </span>
               </div>
 
@@ -6848,8 +6864,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                   <Download className="w-4 h-4 shrink-0" />
                   <span>
                     {lang === 'ID'
-                      ? '⬇️ Unduh Template Story Instagram (PNG 1080×1920)'
-                      : '⬇️ Download Instagram Story Card (PNG 1080×1920)'}
+                      ? 'Unduh Template Story Instagram (PNG 1080×1920)'
+                      : 'Download Instagram Story Card (PNG 1080×1920)'}
                   </span>
                 </button>
 
@@ -6863,8 +6879,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     <Sparkles className="w-4 h-4 text-[#D4AF37] shrink-0" />
                     <span>
                       {lang === 'ID'
-                        ? '✨ Buka Filter AR Instagram'
-                        : '✨ Open Instagram AR Filter'}
+                        ? 'Buka Filter AR Instagram'
+                        : 'Open Instagram AR Filter'}
                     </span>
                   </a>
                 )}
@@ -6889,10 +6905,10 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
             {/* Left Card: RSVP Form (Exact same width & height as Right Card) */}
             <form
               onSubmit={handleRsvpFormSubmit}
-              className={`inv-reveal inv-reveal-left h-full lg:h-[600px] min-w-0 overflow-hidden rounded-3xl bg-white/85 backdrop-blur-xl p-5 sm:p-7 shadow-[0_18px_50px_rgba(175,145,95,0.12)] flex flex-col justify-between text-xs sm:text-sm ${
+              className={`inv-reveal inv-reveal-up h-full lg:h-[600px] min-w-0 overflow-hidden rounded-3xl bg-[#FFFDF9]/95 backdrop-blur-xl p-5 sm:p-7 shadow-[0_18px_50px_rgba(175,145,95,0.12)] flex flex-col justify-between text-xs sm:text-sm ${
                 layoutArchetype === 'NUSANTARA_HERITAGE'
                   ? 'border-2 border-[#C5A059]/60 outline outline-1 outline-offset-4 outline-[#C5A059]/30'
-                  : 'border border-white/95'
+                  : 'border border-[#E7DCC8]'
               }`}
             >
               <div className="space-y-3.5 sm:space-y-4">
@@ -7158,10 +7174,10 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
             {/* Right Card: Live Guestbook Wishes Feed (Exact same width & height as Left Card) */}
             <div
-              className={`inv-reveal inv-reveal-right h-full lg:h-[600px] min-w-0 overflow-hidden rounded-3xl bg-white/85 backdrop-blur-xl p-5 sm:p-7 shadow-[0_18px_50px_rgba(175,145,95,0.12)] flex flex-col justify-between ${
+              className={`inv-reveal inv-reveal-up h-full lg:h-[600px] min-w-0 overflow-hidden rounded-3xl bg-[#FFFDF9]/95 backdrop-blur-xl p-5 sm:p-7 shadow-[0_18px_50px_rgba(175,145,95,0.12)] flex flex-col justify-between ${
                 layoutArchetype === 'NUSANTARA_HERITAGE'
                   ? 'border-2 border-[#C5A059]/60 outline outline-1 outline-offset-4 outline-[#C5A059]/30'
-                  : 'border border-white/95'
+                  : 'border border-[#E7DCC8]'
               }`}
             >
               <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-stone-200/80 shrink-0 flex-wrap">
@@ -7229,7 +7245,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                           ? `Tidak ada ucapan untuk pencarian "${coverGuestSearch}". Silakan pilih nama Anda dari daftar untuk mengisi form RSVP.`
                           : `No wishes matched "${coverGuestSearch}". Select your name from the suggestions to fill the RSVP form.`
                         : lang === 'ID'
-                        ? 'Jadilah yang pertama menuliskan ucapan selamat dan doa restu untuk kedua mempelai melalui formulir di samping.'
+                        ? 'Jadilah yang pertama menuliskan ucapan selamat dan doa restu untuk kedua mempelai melalui formulir ucapan.'
                         : 'Be the first to share your warm wishes and blessings for the couple using the form.'}
                     </p>
                   </div>
@@ -7320,10 +7336,10 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
           {/* KARTU E-TICKET & QR CODE CHECK-IN KEHADIRAN (DAVIDSHIMJS/QRCODEJS ENGINE) */}
           <div
-            className={`inv-reveal inv-reveal-up mt-5 sm:mt-6 rounded-3xl bg-white/90 backdrop-blur-xl p-4 sm:p-6 shadow-[0_18px_50px_rgba(175,145,95,0.12)] flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6 ${
+            className={`inv-reveal inv-reveal-up mt-5 sm:mt-6 rounded-3xl bg-[#FFFDF9]/95 backdrop-blur-xl p-4 sm:p-6 shadow-[0_18px_50px_rgba(175,145,95,0.12)] flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6 ${
               layoutArchetype === 'NUSANTARA_HERITAGE'
                 ? 'border-2 border-[#C5A059]/60 outline outline-1 outline-offset-4 outline-[#C5A059]/30'
-                : 'border border-white/95'
+                : 'border border-[#E7DCC8]'
             }`}
           >
             <div className="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left min-w-0 flex-1">
@@ -7372,7 +7388,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                 </h4>
                 <p className="text-xs text-stone-600 leading-relaxed max-w-xl">
                   {lang === 'ID'
-                    ? 'Scan QR Code ini di Meja Penerima Tamu saat tiba di lokasi acara, atau klik tombol Check-In di samping agar kehadiran Anda langsung tercatat otomatis.'
+                    ? 'Scan QR Code ini di Meja Penerima Tamu saat tiba di lokasi acara, atau klik tombol Check-In yang tersedia agar kehadiran Anda langsung tercatat otomatis.'
                     : 'Scan this QR Code at the Reception Desk upon arrival, or click the Check-In button to record your attendance automatically.'}
                 </p>
               </div>
@@ -7430,10 +7446,10 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
         <section id="gift" className="relative z-10 py-10 sm:py-16 px-3 sm:px-4 max-w-5xl mx-auto">
           <div id="amplop" className="scroll-mt-20" />
           <div
-            className={`inv-reveal inv-reveal-up relative min-w-0 overflow-hidden rounded-3xl bg-white/85 backdrop-blur-xl p-5 sm:p-8 text-center shadow-[0_18px_50px_rgba(175,145,95,0.12)] ${
+            className={`inv-reveal inv-reveal-up relative min-w-0 overflow-hidden rounded-3xl bg-[#FFFDF9]/95 backdrop-blur-xl p-5 sm:p-8 text-center shadow-[0_18px_50px_rgba(175,145,95,0.12)] ${
               layoutArchetype === 'NUSANTARA_HERITAGE'
                 ? 'border-2 border-[#C5A059]/60 outline outline-1 outline-offset-4 outline-[#C5A059]/30'
-                : 'border border-white/95'
+                : 'border border-[#E7DCC8]'
             }`}
           >
             <FloralCornerOrnament position="top-left" size="sm" enabled={showFloral} />
@@ -7463,7 +7479,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
             </p>
 
             {/* Segmented Gift Category Filter Tabs (Semua | Rekening Bank | QRIS | Global & Crypto | Wishlist Kado) */}
-            <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 p-1.5 rounded-2xl bg-[#FAF8F5] border border-[#D4AF37]/35 max-w-2xl mx-auto mb-6 relative z-10 shadow-2xs">
+            <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 p-1.5 rounded-2xl bg-[#FAF8F5] border border-[#E7DCC8] max-w-2xl mx-auto mb-6 relative z-10 shadow-2xs">
               {[
                 {
                   id: 'ALL' as const,
@@ -7471,15 +7487,15 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                 },
                 {
                   id: 'BANK' as const,
-                  label: lang === 'ID' ? '🏦 Rekening Bank' : '🏦 Bank Transfer',
+                  label: lang === 'ID' ? 'Rekening Bank' : 'Bank Transfer',
                 },
                 {
                   id: 'QRIS' as const,
-                  label: '📱 QRIS',
+                  label: 'QRIS',
                 },
                 {
                   id: 'GLOBAL_CRYPTO' as const,
-                  label: lang === 'ID' ? '🌐 Global & Kripto' : '🌐 Global & Crypto',
+                  label: lang === 'ID' ? 'Global & Kripto' : 'Global & Crypto',
                 },
                 ...(Array.isArray(settings.giftWishlistItems) &&
                 settings.giftWishlistItems.length > 0
@@ -7487,7 +7503,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                       {
                         id: 'WISHLIST' as const,
                         label:
-                          lang === 'ID' ? '🎁 Daftar Kado' : '🎁 Gift Registry',
+                          lang === 'ID' ? 'Daftar Kado' : 'Gift Registry',
                       },
                     ]
                   : []),
@@ -8116,10 +8132,10 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       {/* CLOSING FOOTER CARD (HIGH-CONTRAST PEARL & CHAMPAGNE GOLD CARD) */}
       <footer className="relative z-10 pt-6 sm:pt-10 pb-12 sm:pb-16 px-3 sm:px-4 max-w-5xl mx-auto">
         <div
-          className={`inv-reveal inv-reveal-up relative overflow-hidden rounded-3xl bg-[#FFFDF9]/96 backdrop-blur-2xl p-7 sm:p-12 md:p-14 text-center shadow-[0_18px_50px_rgba(175,145,95,0.16)] ${
+          className={`inv-reveal inv-reveal-up relative overflow-hidden rounded-3xl bg-[#FFFDF9]/95 backdrop-blur-2xl p-7 sm:p-12 md:p-14 text-center shadow-[0_18px_50px_rgba(175,145,95,0.16)] ${
             layoutArchetype === 'NUSANTARA_HERITAGE'
               ? 'border-2 border-[#C5A059]/60 outline outline-1 outline-offset-4 outline-[#C5A059]/30'
-              : 'border border-white/95'
+              : 'border border-[#E7DCC8]'
           }`}
         >
           <FloralCornerOrnament position="top-left" enabled={showFloral} />
@@ -8176,19 +8192,14 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
             )}
           </div>
 
-          <div className="w-20 h-0.5 bg-gradient-to-r from-transparent via-[#D4AF37]/60 to-transparent mx-auto mt-8 sm:mt-10 mb-3.5" />
-          <p className="text-[11px] font-semibold tracking-wider uppercase text-[#9A742B]/80 mb-2">
-            {lang === 'ID'
-              ? 'Platform Perencana Acara & Undangan Digital Terpadu'
-              : 'All-in-One My Event Planner & Digital Invitation'}
-          </p>
+          <div className="w-20 h-px bg-gradient-to-r from-transparent via-[#D4AF37]/60 to-transparent mx-auto mt-8 sm:mt-10 mb-4" />
 
           {renderDeveloperCreditBar(false)}
         </div>
       </footer>
 
       {/* BOTTOM FLOATING NAVIGATION BAR (MOBILE DOCK WITH VISIBLE ICON + LABEL) */}
-      <nav className="fixed bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.25rem)] max-w-md sm:w-auto sm:max-w-none bg-white/95 backdrop-blur-2xl border border-[#D4AF37]/45 rounded-2xl sm:rounded-full px-1.5 sm:px-3.5 py-1.5 sm:py-2 shadow-[0_12px_35px_rgba(160,130,85,0.24)] flex items-center justify-around sm:justify-center gap-0.5 sm:gap-2">
+      <nav className="fixed bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.25rem)] max-w-md sm:w-auto sm:max-w-none bg-[#FFFDF9]/95 backdrop-blur-2xl border border-[#E7DCC8] rounded-2xl sm:rounded-full px-1.5 sm:px-3.5 py-1.5 sm:py-2 shadow-[0_10px_32px_rgba(28,25,23,0.14)] flex items-center justify-around sm:justify-center gap-0.5 sm:gap-2">
         {[
           {
             href: '#pembuka',
