@@ -35,6 +35,7 @@ coverage/
 
 # Local Database Backups, Snapshots & Runtime Data (NEVER COMMIT PERSONAL DATA)
 .data/
+exports/
 database/*
 data_aplikasi/
 public/media/utama/

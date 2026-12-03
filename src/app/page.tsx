@@ -222,17 +222,9 @@ function stripLargeAudioForServerPayload(payload: unknown): unknown {
 
 function isSuperadminUser(u?: AdminUser | null): boolean {
   if (!u) return false;
-  const lowerUser = (u.username || '').trim().toLowerCase();
-  const lowerEmail = (u.email || '').trim().toLowerCase();
-  return (
-    u.role === 'SUPERADMIN' ||
-    lowerUser === 'superadmin' ||
-    lowerUser === 'omeko42' ||
-    lowerUser === 'agungkrisdianto98@gmail.com' ||
-    lowerUser === 'e98.bisnis@gmail.com' ||
-    lowerEmail === 'agungkrisdianto98@gmail.com' ||
-    lowerEmail === 'e98.bisnis@gmail.com'
-  );
+  // Strictly respect the authenticated session role so choosing "Klien / Mempelai"
+  // during Google login renders a true client dashboard without Superadmin menus.
+  return u.role === 'SUPERADMIN';
 }
 
 function buildEffectiveClientGroups(state: WeddingDatabaseSchema): ClientGroupItem[] {
