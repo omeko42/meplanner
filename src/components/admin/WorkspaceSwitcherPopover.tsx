@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   Building2,
@@ -83,9 +84,35 @@ export function WorkspaceSwitcherPopover({
   const [visibleLimit, setVisibleLimit] = useState(INITIAL_VISIBLE_LIMIT);
   const [highlightedIdx, setHighlightedIdx] = useState(0);
   const [recentIds, setRecentIds] = useState<string[]>([]);
+  const [popoverRect, setPopoverRect] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+    openUpward: boolean;
+  } | null>(null);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const updatePopoverPosition = useCallback(() => {
+    if (typeof window === 'undefined' || !rootRef.current) return;
+    const rect = rootRef.current.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const gutter = 12;
+    const desiredW = vw < 640 ? vw - gutter * 2 : Math.max(rect.width, 320);
+    const width = Math.min(desiredW, vw - gutter * 2);
+    const left = Math.max(gutter, Math.min(rect.left, vw - width - gutter));
+    const spaceBelow = vh - rect.bottom - gutter;
+    const spaceAbove = rect.top - gutter;
+    const openUpward = spaceBelow < 260 && spaceAbove > spaceBelow;
+    const availableHeight = openUpward ? spaceAbove - 8 : spaceBelow - 8;
+    const maxHeight = Math.max(200, Math.min(440, availableHeight));
+    const top = openUpward ? rect.top - 6 : rect.bottom + 6;
+    setPopoverRect({ top, left, width, maxHeight, openUpward });
+  }, []);
 
   useEffect(() => {
     setRecentIds(loadRecentWorkspaceIds());
@@ -111,27 +138,39 @@ export function WorkspaceSwitcherPopover({
       setTierFilter('ALL');
       setVisibleLimit(INITIAL_VISIBLE_LIMIT);
       setHighlightedIdx(0);
+      setPopoverRect(null);
       return;
     }
+    updatePopoverPosition();
     const timer = window.setTimeout(() => {
       inputRef.current?.focus();
     }, 20);
     const onOutside = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        rootRef.current &&
+        !rootRef.current.contains(target) &&
+        (!popoverRef.current || !popoverRef.current.contains(target))
+      ) {
         setIsOpen(false);
       }
     };
     const onEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setIsOpen(false);
     };
+    const onReposition = () => updatePopoverPosition();
     document.addEventListener('mousedown', onOutside);
     document.addEventListener('keydown', onEsc);
+    window.addEventListener('resize', onReposition, { passive: true });
+    window.addEventListener('scroll', onReposition, { capture: true, passive: true });
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener('mousedown', onOutside);
       document.removeEventListener('keydown', onEsc);
+      window.removeEventListener('resize', onReposition);
+      window.removeEventListener('scroll', onReposition, { capture: true });
     };
-  }, [isOpen]);
+  }, [isOpen, updatePopoverPosition]);
 
   const activeClient = useMemo(
     () =>
@@ -267,11 +306,23 @@ export function WorkspaceSwitcherPopover({
         </button>
       )}
 
-      {isOpen && (
-        <div
-          role="listbox"
-          className="absolute left-0 right-0 sm:right-auto sm:w-80 top-full mt-1.5 z-50 rounded-2xl bg-white border border-stone-200 shadow-xl overflow-hidden text-xs"
-        >
+      {isOpen &&
+        popoverRect &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            role="listbox"
+            style={{
+              position: 'fixed',
+              top: `${popoverRect.top}px`,
+              left: `${popoverRect.left}px`,
+              width: `${popoverRect.width}px`,
+              maxHeight: `${popoverRect.maxHeight}px`,
+              transform: popoverRect.openUpward ? 'translateY(-100%)' : 'none',
+            }}
+            className="z-[9990] flex flex-col rounded-2xl bg-white border border-stone-200 shadow-2xl overflow-hidden text-xs"
+          >
           {/* Search Input */}
           <div className="p-2.5 border-b border-stone-100 space-y-2 bg-[#FAF8F5]">
             <div className="relative">
@@ -335,7 +386,7 @@ export function WorkspaceSwitcherPopover({
           </div>
 
           {/* Scrollable Windowed List */}
-          <div className="max-h-72 overflow-y-auto py-1">
+          <div className="flex-1 min-h-0 overflow-y-auto py-1">
             {recentClients.length > 0 && (
               <div className="pb-1 mb-1 border-b border-stone-100">
                 <p className="px-3 py-1 text-[10px] font-bold text-stone-400 uppercase tracking-wider flex items-center gap-1">
@@ -459,8 +510,9 @@ export function WorkspaceSwitcherPopover({
               </button>
             </div>
           )}
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 }

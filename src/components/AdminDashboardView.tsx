@@ -6534,7 +6534,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   return (
     <div
       data-inv-theme={activeThemePresetId}
-      className={`min-h-screen flex flex-col ${activeManagerTheme.pageBg} text-stone-900 pt-16 sm:pt-[108px] transition-colors duration-300`}
+      className={`min-h-screen flex flex-col overflow-x-clip ${activeManagerTheme.pageBg} text-stone-900 pt-16 sm:pt-[108px] transition-colors duration-300`}
     >
       {/* Global Hidden JSON Backup File Input (Accessible from Header & Settings) */}
       <input
@@ -6547,7 +6547,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
       {/* Toast Notification */}
       {toastMsg && (
-        <div className="fixed bottom-20 sm:bottom-6 inset-x-3 sm:inset-x-auto sm:right-4 z-50 bg-white text-stone-900 border-2 border-[#D4AF37] px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 text-xs sm:text-sm font-bold sm:max-w-md animate-bounce">
+        <div className="fixed bottom-24 sm:bottom-6 inset-x-3 sm:inset-x-auto sm:right-4 z-[9995] bg-white text-stone-900 border-2 border-[#D4AF37] px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 text-xs sm:text-sm font-bold sm:max-w-md animate-bounce">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           <span className="line-clamp-2">{toastMsg}</span>
         </div>
@@ -6737,15 +6737,33 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
             {/* Right Actions: Katalog, Preview Invitation, Admin Info & Logout */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {/* Mobile quick Plan pill (Upgrade Plan / Set Plan) */}
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('settings');
+                  setSettingsMenuTab('paket');
+                }}
+                className="sm:hidden inline-flex items-center gap-1 px-2 py-1.5 rounded-xl border border-[#D4AF37]/50 bg-[#FAF3E3] text-[#8B6914] font-extrabold text-[10px] shrink-0 cursor-pointer"
+                title={isSuperadmin ? 'Set Plan Workspace' : 'Upgrade Plan MEPlan'}
+              >
+                {isSuperadmin ? (
+                  <Award className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>{isSuperadmin ? 'Plan' : 'Upgrade'}</span>
+              </button>
+
               {onOpenLandingPage && (
                 <button
                   type="button"
                   onClick={onOpenLandingPage}
                   className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl border ${activeManagerTheme.accentPillBg} ${activeManagerTheme.accentPillText} font-bold text-[10px] sm:text-xs transition-all shrink-0`}
-                  title="Buka Halaman Katalog Komersial MEPlanner"
+                  title="Buka MEPlan.biz.id"
                 >
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                  <span>Katalog</span>
+                  <span className="hidden xs:inline sm:inline">Katalog</span>
                 </button>
               )}
 
@@ -7230,7 +7248,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       )}
 
       {/* MAIN CONTENT CONTAINER */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-5 sm:space-y-6">
+      <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-24 sm:pb-8 space-y-5 sm:space-y-6 min-w-0">
         {/* =====================================================================
             MODUL 1: READINESS TRACKER (EXECUTIVE DASHBOARD)
            ===================================================================== */}
@@ -9966,7 +9984,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             {/* WIRA SATYA 96 STYLE 2-COLUMN LAYOUT */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
               {/* LEFT SIDEBAR MENU (Separate Individual Cards on Mobile, Vertical List Card on Desktop) */}
-              <div className="lg:col-span-3 lg:sticky lg:top-[120px] space-y-2.5">
+              <div className="lg:col-span-3 lg:sticky lg:top-[120px] space-y-2.5 min-w-0">
                 {/* Scalable Superadmin Workspace Command Switcher (built for 1,000+ clients) */}
                 {isSuperadmin &&
                   onSwitchWorkspaceClient &&
@@ -18874,7 +18892,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             {/* 2-COLUMN LAYOUT (LEFT SIDEBAR + RIGHT CONTENT PANEL) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
               {/* LEFT SIDEBAR MENU */}
-              <div className="lg:col-span-3 lg:sticky lg:top-[120px] lg:luxe-glass-surface lg:rounded-2xl overflow-hidden grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-1 gap-2 lg:gap-1 lg:p-1.5">
+              <div className="lg:col-span-3 lg:sticky lg:top-[120px] lg:luxe-glass-surface lg:rounded-2xl overflow-hidden grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-1 gap-2 lg:gap-1 lg:p-1.5 min-w-0">
                 {(
                   [
                     {
