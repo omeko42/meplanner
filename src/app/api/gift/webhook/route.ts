@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'node:crypto';
 import { apiError } from '@/lib/apiGuard';
 import { serverStore } from '@/lib/serverStore';
+import {
+  buildPaymentReceiptEmail,
+  normalizeEmailRoutingConfig,
+  sendEmail,
+} from '@/lib/email';
+import { SITE_URL } from '@/lib/env';
 import type { GiftTransactionStatus } from '@/types';
 
 export const dynamic = 'force-dynamic';
@@ -122,6 +128,31 @@ export async function POST(req: NextRequest) {
         });
         if (upgradedSaasOrder) {
           await serverStore.persistStateToSupabaseDirect();
+          const emailCfg = normalizeEmailRoutingConfig(
+            serverStore.getSettings()?.emailRoutingConfig
+          );
+          if (emailCfg.enablePaymentReceipts && upgradedSaasOrder.buyerEmail) {
+            const receipt = buildPaymentReceiptEmail({
+              orderId: upgradedSaasOrder.orderId,
+              buyerName: upgradedSaasOrder.buyerCoupleName || upgradedSaasOrder.buyerEmail,
+              buyerEmail: upgradedSaasOrder.buyerEmail,
+              packageName: upgradedSaasOrder.packageName || upgradedSaasOrder.packageTier,
+              amountDisplay:
+                upgradedSaasOrder.amountDisplay ||
+                `Rp ${(upgradedSaasOrder.amountNumeric || amountNum).toLocaleString('id-ID')}`,
+              paymentMethod: paymentMethod || 'Mayar',
+              paidAtIso: upgradedSaasOrder.verifiedAt || new Date().toISOString(),
+              dashboardUrl: SITE_URL,
+            });
+            void sendEmail({
+              to: upgradedSaasOrder.buyerEmail,
+              senderKind: 'no-reply',
+              from: emailCfg.noReplyFrom,
+              subject: receipt.subject,
+              html: receipt.html,
+              text: receipt.text,
+            });
+          }
           return NextResponse.json({
             success: true,
             provider: 'MAYAR',

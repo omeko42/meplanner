@@ -200,6 +200,18 @@ export type GiftTransactionChannel =
   | 'MAYAR'
   | 'PAYMENT_LINK';
 
+export interface EmailRoutingConfig {
+  noReplyFrom: string;
+  supportFrom: string;
+  supportForwardToEmail?: string;
+  enableOtpEmails: boolean;
+  enablePaymentReceipts: boolean;
+  enableArchiveEmails: boolean;
+  enableSupportAutoReply: boolean;
+  supportAutoReplySubject?: string;
+  supportAutoReplyMessage?: string;
+}
+
 export interface AutoArchiveConfig {
   enabled: boolean;
   sendViaEmail: boolean;
@@ -626,6 +638,7 @@ export interface WeddingSettings {
   commercialGatewayConfig?: CommercialGatewayConfig;
   planCatalogConfig?: PlanCatalogConfig;
   autoArchiveConfig?: AutoArchiveConfig;
+  emailRoutingConfig?: EmailRoutingConfig;
   autoHideFlaggedWishes?: boolean; // default true
   moderationBlockedKeywords?: string; // custom comma-separated negative keywords
   invitationAnalytics?: InvitationAnalyticsData;

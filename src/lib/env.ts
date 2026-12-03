@@ -199,7 +199,9 @@ export const isTurnstileEnforced =
 
 export const RESEND_API_KEY = readOptional('RESEND_API_KEY');
 export const EMAIL_FROM =
-  readOptional('EMAIL_FROM') || 'MEPlan <noreply@meplan.biz.id>';
+  readOptional('EMAIL_FROM') || 'MEPlan <no-reply@meplan.biz.id>';
+export const EMAIL_SUPPORT_FROM =
+  readOptional('EMAIL_SUPPORT_FROM') || 'MEPlan Support <support@meplan.biz.id>';
 export const EMAIL_REPLY_TO =
   readOptional('EMAIL_REPLY_TO') || 'support@meplan.biz.id';
 export const isEmailConfigured = Boolean(RESEND_API_KEY);
