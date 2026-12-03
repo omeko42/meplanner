@@ -605,7 +605,7 @@ export const GooglePostAuthFlow: React.FC<GooglePostAuthFlowProps> = ({
               <button
                 type="button"
                 onClick={() => setShowLinkPw((p) => !p)}
-                className="w-8 h-8 rounded-lg text-stone-400 hover:text-stone-700 flex items-center justify-center absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
+                className="w-8 h-8 rounded-lg text-stone-400 hover:text-stone-700 flex items-center justify-center absolute right-1 inset-y-0 my-auto cursor-pointer"
               >
                 {showLinkPw ? (
                   <EyeOff className="w-4 h-4" />

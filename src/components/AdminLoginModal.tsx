@@ -145,7 +145,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 p-1"
+                className="absolute right-2.5 inset-y-0 my-auto w-8 h-8 flex items-center justify-center text-stone-400 hover:text-stone-600"
                 tabIndex={-1}
               >
                 {showPassword ? (

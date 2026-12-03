@@ -134,13 +134,15 @@ select {
   will-change: transform, box-shadow;
 }
 
-button:not(:disabled):hover,
-select:not(:disabled):hover {
-  transform: translateY(-1px);
+@media (hover: hover) {
+  button:not(:disabled):not(.absolute):not(.fixed):not([class*="translate-"]):hover,
+  select:not(:disabled):hover {
+    transform: translateY(-1px);
+  }
 }
 
-button:not(:disabled):active,
-[role="button"]:not(:disabled):active {
+button:not(:disabled):not(.absolute):not(.fixed):not([class*="translate-"]):active,
+[role="button"]:not(:disabled):not(.absolute):not(.fixed):not([class*="translate-"]):active {
   transform: translateY(0.5px) scale(0.99);
   transition-duration: 120ms;
 }
