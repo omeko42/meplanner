@@ -2548,7 +2548,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       ? '* We apologize for any error in rank, name, title, or position.'
       : settings.coverApologyNote !== undefined
       ? settings.coverApologyNote.trim()
-      : '* Mohon maaf bila ada dalam kesalahan penulisan pangkat/nama/gelar/jabatan.';
+      : '* Mohon maaf bila ada kesalahan dalam penulisan pangkat/nama/gelar/jabatan.';
   const coverButtonLabel =
     lang === 'EN'
       ? settings.coverButtonLabel &&
@@ -3080,6 +3080,29 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       lang,
     ]
   );
+
+  const primaryEventOnlySubtitle = useMemo(() => {
+    const primary = mainScheduleEvent || activeCountdownEvent;
+    if (!primary) return localizedSubtitle;
+    const rawTitle = (primary.title || '').trim();
+    const localizedDate = localizeDateLabel(primary.dateLabel || '', lang);
+    const shortDate = localizedDate.replace(/^[A-Za-zÀ-ÿ]+,\s*/, '').trim();
+    const rawAddressFirst = (primary.address || '').split(',')[0]?.trim() || '';
+    const shortCity = rawAddressFirst
+      .replace(/^(Kota|Kab\.|Kabupaten)\s+/i, '')
+      .trim();
+    const locationPart = shortCity || (primary.venue || '').trim();
+    const parts: string[] = [];
+    if (rawTitle && shortDate) {
+      parts.push(`${rawTitle}: ${shortDate}`);
+    } else if (shortDate) {
+      parts.push(shortDate);
+    } else if (rawTitle) {
+      parts.push(rawTitle);
+    }
+    if (locationPart) parts.push(locationPart);
+    return parts.join(' • ') || localizedSubtitle;
+  }, [mainScheduleEvent, activeCountdownEvent, localizedSubtitle, lang]);
 
   const localizedOpeningText = useMemo(
     () => localizeOpeningText(settings.invitationOpeningText, eventType, lang),
@@ -4506,7 +4529,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                 </h1>
 
                 <p className="text-xs sm:text-base text-white/90 font-medium tracking-wide">
-                  {localizedSubtitle ||
+                  {primaryEventOnlySubtitle ||
                     (coverPrimaryDate
                       ? `${coverPrimaryDate}${coverPrimaryVenue ? ` • ${coverPrimaryVenue}` : ''}`
                       : '')}
@@ -4579,7 +4602,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                       </p>
                     </div>
                     {coverApology && coverApology !== '-' && (
-                      <p className="w-0 min-w-full mt-1.5 text-[10px] sm:text-[10.5px] italic text-white/75 leading-snug text-center">
+                      <p className="w-0 min-w-full mt-1.5 text-[9px] sm:text-[9.5px] italic text-white/75 leading-snug text-center">
                         {coverApology}
                       </p>
                     )}
@@ -4588,9 +4611,9 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
               </div>
 
               {/* Bottom Open Invitation Button */}
-              <div className="relative z-20 pt-2.5 flex flex-col items-center gap-2.5">
+              <div className="relative z-20 pt-3 flex flex-col items-center gap-2.5">
                 {coverPrimaryDate && (
-                  <p className="text-[8.5px] sm:text-[9px] text-white/75 font-medium tracking-wide">
+                  <p className="text-[11px] sm:text-xs text-white/80 font-medium">
                     {coverPrimaryDate}
                     {coverPrimaryVenue ? ` • ${coverPrimaryVenue}` : ''}
                   </p>
@@ -5868,7 +5891,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                   </h1>
 
                   <p className="text-xs sm:text-base text-white/90 font-medium tracking-wide">
-                    {localizedSubtitle ||
+                    {primaryEventOnlySubtitle ||
                       (localizedPrimaryDate
                         ? `${localizedPrimaryDate} • ${mainScheduleEvent?.venue || ''}`
                         : '')}
@@ -5942,7 +5965,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                         </p>
                       </div>
                       {coverApology && coverApology !== '-' && (
-                        <p className="w-0 min-w-full mt-1.5 text-[10px] sm:text-[10.5px] italic text-white/80 leading-snug text-center drop-shadow-xs">
+                        <p className="w-0 min-w-full mt-1.5 text-[9px] sm:text-[9.5px] italic text-white/80 leading-snug text-center drop-shadow-xs">
                           {coverApology}
                         </p>
                       )}
@@ -5951,8 +5974,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                 </div>
 
                 {/* Bottom Date & Save to Calendar Pill */}
-                <div className="relative z-20 pt-3 flex flex-col items-center gap-2.5">
-                  <p className="text-[8.5px] sm:text-[9px] text-white/85 font-medium tracking-wide drop-shadow-xs">
+                <div className="relative z-20 pt-4 flex flex-col items-center gap-3">
+                  <p className="text-[11px] sm:text-xs text-white/90 font-medium drop-shadow-xs">
                     {localizedPrimaryDate}
                     {mainScheduleEvent?.venue || activeCountdownEvent?.venue
                       ? ` • ${mainScheduleEvent?.venue || activeCountdownEvent?.venue}`
