@@ -2331,6 +2331,18 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [isRunningExpireCron, setIsRunningExpireCron] = useState(false);
   const [expireCronFeedback, setExpireCronFeedback] = useState<string | null>(null);
   const [showDriveScriptGuide, setShowDriveScriptGuide] = useState(false);
+  const [activePlanSettingModal, setActivePlanSettingModal] = useState<
+    'pricing' | 'email' | 'email_test' | 'archive' | 'whitelabel' | 'client_archive' | null
+  >(null);
+
+  useEffect(() => {
+    if (!activePlanSettingModal) return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setActivePlanSettingModal(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activePlanSettingModal]);
 
   const normalizeClientEmailConfig = (raw?: Partial<EmailRoutingConfig> | null): EmailRoutingConfig => ({
     noReplyFrom: raw?.noReplyFrom?.trim() || 'MEPlan <no-reply@meplan.biz.id>',
@@ -6820,7 +6832,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
       {/* Global Confirmation Dialog for Save / Delete / Restore / Reset Actions (Video #8 — Codea con Horacio) */}
       {confirmDialog && (
-        <div className="fixed inset-0 z-[60] bg-stone-950/55 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[120] bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="luxe-glass-modal animate-luxe-modal rounded-3xl max-w-md w-full p-5 sm:p-6 space-y-4">
             <div className="flex items-start gap-3.5">
               <div
@@ -18128,1087 +18140,1049 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     MENU 6: LANGGANAN, PAKET & ARSIP DATA MEPLAN
                    =============================================================== */}
                 {settingsMenuTab === 'paket' && (
-                  <div className="space-y-4 sm:space-y-5 text-xs sm:text-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
-                      <div className="flex items-center gap-2 min-w-0">
+                  <div className="space-y-3.5 sm:space-y-4 text-xs sm:text-sm">
+                    {/* Compact Header Bar */}
+                    <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-2.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
                         <Award className="w-4 h-4 text-[#B68D40] shrink-0" />
                         <h3 className="text-sm sm:text-base font-extrabold text-stone-900 truncate">
-                          {isSuperadmin && !isDemoSandbox
-                            ? 'Set Plan • Pengaturan Harga & Kuota Aplikasi'
-                            : 'Langganan & Upgrade Paket MEPlan'}
+                          {isSuperadmin && !isDemoSandbox ? 'Set Plan' : 'Paket'}
                         </h3>
+                        <InfoTooltip
+                          text={
+                            isSuperadmin && !isDemoSandbox
+                              ? 'Kelola tarif global, email sistem (no-reply & support), dan auto-arsip expired. Klik Ubah untuk edit via pop-up dengan konfirmasi approval.'
+                              : 'Pantau paket aktif, tujuan arsip otomatis, atau upgrade paket acara Anda.'
+                          }
+                        />
                       </div>
-                      <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-extrabold text-[11px]">
-                        Aktif: {activePackageInfo.packageName} &bull;{' '}
-                        {activePackageInfo.activePeriodLabel}
+                      <span
+                        title={`${activePackageInfo.packageName} • ${activePackageInfo.activePeriodLabel}`}
+                        className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-extrabold text-[11px] whitespace-nowrap shrink-0 cursor-help"
+                      >
+                        <span>Aktif</span>
+                        <span className="hidden sm:inline">
+                          {' '}
+                          &bull; {activePackageInfo.packageName.replace(/^Paket\s+/i, '')}
+                        </span>
                       </span>
                     </div>
 
-                    {/* SUPERADMIN GLOBAL PRICING & QUOTA CONFIGURATOR */}
-                    {isSuperadmin && !isDemoSandbox && (
-                      <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-[#FFFDF9] via-[#FAF6EE] to-[#F4EBD7] border-2 border-[#C5A059]/60 space-y-4 shadow-xs">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div className="space-y-0.5 min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <ShieldCheck className="w-4 h-4 text-[#8B6914] shrink-0" />
-                              <p className="text-xs sm:text-sm font-extrabold text-stone-900">
-                                Konfigurasi Harga, Durasi &amp; Kuota Global MEPlan
-                              </p>
-                            </div>
-                            <p className="text-[11px] text-stone-600 leading-relaxed">
-                              Atur tarif resmi, durasi uji coba gratis, diskon tahunan, dan batas kuota aplikasi. Perubahan langsung berlaku di halaman publik, dashboard klien, dan checkout Mayar.
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPlanConfigDraft({ ...DEFAULT_PLAN_CATALOG_CONFIG });
-                              showToast('Form dikembalikan ke tarif standar. Klik Simpan untuk menerapkan.');
-                            }}
-                            className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-stone-50 border border-stone-200 text-stone-600 font-bold text-[11px] cursor-pointer shrink-0"
-                          >
-                            Reset Default
-                          </button>
-                        </div>
+                    {/* SUPERADMIN COMPACT READ-ONLY RUNNING SETTINGS (EDIT VIA POP-UP + APPROVAL) */}
+                    {isSuperadmin && !isDemoSandbox && (() => {
+                      const livePlan = normalizePlanCatalogConfig(state.settings?.planCatalogConfig);
+                      const liveEmail = normalizeClientEmailConfig(state.settings?.emailRoutingConfig);
+                      const liveArchive = normalizeAutoArchiveConfig(state.settings?.autoArchiveConfig);
+                      const livePersonalYr = computeYearlyTotal(
+                        livePlan.personalMonthlyPrice,
+                        livePlan.personalYearlyDiscountPct
+                      );
+                      const liveBusinessYr = computeYearlyTotal(
+                        livePlan.businessMonthlyPrice,
+                        livePlan.businessYearlyDiscountPct
+                      );
+                      return (
+                        <div className="space-y-2.5">
+                          <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5">
+                            {/* CARD 1: TARIF & KUOTA (RUNNING SUMMARY) */}
+                            <div className="p-3.5 rounded-2xl bg-gradient-to-br from-[#FFFDF9] to-[#FAF4E8] border border-[#D4AF37]/50 flex flex-col justify-between gap-2.5">
+                              <div className="space-y-2 min-w-0">
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <ShieldCheck className="w-4 h-4 text-[#8B6914] shrink-0" />
+                                    <span className="font-extrabold text-xs text-stone-900 truncate">
+                                      Tarif &amp; Kuota
+                                    </span>
+                                    <InfoTooltip text="Tarif global yang sedang aktif di Landing Page, Dashboard Klien, dan checkout Mayar." />
+                                  </div>
+                                  <button
+                                    type="button"
+                                    title="Ubah Tarif & Kuota Global"
+                                    onClick={() => {
+                                      setPlanConfigDraft(livePlan);
+                                      setActivePlanSettingModal('pricing');
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-stone-900 hover:bg-stone-800 text-white font-bold text-[11px] cursor-pointer shrink-0"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                    <span className="hidden sm:inline">Ubah</span>
+                                  </button>
+                                </div>
 
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-                          {/* Gratis / Trial Config */}
-                          <div className="p-3.5 rounded-xl bg-white border border-stone-200 space-y-2.5">
-                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-stone-800 border-b border-stone-100 pb-1.5">
-                              1. Paket Gratis (Uji Coba)
-                            </p>
-                            <div className="grid grid-cols-2 gap-2">
-                              <div>
-                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                                  Gratis (Hari)
-                                </label>
-                                <input
-                                  type="number"
-                                  min={1}
-                                  max={90}
-                                  value={planConfigDraft.freeTrialDays}
-                                  onChange={(e) =>
-                                    setPlanConfigDraft((prev) => ({
-                                      ...prev,
-                                      freeTrialDays: Math.max(1, Number(e.target.value) || 1),
-                                    }))
-                                  }
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
-                                />
+                                <div className="space-y-1 text-[11px] text-stone-700">
+                                  <div
+                                    className="flex items-center justify-between gap-2 bg-white/80 px-2.5 py-1 rounded-lg border border-stone-200/70"
+                                    title={`Gratis ${livePlan.freeTrialDays} hari • Maks ${livePlan.freeMaxGuests} tamu • ${livePlan.freeMaxPhotos} foto • ${livePlan.freeBasicThemes} tema dasar`}
+                                  >
+                                    <span className="font-bold text-stone-600">Gratis</span>
+                                    <span className="font-extrabold text-stone-900 truncate">
+                                      {livePlan.freeTrialDays} hr &bull; {livePlan.freeMaxGuests} tamu
+                                    </span>
+                                  </div>
+                                  <div
+                                    className="flex items-center justify-between gap-2 bg-white/80 px-2.5 py-1 rounded-lg border border-stone-200/70"
+                                    title={`Personal: Rp ${livePlan.personalDailyPrice.toLocaleString('id-ID')}/hr (min ${livePlan.personalMinDays} hr) • Rp ${livePlan.personalMonthlyPrice.toLocaleString('id-ID')}/bln • Tahunan Rp ${livePersonalYr.toLocaleString('id-ID')} (-${livePlan.personalYearlyDiscountPct}%)`}
+                                  >
+                                    <span className="font-bold text-[#8B6914]">Personal</span>
+                                    <span className="font-extrabold text-stone-900 truncate">
+                                      {Math.round(livePlan.personalDailyPrice / 1000)}rb/hr &bull; {Math.round(livePlan.personalMonthlyPrice / 1000)}rb/bln
+                                    </span>
+                                  </div>
+                                  <div
+                                    className="flex items-center justify-between gap-2 bg-white/80 px-2.5 py-1 rounded-lg border border-stone-200/70"
+                                    title={`Business: Rp ${livePlan.businessDailyPrice.toLocaleString('id-ID')}/hr • Rp ${livePlan.businessMonthlyPrice.toLocaleString('id-ID')}/bln • Tahunan Rp ${liveBusinessYr.toLocaleString('id-ID')} (-${livePlan.businessYearlyDiscountPct}%) • Maks ${livePlan.businessMaxEvents} acara`}
+                                  >
+                                    <span className="font-bold text-stone-800">Business</span>
+                                    <span className="font-extrabold text-stone-900 truncate">
+                                      {Math.round(livePlan.businessDailyPrice / 1000)}rb/hr &bull; {Math.round(livePlan.businessMonthlyPrice / 1000)}rb/bln ({livePlan.businessMaxEvents})
+                                    </span>
+                                  </div>
+                                </div>
                               </div>
-                              <div>
-                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                                  Maks. Tamu
-                                </label>
-                                <input
-                                  type="number"
-                                  min={5}
-                                  max={500}
-                                  value={planConfigDraft.freeMaxGuests}
-                                  onChange={(e) =>
-                                    setPlanConfigDraft((prev) => ({
-                                      ...prev,
-                                      freeMaxGuests: Math.max(5, Number(e.target.value) || 5),
-                                    }))
-                                  }
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                                  Maks. Foto Galeri
-                                </label>
-                                <input
-                                  type="number"
-                                  min={1}
-                                  max={50}
-                                  value={planConfigDraft.freeMaxPhotos}
-                                  onChange={(e) =>
-                                    setPlanConfigDraft((prev) => ({
-                                      ...prev,
-                                      freeMaxPhotos: Math.max(1, Number(e.target.value) || 1),
-                                    }))
-                                  }
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                                  Tema Dasar
-                                </label>
-                                <input
-                                  type="number"
-                                  min={1}
-                                  max={31}
-                                  value={planConfigDraft.freeBasicThemes}
-                                  onChange={(e) =>
-                                    setPlanConfigDraft((prev) => ({
-                                      ...prev,
-                                      freeBasicThemes: Math.max(1, Number(e.target.value) || 1),
-                                    }))
-                                  }
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
-                                />
-                              </div>
-                            </div>
-                          </div>
 
-                          {/* Personal Pricing Config */}
-                          <div className="p-3.5 rounded-xl bg-white border border-stone-200 space-y-2.5">
-                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#8B6914] border-b border-stone-100 pb-1.5">
-                              2. Paket Personal (1 Acara)
-                            </p>
-                            <div className="grid grid-cols-2 gap-2">
-                              <div>
-                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                                  Tarif Harian (Rp)
-                                </label>
-                                <input
-                                  type="number"
-                                  min={500}
-                                  step={500}
-                                  value={planConfigDraft.personalDailyPrice}
-                                  onChange={(e) =>
-                                    setPlanConfigDraft((prev) => ({
-                                      ...prev,
-                                      personalDailyPrice: Math.max(500, Number(e.target.value) || 500),
-                                    }))
-                                  }
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                                  Min. Tambah Hari
-                                </label>
-                                <input
-                                  type="number"
-                                  min={1}
-                                  max={90}
-                                  value={planConfigDraft.personalMinDays}
-                                  onChange={(e) =>
-                                    setPlanConfigDraft((prev) => ({
-                                      ...prev,
-                                      personalMinDays: Math.max(1, Number(e.target.value) || 1),
-                                    }))
-                                  }
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                                  Bulanan (Rp)
-                                </label>
-                                <input
-                                  type="number"
-                                  min={10000}
-                                  step={1000}
-                                  value={planConfigDraft.personalMonthlyPrice}
-                                  onChange={(e) =>
-                                    setPlanConfigDraft((prev) => ({
-                                      ...prev,
-                                      personalMonthlyPrice: Math.max(10000, Number(e.target.value) || 10000),
-                                    }))
-                                  }
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                                  Diskon Tahunan (%)
-                                </label>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={60}
-                                  value={planConfigDraft.personalYearlyDiscountPct}
-                                  onChange={(e) =>
-                                    setPlanConfigDraft((prev) => ({
-                                      ...prev,
-                                      personalYearlyDiscountPct: Math.min(60, Math.max(0, Number(e.target.value) || 0)),
-                                    }))
-                                  }
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
-                                />
-                              </div>
-                            </div>
-                            <p className="text-[10px] text-stone-500 pt-0.5">
-                              Tahunan: <strong className="text-stone-800">Rp {computeYearlyTotal(planConfigDraft.personalMonthlyPrice, planConfigDraft.personalYearlyDiscountPct).toLocaleString('id-ID')}</strong>/thn (Rp {computeEffectiveMonthlyFromYearly(planConfigDraft.personalMonthlyPrice, planConfigDraft.personalYearlyDiscountPct).toLocaleString('id-ID')}/bln)
-                            </p>
-                          </div>
-
-                          {/* Business Pricing Config */}
-                          <div className="p-3.5 rounded-xl bg-white border border-stone-200 space-y-2.5">
-                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-stone-900 border-b border-stone-100 pb-1.5">
-                              3. Paket Business (EO / Startup)
-                            </p>
-                            <div className="grid grid-cols-2 gap-2">
-                              <div>
-                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                                  Tarif Harian (Rp)
-                                </label>
-                                <input
-                                  type="number"
-                                  min={1000}
-                                  step={1000}
-                                  value={planConfigDraft.businessDailyPrice}
-                                  onChange={(e) =>
-                                    setPlanConfigDraft((prev) => ({
-                                      ...prev,
-                                      businessDailyPrice: Math.max(1000, Number(e.target.value) || 1000),
-                                    }))
-                                  }
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                                  Maks. Acara Aktif
-                                </label>
-                                <input
-                                  type="number"
-                                  min={1}
-                                  max={100}
-                                  value={planConfigDraft.businessMaxEvents}
-                                  onChange={(e) =>
-                                    setPlanConfigDraft((prev) => ({
-                                      ...prev,
-                                      businessMaxEvents: Math.max(1, Number(e.target.value) || 1),
-                                    }))
-                                  }
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                                  Bulanan (Rp)
-                                </label>
-                                <input
-                                  type="number"
-                                  min={20000}
-                                  step={1000}
-                                  value={planConfigDraft.businessMonthlyPrice}
-                                  onChange={(e) =>
-                                    setPlanConfigDraft((prev) => ({
-                                      ...prev,
-                                      businessMonthlyPrice: Math.max(20000, Number(e.target.value) || 20000),
-                                    }))
-                                  }
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                                  Diskon Tahunan (%)
-                                </label>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={60}
-                                  value={planConfigDraft.businessYearlyDiscountPct}
-                                  onChange={(e) =>
-                                    setPlanConfigDraft((prev) => ({
-                                      ...prev,
-                                      businessYearlyDiscountPct: Math.min(60, Math.max(0, Number(e.target.value) || 0)),
-                                    }))
-                                  }
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
-                                />
-                              </div>
-                            </div>
-                            <p className="text-[10px] text-stone-500 pt-0.5">
-                              Tahunan: <strong className="text-stone-800">Rp {computeYearlyTotal(planConfigDraft.businessMonthlyPrice, planConfigDraft.businessYearlyDiscountPct).toLocaleString('id-ID')}</strong>/thn (Rp {computeEffectiveMonthlyFromYearly(planConfigDraft.businessMonthlyPrice, planConfigDraft.businessYearlyDiscountPct).toLocaleString('id-ID')}/bln)
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#D4AF37]/30">
-                          <p className="text-[11px] text-stone-600">
-                            Setiap akun baru otomatis mendapat <strong className="text-stone-900">{effectivePlanConfig.freeTrialDays} hari gratis</strong> terlebih dahulu sebelum memilih tambah durasi harian/bulanan/tahunan.
-                          </p>
-                          <button
-                            type="button"
-                            disabled={isSavingPlanConfig}
-                            onClick={async () => {
-                              setIsSavingPlanConfig(true);
-                              try {
-                                const normalized = normalizePlanCatalogConfig(planConfigDraft);
-                                const nextSettings: WeddingSettings = {
-                                  ...state.settings,
-                                  ...settingsForm,
-                                  planCatalogConfig: normalized,
-                                  updatedBy: adminUser.username,
-                                };
-                                setPlanConfigDraft(normalized);
-                                setSettingsFormInternal(nextSettings);
-                                await commitImmediateSettings(nextSettings);
-                                showToast('Konfigurasi harga & kuota paket MEPlan berhasil disimpan ke Cloud.');
-                              } finally {
-                                setIsSavingPlanConfig(false);
-                              }
-                            }}
-                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white font-extrabold text-xs shadow-xs cursor-pointer transition-colors"
-                          >
-                            <Save className="w-3.5 h-3.5" />
-                            <span>{isSavingPlanConfig ? 'Menyimpan...' : 'Simpan Konfigurasi Harga Global'}</span>
-                          </button>
-                        </div>
-
-                        {/* Secondary compact override for current workspace */}
-                        <div className="pt-3 border-t border-[#D4AF37]/25 flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[11px] font-bold text-stone-700">
-                            Override Paket Workspace Aktif ({state.settings.groomNickname} &amp; {state.settings.brideNickname}):
-                          </span>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {(['GRATIS', 'PERSONAL', 'BUSINESS', 'ENTERPRISE'] as const).map((tierOption) => {
-                              const isActiveOpt = activePackageInfo.tierKey === tierOption;
-                              return (
-                                <button
-                                  key={tierOption}
-                                  type="button"
-                                  onClick={async () => {
-                                    const nextSettings: WeddingSettings = {
-                                      ...state.settings,
-                                      ...settingsForm,
-                                      subscriptionPackageId: tierOption,
-                                      subscriptionBillingCycle:
-                                        tierOption === 'PERSONAL' || tierOption === 'BUSINESS'
-                                          ? upgradeBillingCycle
-                                          : tierOption === 'ENTERPRISE'
-                                            ? 'custom'
-                                            : 'one_time',
-                                      updatedBy: adminUser.username,
-                                    };
-                                    (nextSettings as any).wevPackageId = tierOption;
-                                    setSettingsFormInternal(nextSettings);
-                                    await commitImmediateSettings(nextSettings);
-                                    showToast(`Override workspace diubah ke paket ${tierOption}.`);
-                                  }}
-                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition-all cursor-pointer ${
-                                    isActiveOpt
-                                      ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                                      : 'bg-white hover:bg-stone-50 text-stone-700 border-stone-200'
-                                  }`}
+                              {/* Compact Workspace Override Strip */}
+                              <div className="pt-2 border-t border-[#D4AF37]/25 flex items-center justify-between gap-1.5">
+                                <span
+                                  className="text-[10px] font-bold text-stone-500 truncate"
+                                  title={`Override paket khusus workspace ${state.settings.groomNickname} & ${state.settings.brideNickname}`}
                                 >
-                                  {tierOption === 'GRATIS'
-                                    ? 'Gratis'
-                                    : tierOption === 'PERSONAL'
-                                      ? 'Personal'
-                                      : tierOption === 'BUSINESS'
-                                        ? 'Business'
-                                        : 'Enterprise'}
+                                  Tier:
+                                </span>
+                                <div className="flex items-center gap-1">
+                                  {(
+                                    [
+                                      { id: 'GRATIS', short: 'G', full: 'Gratis' },
+                                      { id: 'PERSONAL', short: 'P', full: 'Personal' },
+                                      { id: 'BUSINESS', short: 'B', full: 'Business' },
+                                      { id: 'ENTERPRISE', short: 'E', full: 'Enterprise' },
+                                    ] as const
+                                  ).map((t) => {
+                                    const active = activePackageInfo.tierKey === t.id;
+                                    return (
+                                      <button
+                                        key={t.id}
+                                        type="button"
+                                        title={`Set workspace ini ke Paket ${t.full}`}
+                                        onClick={() => {
+                                          if (active) return;
+                                          setConfirmDialog({
+                                            title: `Ubah Paket Workspace ke ${t.full}?`,
+                                            message: `Paket aktif workspace ${state.settings.groomNickname} & ${state.settings.brideNickname} akan diubah menjadi ${t.full}.`,
+                                            confirmLabel: 'Setujui & Terapkan',
+                                            onConfirm: async () => {
+                                              const nextSettings: WeddingSettings = {
+                                                ...state.settings,
+                                                ...settingsForm,
+                                                subscriptionPackageId: t.id,
+                                                subscriptionBillingCycle:
+                                                  t.id === 'PERSONAL' || t.id === 'BUSINESS'
+                                                    ? upgradeBillingCycle
+                                                    : t.id === 'ENTERPRISE'
+                                                      ? 'custom'
+                                                      : 'one_time',
+                                                updatedBy: adminUser.username,
+                                              };
+                                              (nextSettings as any).wevPackageId = t.id;
+                                              setSettingsFormInternal(nextSettings);
+                                              await commitImmediateSettings(nextSettings);
+                                              showToast(`Paket workspace diubah ke ${t.full}.`);
+                                            },
+                                          });
+                                        }}
+                                        className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold border cursor-pointer transition-all ${
+                                          active
+                                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                            : 'bg-white hover:bg-stone-50 text-stone-600 border-stone-200'
+                                        }`}
+                                      >
+                                        <span className="sm:hidden">{t.short}</span>
+                                        <span className="hidden sm:inline">{t.full}</span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* CARD 2: EMAIL SISTEM (RUNNING SUMMARY) */}
+                            <div className="p-3.5 rounded-2xl bg-white border border-stone-200 flex flex-col justify-between gap-2.5">
+                              <div className="space-y-2 min-w-0">
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <Mail className="w-4 h-4 text-[#8B6914] shrink-0" />
+                                    <span className="font-extrabold text-xs text-stone-900 truncate">
+                                      Email Sistem
+                                    </span>
+                                    <InfoTooltip text="Pengirim (no-reply@ & support@) dan API Key dikunci di Backend Env (Resend + Mailspace). Kelola saklar fitur & pesan auto-reply." />
+                                  </div>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <button
+                                      type="button"
+                                      title="Uji Kirim Email (OTP / Struk / Support)"
+                                      onClick={() => {
+                                        setTestEmailFeedback(null);
+                                        setActivePlanSettingModal('email_test');
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#FAF3E3] hover:bg-[#F3E5C8] text-[#8B6914] border border-[#D4AF37]/40 font-bold text-[11px] cursor-pointer"
+                                    >
+                                      <Send className="w-3 h-3" />
+                                      <span className="hidden sm:inline">Uji</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      title="Ubah Pengaturan Email Sistem"
+                                      onClick={() => {
+                                        setEmailRoutingDraft(liveEmail);
+                                        setActivePlanSettingModal('email');
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-stone-900 hover:bg-stone-800 text-white font-bold text-[11px] cursor-pointer"
+                                    >
+                                      <Edit3 className="w-3 h-3" />
+                                      <span className="hidden sm:inline">Ubah</span>
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <div className="space-y-1 text-[11px]">
+                                  <div className="flex items-center justify-between gap-2 bg-stone-50 px-2.5 py-1 rounded-lg border border-stone-200/70">
+                                    <span className="font-bold text-stone-600" title="Pengirim otomatis via Env Server: no-reply@meplan.biz.id">
+                                      no-reply
+                                    </span>
+                                    <span className="font-bold text-stone-800 truncate">
+                                      OTP {liveEmail.enableOtpEmails ? '✓' : '✕'} &bull; Struk {liveEmail.enablePaymentReceipts ? '✓' : '✕'} &bull; Arsip {liveEmail.enableArchiveEmails ? '✓' : '✕'}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center justify-between gap-2 bg-stone-50 px-2.5 py-1 rounded-lg border border-stone-200/70">
+                                    <span className="font-bold text-[#8B6914]" title="Auto-Reply & balasan tiket via support@meplan.biz.id">
+                                      support
+                                    </span>
+                                    <span
+                                      className="font-bold text-stone-800 truncate"
+                                      title={`Auto-Reply: ${liveEmail.enableSupportAutoReply ? 'Aktif' : 'Off'} • Forward: ${liveEmail.supportForwardToEmail || 'support@meplan.biz.id'}`}
+                                    >
+                                      Reply {liveEmail.enableSupportAutoReply ? '✓' : '✕'} &bull; {liveEmail.supportForwardToEmail || 'support@'}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="pt-2 border-t border-stone-100 flex items-center justify-between gap-1 text-[10px] text-stone-500">
+                                <span className="truncate" title="Header From & RESEND_API_KEY hanya di Backend Env">
+                                  Backend Env Only
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold shrink-0">
+                                  Resend + Mailspace
+                                </span>
+                              </div>
+                            </div>
+
+                            {/* CARD 3: AUTO-ARSIP EXPIRED (RUNNING SUMMARY) */}
+                            <div className="p-3.5 rounded-2xl bg-white border border-stone-200 flex flex-col justify-between gap-2.5">
+                              <div className="space-y-2 min-w-0">
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <Clock className="w-4 h-4 text-[#8B6914] shrink-0" />
+                                    <span className="font-extrabold text-xs text-stone-900 truncate">
+                                      Auto-Arsip
+                                    </span>
+                                    <InfoTooltip text="Kirim otomatis 4 file arsip (Tamu CSV, Buku Kas Kado CSV, Buku Ucapan HTML, Backup JSON) saat paket klien expired. Cron harian 08:00 WIB." />
+                                  </div>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <button
+                                      type="button"
+                                      disabled={isRunningExpireCron}
+                                      title="Simulasi Cek Workspace Expired (Dry Run)"
+                                      onClick={() => handleRunExpireCron(true)}
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-stone-700 font-bold text-[11px] cursor-pointer"
+                                    >
+                                      <RefreshCw className={`w-3 h-3 ${isRunningExpireCron ? 'animate-spin' : ''}`} />
+                                      <span className="hidden sm:inline">Cek</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      title="Ubah Pengaturan Auto-Arsip Expired"
+                                      onClick={() => {
+                                        setAutoArchiveDraft(liveArchive);
+                                        setActivePlanSettingModal('archive');
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-stone-900 hover:bg-stone-800 text-white font-bold text-[11px] cursor-pointer"
+                                    >
+                                      <Edit3 className="w-3 h-3" />
+                                      <span className="hidden sm:inline">Ubah</span>
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <div className="space-y-1 text-[11px]">
+                                  <div className="flex items-center justify-between gap-2 bg-stone-50 px-2.5 py-1 rounded-lg border border-stone-200/70">
+                                    <span className="font-bold text-stone-600">Status</span>
+                                    <span
+                                      title={`Cron 08:00 WIB • Email: ${liveArchive.sendViaEmail ? 'Aktif' : 'Off'} • Google Drive: ${liveArchive.sendViaGoogleDrive && liveArchive.googleDriveWebhookUrl ? 'Aktif' : 'Off'}`}
+                                      className={`font-extrabold truncate ${liveArchive.enabled ? 'text-emerald-700' : 'text-stone-400'}`}
+                                    >
+                                      {liveArchive.enabled ? 'Aktif' : 'Off'} &bull; Mail {liveArchive.sendViaEmail ? '✓' : '✕'} &bull; Drive {liveArchive.sendViaGoogleDrive && liveArchive.googleDriveWebhookUrl ? '✓' : '✕'}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center justify-between gap-2 bg-stone-50 px-2.5 py-1 rounded-lg border border-stone-200/70">
+                                    <span className="font-bold text-stone-600">Aturan</span>
+                                    <span
+                                      title={`Pengingat H-${liveArchive.remindBeforeDays} • Masa tenggang ${liveArchive.gracePeriodDays} hari • Auto-Hapus server: ${liveArchive.autoPurgeAfterDelivery ? 'Aktif (Client Utama aman)' : 'Nonaktif'}`}
+                                      className="font-bold text-stone-800 truncate"
+                                    >
+                                      H-{liveArchive.remindBeforeDays} &bull; +{liveArchive.gracePeriodDays} hr &bull; Hapus {liveArchive.autoPurgeAfterDelivery ? '✓' : '✕'}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="pt-2 border-t border-stone-100 flex items-center justify-between gap-1 text-[10px] text-stone-500">
+                                <span
+                                  className="truncate"
+                                  title={
+                                    liveArchive.lastCronRunAt
+                                      ? `${new Date(liveArchive.lastCronRunAt).toLocaleString('id-ID')} — ${liveArchive.lastCronSummary}`
+                                      : 'Jadwal otomatis setiap 08:00 WIB (/api/cron/expire-workspaces)'
+                                  }
+                                >
+                                  {liveArchive.lastCronRunAt
+                                    ? `Terakhir: ${new Date(liveArchive.lastCronRunAt).toLocaleDateString('id-ID')}`
+                                    : 'Cron 08:00 WIB'}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={isRunningExpireCron}
+                                  title="Eksekusi pengiriman arsip expired sekarang"
+                                  onClick={() =>
+                                    setConfirmDialog({
+                                      title: 'Jalankan Auto-Arsip Sekarang?',
+                                      message: 'Sistem akan memindai seluruh workspace klien yang sudah expired lalu mengirim 4 file arsip sesuai pengaturan aktif.',
+                                      confirmLabel: 'Setujui & Jalankan',
+                                      onConfirm: () => handleRunExpireCron(false),
+                                    })
+                                  }
+                                  className="text-[#8B6914] hover:underline font-extrabold shrink-0 cursor-pointer"
+                                >
+                                  Jalankan
                                 </button>
-                              );
-                            })}
+                              </div>
+                            </div>
                           </div>
+
+                          {expireCronFeedback && (
+                            <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-medium flex items-center justify-between gap-2">
+                              <span className="truncate" title={expireCronFeedback}>
+                                {expireCronFeedback}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setExpireCronFeedback(null)}
+                                className="text-amber-700 hover:text-amber-950 shrink-0 cursor-pointer"
+                                aria-label="Tutup"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+
+                    {/* COMPACT WORKSPACE STRIP: LISENSI ≠ KADO + KUOTA & BRAND + ARSIP DATA */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      {/* Kuota & White-Label EO (Compact Read-Only + Edit Modal) */}
+                      <div className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-[#D4AF37]/35 flex flex-col justify-between gap-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <Layers className="w-4 h-4 text-[#8B6914] shrink-0" />
+                            <span className="font-extrabold text-xs text-stone-900 truncate">
+                              Kuota &amp; Brand
+                            </span>
+                            <InfoTooltip text="Kuota acara aktif, buku kas kado tamu (terpisah dari lisensi), dan identitas White-Label EO." />
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              title="Buka Buku Kas Amplop & Kado Tamu (terpisah dari lisensi)"
+                              onClick={() => setSettingsMenuTab('visibilitas')}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-stone-900 hover:bg-stone-800 text-white font-bold text-[11px] cursor-pointer"
+                            >
+                              <Wallet className="w-3 h-3 text-[#D4AF37]" />
+                              <span className="hidden sm:inline">Kas</span>
+                            </button>
+                            {(activePackageInfo.maxInvitations > 1 || isSuperadmin) && (
+                              <button
+                                type="button"
+                                title={`Buat ruang kerja acara ke-${nextInvitationNumber}`}
+                                onClick={handleCreateAdditionalInvitationWorkspace}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-[#FAF3E3] text-[#8B6914] border border-[#B68D40] font-bold text-[11px] cursor-pointer"
+                              >
+                                <Plus className="w-3 h-3" />
+                                <span className="hidden sm:inline">Acara</span>
+                              </button>
+                            )}
+                            {(activePackageInfo.hasWhiteLabelText || isSuperadmin) && (
+                              <button
+                                type="button"
+                                title="Ubah Nama & Link Brand White-Label EO"
+                                onClick={() => {
+                                  setWhiteLabelBrandNameInput(
+                                    (settingsForm as any).whiteLabelBrandName ||
+                                      (state.settings as any).whiteLabelBrandName ||
+                                      ''
+                                  );
+                                  setWhiteLabelBrandUrlInput(
+                                    (settingsForm as any).whiteLabelBrandUrl ||
+                                      (state.settings as any).whiteLabelBrandUrl ||
+                                      ''
+                                  );
+                                  setActivePlanSettingModal('whitelabel');
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-stone-50 text-stone-700 border border-stone-200 font-bold text-[11px] cursor-pointer"
+                              >
+                                <Edit3 className="w-3 h-3" />
+                                <span className="hidden sm:inline">Brand</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone-600">
+                          <span className="px-2 py-0.5 rounded-md bg-white border border-stone-200 font-bold text-stone-800">
+                            Acara: {Math.min(usedInvitationsCount, activePackageInfo.maxInvitations)}/{activePackageInfo.tierKey === 'ENTERPRISE' ? '∞' : activePackageInfo.maxInvitations}
+                          </span>
+                          <span
+                            className="px-2 py-0.5 rounded-md bg-white border border-stone-200 truncate max-w-[200px]"
+                            title={
+                              (state.settings as any).whiteLabelBrandName
+                                ? `White-Label: ${(state.settings as any).whiteLabelBrandName}`
+                                : 'White-Label EO belum diisi'
+                            }
+                          >
+                            EO: {(state.settings as any).whiteLabelBrandName || 'Default MEPlan'}
+                          </span>
                         </div>
                       </div>
-                    )}
 
-                    {/* SUPERADMIN EMAIL ROUTING CONFIGURATOR (no-reply & support) */}
-                    {isSuperadmin && !isDemoSandbox && (
-                      <div className="p-4 sm:p-5 rounded-2xl bg-white border-2 border-[#D4AF37]/45 space-y-4 shadow-2xs">
-                        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-stone-100 pb-3">
-                          <div className="space-y-0.5 min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Mail className="w-4 h-4 text-[#8B6914] shrink-0" />
-                              <p className="text-xs sm:text-sm font-extrabold text-stone-900">
-                                Pengaturan Email Otomatis (no-reply &amp; support)
-                              </p>
-                              <span className="px-2 py-0.5 rounded-full bg-[#FAF3E3] text-[#8B6914] border border-[#D4AF37]/40 text-[10px] font-bold">
-                                Backend Env (Resend + Mailspace)
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-stone-500 leading-relaxed">
-                              Alamat pengirim (<code>EMAIL_FROM</code> &amp; <code>EMAIL_SUPPORT_FROM</code>) dan API Key dikunci penuh di Backend (Vercel Env) — tidak tersimpan di FE. Di sini hanya mengatur saklar fitur &amp; pesan auto-reply.
-                            </p>
+                      {/* Arsip Data Workspace (Compact Read-Only + Edit Modal) */}
+                      <div className="p-3.5 rounded-2xl bg-white border border-stone-200 flex flex-col justify-between gap-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <Download className="w-4 h-4 text-[#8B6914] shrink-0" />
+                            <span className="font-extrabold text-xs text-stone-900 truncate">
+                              Arsip Data
+                            </span>
+                            <InfoTooltip text="Kirim 4 file arsip lengkap (Tamu CSV, Buku Kas Kado CSV, Buku Ucapan HTML, Backup JSON) ke email / Google Drive Anda." />
                           </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                          {/* no-reply channel */}
-                          <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2.5">
-                            <div className="flex items-center justify-between gap-2 border-b border-stone-200/70 pb-1.5">
-                              <p className="text-[11px] font-extrabold uppercase tracking-wider text-stone-800">
-                                1. Kanal Sistem Otomatis (no-reply)
-                              </p>
-                              <span className="px-2 py-0.5 rounded-full bg-stone-200/80 text-stone-700 text-[10px] font-bold">
-                                Env Server Only
-                              </span>
-                            </div>
-                            <div className="space-y-1.5 pt-1">
-                              <label className="flex items-center gap-2 text-[11px] font-semibold text-stone-700 cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={emailRoutingDraft.enableOtpEmails}
-                                  onChange={(e) =>
-                                    setEmailRoutingDraft((prev) => ({
-                                      ...prev,
-                                      enableOtpEmails: e.target.checked,
-                                    }))
-                                  }
-                                  className="accent-stone-900 w-3.5 h-3.5"
-                                />
-                                <span>OTP, Verifikasi Email &amp; Reset Password</span>
-                              </label>
-                              <label className="flex items-center gap-2 text-[11px] font-semibold text-stone-700 cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={emailRoutingDraft.enablePaymentReceipts}
-                                  onChange={(e) =>
-                                    setEmailRoutingDraft((prev) => ({
-                                      ...prev,
-                                      enablePaymentReceipts: e.target.checked,
-                                    }))
-                                  }
-                                  className="accent-stone-900 w-3.5 h-3.5"
-                                />
-                                <span>Struk Pembayaran Paket Otomatis (saat lunas Mayar)</span>
-                              </label>
-                              <label className="flex items-center gap-2 text-[11px] font-semibold text-stone-700 cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={emailRoutingDraft.enableArchiveEmails}
-                                  onChange={(e) =>
-                                    setEmailRoutingDraft((prev) => ({
-                                      ...prev,
-                                      enableArchiveEmails: e.target.checked,
-                                    }))
-                                  }
-                                  className="accent-stone-900 w-3.5 h-3.5"
-                                />
-                                <span>Pengiriman 4 File Arsip Otomatis saat Expired</span>
-                              </label>
-                            </div>
-                          </div>
-
-                          {/* support channel */}
-                          <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2.5">
-                            <div className="flex items-center justify-between gap-2 border-b border-stone-200/70 pb-1.5">
-                              <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#8B6914]">
-                                2. Kanal Support &amp; Auto-Reply Kendala
-                              </p>
-                              <span className="px-2 py-0.5 rounded-full bg-[#FAF3E3] text-[#8B6914] text-[10px] font-bold">
-                                Env Server Only
-                              </span>
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                                Tujuan Forward Tiket (default: support@meplan.biz.id di Mailspace)
-                              </label>
-                              <input
-                                type="email"
-                                value={emailRoutingDraft.supportForwardToEmail || ''}
-                                onChange={(e) =>
-                                  setEmailRoutingDraft((prev) => ({
-                                    ...prev,
-                                    supportForwardToEmail: e.target.value,
-                                  }))
-                                }
-                                placeholder="support@meplan.biz.id"
-                                className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-medium"
-                              />
-                            </div>
-                            <label className="flex items-center gap-2 text-[11px] font-semibold text-stone-700 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={emailRoutingDraft.enableSupportAutoReply}
-                                onChange={(e) =>
-                                  setEmailRoutingDraft((prev) => ({
-                                    ...prev,
-                                    enableSupportAutoReply: e.target.checked,
-                                  }))
-                                }
-                                className="accent-[#8B6914] w-3.5 h-3.5"
-                              />
-                              <span>Kirim Auto-Reply Otomatis saat klien kirim tiket kendala / Enterprise</span>
-                            </label>
-                            <div>
-                              <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                                Pesan Auto-Reply Support
-                              </label>
-                              <textarea
-                                rows={2}
-                                value={emailRoutingDraft.supportAutoReplyMessage || ''}
-                                onChange={(e) =>
-                                  setEmailRoutingDraft((prev) => ({
-                                    ...prev,
-                                    supportAutoReplyMessage: e.target.value,
-                                  }))
-                                }
-                                className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs leading-relaxed"
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Save + Live 1-Click Test Email Bar */}
-                        <div className="pt-2 border-t border-stone-100 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-                          <div className="flex flex-wrap items-center gap-1.5 flex-1">
-                            <input
-                              type="email"
-                              value={testEmailTarget}
-                              onChange={(e) => setTestEmailTarget(e.target.value)}
-                              placeholder="Email tujuan uji coba (contoh: emailanda@gmail.com)"
-                              className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-xl border border-stone-300 bg-stone-50 focus:bg-white text-xs"
-                            />
+                          <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
-                              disabled={isSendingTestEmail}
-                              onClick={() => handleSendTestEmail('no-reply-otp')}
-                              className="px-2.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-stone-800 font-bold text-[11px] cursor-pointer"
+                              disabled={isArchivingWorkspace}
+                              title="Kirim 4 File Arsip Sekarang"
+                              onClick={() =>
+                                setConfirmDialog({
+                                  title: 'Kirim Arsip Data Sekarang?',
+                                  message: `4 file arsip acara ini akan dikirim ke ${archiveTargetEmail.trim() || 'tujuan arsip aktif'}.`,
+                                  confirmLabel: 'Kirim Arsip',
+                                  onConfirm: () => handleWorkspaceArchiveRequest(false),
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white font-bold text-[11px] cursor-pointer"
                             >
-                              Uji OTP (no-reply)
+                              <Send className="w-3 h-3" />
+                              <span className="hidden sm:inline">
+                                {isArchivingWorkspace ? '...' : 'Kirim'}
+                              </span>
                             </button>
                             <button
                               type="button"
-                              disabled={isSendingTestEmail}
-                              onClick={() => handleSendTestEmail('no-reply-receipt')}
-                              className="px-2.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-stone-800 font-bold text-[11px] cursor-pointer"
+                              title="Ubah Email / Drive Tujuan Arsip"
+                              onClick={() => {
+                                setArchiveTargetEmail(
+                                  state.settings?.archiveExportedToEmail ||
+                                    (adminUser.email && !adminUser.email.endsWith('@meplanner.local')
+                                      ? adminUser.email
+                                      : '')
+                                );
+                                setAutoArchiveDraft(normalizeAutoArchiveConfig(state.settings?.autoArchiveConfig));
+                                setActivePlanSettingModal('client_archive');
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold text-[11px] cursor-pointer"
                             >
-                              Uji Struk (no-reply)
+                              <Edit3 className="w-3 h-3" />
+                              <span className="hidden sm:inline">Ubah</span>
                             </button>
-                            <button
-                              type="button"
-                              disabled={isSendingTestEmail}
-                              onClick={() => handleSendTestEmail('support-autoreply')}
-                              className="px-2.5 py-1.5 rounded-xl bg-[#FAF3E3] hover:bg-[#F3E5C8] disabled:opacity-50 text-[#8B6914] border border-[#D4AF37]/50 font-bold text-[11px] cursor-pointer"
-                            >
-                              Uji Support Auto-Reply
-                            </button>
+                            {activeWorkspaceClientId &&
+                              activeWorkspaceClientId !== 'client-utama' &&
+                              !isDemoSandbox && (
+                                <button
+                                  type="button"
+                                  disabled={isArchivingWorkspace}
+                                  title="Tutup acara, kirim arsip & kosongkan slot EO"
+                                  onClick={() =>
+                                    setConfirmDialog({
+                                      title: 'Tutup Acara & Kosongkan Slot?',
+                                      message: `Arsip akan dikirim ke ${archiveTargetEmail.trim() || 'tujuan arsip'}. Setelah terkirim, data & login klien dihapus untuk mengosongkan slot.`,
+                                      confirmLabel: 'Setujui & Tutup',
+                                      variant: 'danger',
+                                      onConfirm: () => handleWorkspaceArchiveRequest(true),
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] cursor-pointer"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                  <span className="hidden sm:inline">Tutup</span>
+                                </button>
+                              )}
                           </div>
-                          <button
-                            type="button"
-                            disabled={isSavingEmailRouting}
-                            onClick={handleSaveEmailRoutingConfig}
-                            className="inline-flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white font-extrabold text-xs cursor-pointer shrink-0"
-                          >
-                            <Save className="w-3.5 h-3.5" />
-                            <span>{isSavingEmailRouting ? 'Menyimpan...' : 'Simpan Email Routing'}</span>
-                          </button>
                         </div>
 
-                        {testEmailFeedback && (
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone-600">
+                          {(() => {
+                            const liveArchiveEmail =
+                              state.settings?.archiveExportedToEmail ||
+                              (adminUser.email && !adminUser.email.endsWith('@meplanner.local')
+                                ? adminUser.email
+                                : '');
+                            return (
+                              <span
+                                className="px-2 py-0.5 rounded-md bg-stone-50 border border-stone-200 truncate max-w-[190px]"
+                                title={liveArchiveEmail || 'Email tujuan arsip belum diatur'}
+                              >
+                                {liveArchiveEmail || 'Email belum diatur'}
+                              </span>
+                            );
+                          })()}
+                          {state.settings.subscriptionExpiresAt && (
+                            <span
+                              className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 font-bold text-[10px]"
+                              title={`Masa aktif s/d ${new Date(state.settings.subscriptionExpiresAt).toLocaleDateString('id-ID', { dateStyle: 'long' })}`}
+                            >
+                              s/d {new Date(state.settings.subscriptionExpiresAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
+                            </span>
+                          )}
+                          {state.settings.archiveExportedAt && (
+                            <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[10px]">
+                              Terkirim {new Date(state.settings.archiveExportedAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
+                            </span>
+                          )}
+                        </div>
+
+                        {archiveResultBanner && (
                           <div
-                            className={`px-3 py-2 rounded-xl text-[11px] font-medium border ${
-                              testEmailFeedback.ok
+                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium border ${
+                              archiveResultBanner.ok
                                 ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                                 : 'bg-rose-50 text-rose-700 border-rose-200'
                             }`}
                           >
-                            {testEmailFeedback.text}
+                            <span>{archiveResultBanner.message}</span>
+                            {archiveResultBanner.driveFolderUrl && (
+                              <a
+                                href={archiveResultBanner.driveFolderUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="ml-1.5 font-bold underline"
+                              >
+                                Buka Drive &rarr;
+                              </a>
+                            )}
                           </div>
                         )}
                       </div>
-                    )}
+                    </div>
 
-                    {/* SUPERADMIN AUTO-ARCHIVE & EXPIRED OFFBOARDING CONFIGURATOR (EMAIL & GOOGLE DRIVE) */}
-                    {isSuperadmin && !isDemoSandbox && (
-                      <div className="p-4 sm:p-5 rounded-2xl bg-white border-2 border-stone-200 space-y-4 shadow-2xs">
-                        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-stone-100 pb-3">
-                          <div className="space-y-0.5 min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Mail className="w-4 h-4 text-[#8B6914] shrink-0" />
-                              <p className="text-xs sm:text-sm font-extrabold text-stone-900">
-                                Pengaturan Auto-Kirim Arsip Setelah Expired (Email &amp; Google Drive)
-                              </p>
-                              <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-                                Cron Harian 08:00 WIB
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-stone-500 leading-relaxed">
-                              Atur pengiriman otomatis 4 file arsip (Tamu CSV, Buku Kas Kado CSV, Buku Ucapan HTML, Backup JSON) ke Email klien dan/atau folder Google Drive saat masa aktif paket berakhir.
-                            </p>
-                          </div>
-                          <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-stone-50 border border-stone-200 cursor-pointer shrink-0">
-                            <input
-                              type="checkbox"
-                              checked={autoArchiveDraft.enabled}
-                              onChange={(e) =>
-                                setAutoArchiveDraft((prev) => ({
-                                  ...prev,
-                                  enabled: e.target.checked,
-                                }))
-                              }
-                              className="accent-stone-900 w-3.5 h-3.5"
-                            />
-                            <span className="text-[11px] font-extrabold text-stone-800">
-                              {autoArchiveDraft.enabled ? 'Auto-Arsip AKTIF' : 'Nonaktif'}
-                            </span>
-                          </label>
-                        </div>
-
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                          {/* Channel 1: Email Otomatis */}
-                          <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2.5">
-                            <label className="flex items-center justify-between gap-2 cursor-pointer">
-                              <span className="text-xs font-extrabold text-stone-900">
-                                1. Kirim Otomatis ke Email Klien (Resend)
-                              </span>
-                              <input
-                                type="checkbox"
-                                checked={autoArchiveDraft.sendViaEmail}
-                                onChange={(e) =>
-                                  setAutoArchiveDraft((prev) => ({
-                                    ...prev,
-                                    sendViaEmail: e.target.checked,
-                                  }))
-                                }
-                                className="accent-[#8B6914] w-4 h-4"
-                              />
-                            </label>
-                            <p className="text-[11px] text-stone-500">
-                              Kirim lampiran 4 file arsip langsung ke email klien yang terdaftar pada workspace expired.
-                            </p>
-                            <div>
-                              <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                                CC Salinan ke Email Admin / EO (Opsional)
-                              </label>
-                              <input
-                                type="email"
-                                value={autoArchiveDraft.ccAdminEmail || ''}
-                                onChange={(e) =>
-                                  setAutoArchiveDraft((prev) => ({
-                                    ...prev,
-                                    ccAdminEmail: e.target.value,
-                                  }))
-                                }
-                                placeholder="arsip@meplan.biz.id"
-                                className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-medium"
-                              />
-                            </div>
-                          </div>
-
-                          {/* Channel 2: Google Drive Otomatis */}
-                          <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2.5">
-                            <label className="flex items-center justify-between gap-2 cursor-pointer">
-                              <span className="text-xs font-extrabold text-stone-900">
-                                2. Simpan Otomatis ke Google Drive (Apps Script / Webhook)
-                              </span>
-                              <input
-                                type="checkbox"
-                                checked={autoArchiveDraft.sendViaGoogleDrive}
-                                onChange={(e) =>
-                                  setAutoArchiveDraft((prev) => ({
-                                    ...prev,
-                                    sendViaGoogleDrive: e.target.checked,
-                                  }))
-                                }
-                                className="accent-[#8B6914] w-4 h-4"
-                              />
-                            </label>
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                              <div className="sm:col-span-1">
-                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                                  Nama Folder Root
-                                </label>
-                                <input
-                                  type="text"
-                                  value={autoArchiveDraft.googleDriveFolderLabel || 'Arsip MEPlan'}
-                                  onChange={(e) =>
-                                    setAutoArchiveDraft((prev) => ({
-                                      ...prev,
-                                      googleDriveFolderLabel: e.target.value,
-                                    }))
-                                  }
-                                  placeholder="Arsip MEPlan"
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-medium"
-                                />
-                              </div>
-                              <div className="sm:col-span-2">
-                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                                  URL Web App Google Apps Script / Webhook HTTPS
-                                </label>
-                                <input
-                                  type="url"
-                                  value={autoArchiveDraft.googleDriveWebhookUrl || ''}
-                                  onChange={(e) =>
-                                    setAutoArchiveDraft((prev) => ({
-                                      ...prev,
-                                      googleDriveWebhookUrl: e.target.value,
-                                    }))
-                                  }
-                                  placeholder="https://script.google.com/macros/s/.../exec"
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-mono"
-                                />
-                              </div>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (typeof navigator !== 'undefined' && navigator.clipboard) {
-                                    navigator.clipboard.writeText(GOOGLE_DRIVE_APPS_SCRIPT_TEMPLATE);
-                                    showToast('Template Google Apps Script disalin! Paste di script.google.com -> Deploy Web App.');
-                                  }
-                                }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-[#FAF3E3] border border-[#D4AF37]/50 text-[#8B6914] font-bold text-[11px] cursor-pointer"
-                              >
-                                <Copy className="w-3 h-3" />
-                                <span>Salin Script Google Drive (1-Klik)</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setShowDriveScriptGuide((prev) => !prev)}
-                                className="text-[11px] font-bold text-stone-600 hover:text-stone-900 underline cursor-pointer"
-                              >
-                                {showDriveScriptGuide ? 'Sembunyikan Script' : 'Lihat Cara Pasang'}
-                              </button>
-                            </div>
-                            {showDriveScriptGuide && (
-                              <pre className="p-2.5 rounded-xl bg-stone-950 text-stone-200 text-[10px] font-mono overflow-x-auto max-h-48 leading-relaxed">
-                                {GOOGLE_DRIVE_APPS_SCRIPT_TEMPLATE}
-                              </pre>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Lifecycle timing & auto-purge */}
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-                          <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200">
-                            <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                              Pengingat Sebelum Expired (Hari)
-                            </label>
-                            <input
-                              type="number"
-                              min={1}
-                              max={30}
-                              value={autoArchiveDraft.remindBeforeDays}
-                              onChange={(e) =>
-                                setAutoArchiveDraft((prev) => ({
-                                  ...prev,
-                                  remindBeforeDays: Math.max(1, Number(e.target.value) || 3),
-                                }))
-                              }
-                              className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-bold"
-                            />
-                          </div>
-                          <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200">
-                            <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                              Masa Tenggang Sebelum Hapus Server (Hari)
-                            </label>
-                            <input
-                              type="number"
-                              min={0}
-                              max={90}
-                              value={autoArchiveDraft.gracePeriodDays}
-                              onChange={(e) =>
-                                setAutoArchiveDraft((prev) => ({
-                                  ...prev,
-                                  gracePeriodDays: Math.max(0, Number(e.target.value) || 0),
-                                }))
-                              }
-                              className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-bold"
-                            />
-                          </div>
-                          <label className="p-2.5 rounded-xl bg-stone-50 border border-stone-200 flex items-center gap-2 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={autoArchiveDraft.autoPurgeAfterDelivery}
-                              onChange={(e) =>
-                                setAutoArchiveDraft((prev) => ({
-                                  ...prev,
-                                  autoPurgeAfterDelivery: e.target.checked,
-                                }))
-                              }
-                              className="accent-rose-600 w-4 h-4 shrink-0"
-                            />
-                            <span className="text-[11px] font-bold text-stone-700 leading-snug">
-                              Hapus data &amp; login klien otomatis setelah arsip terkirim &amp; lewat masa tenggang (Client Utama aman)
-                            </span>
-                          </label>
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100">
-                          <div className="text-[11px] text-stone-500">
-                            {autoArchiveDraft.lastCronRunAt ? (
-                              <span>
-                                Cron terakhir:{' '}
-                                <strong className="text-stone-700">
-                                  {new Date(autoArchiveDraft.lastCronRunAt).toLocaleString('id-ID')}
-                                </strong>{' '}
-                                — {autoArchiveDraft.lastCronSummary}
-                              </span>
-                            ) : (
-                              <span>
-                                Jadwal otomatis: setiap hari pukul 08:00 WIB via Vercel Cron (<code>/api/cron/expire-workspaces</code>).
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={isRunningExpireCron}
-                              onClick={() => handleRunExpireCron(true)}
-                              className="px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-stone-800 font-bold text-[11px] cursor-pointer"
-                            >
-                              {isRunningExpireCron ? 'Mengecek...' : 'Simulasi Cek (Dry Run)'}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isRunningExpireCron}
-                              onClick={() => handleRunExpireCron(false)}
-                              className="px-3 py-1.5 rounded-xl bg-[#FAF3E3] hover:bg-[#F3E5C8] disabled:opacity-50 text-[#8B6914] border border-[#D4AF37]/50 font-bold text-[11px] cursor-pointer"
-                            >
-                              Jalankan Cek Expired Sekarang
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isSavingAutoArchive}
-                              onClick={() => handleSaveAutoArchiveConfig()}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white font-extrabold text-xs cursor-pointer"
-                            >
-                              <Save className="w-3.5 h-3.5" />
-                              <span>{isSavingAutoArchive ? 'Menyimpan...' : 'Simpan Auto-Arsip'}</span>
-                            </button>
-                          </div>
-                        </div>
-
-                        {expireCronFeedback && (
-                          <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-medium">
-                            {expireCronFeedback}
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Pemisahan Transaksi: Lisensi Aplikasi vs Amplop Digital Tamu */}
-                    <div className="p-3.5 rounded-2xl bg-stone-900 text-zinc-200 border border-stone-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="space-y-0.5">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#D4AF37]">
-                          Transaksi Lisensi Aplikasi (Terpisah dari Kado Tamu)
-                        </p>
-                        <p className="text-[11px] text-zinc-400 leading-relaxed">
-                          Tagihan di halaman ini khusus untuk lisensi akun MEPlan. Amplop digital tamu tercatat terpisah di menu <strong className="text-zinc-200">Konten Undangan &rarr; Amplop Digital</strong>.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSettingsMenuTab('visibilitas');
-                        }}
-                        className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-bold text-[11px] shrink-0 cursor-pointer transition-colors"
+                    {/* ===============================================================
+                        POP-UP EDIT MODALS (PREFILLED EXISTING -> APPROVAL ON SAVE!)
+                       =============================================================== */}
+                    {activePlanSettingModal && (
+                      <div
+                        role="dialog"
+                        aria-modal="true"
+                        className="fixed inset-0 z-[90] bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+                        onClick={() => setActivePlanSettingModal(null)}
                       >
-                        Buka Buku Kas Kado &rarr;
-                      </button>
-                    </div>
-
-                    {/* Kuota Workspace Multi-Acara & White-Label EO */}
-                    <div className="p-4 rounded-2xl bg-[#FAF8F5] border border-[#D4AF37]/40 space-y-3">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="space-y-0.5">
-                          <p className="text-xs font-extrabold text-stone-900">
-                            Kuota Acara Aktif: {Math.min(usedInvitationsCount, activePackageInfo.maxInvitations)} / {activePackageInfo.tierKey === 'ENTERPRISE' ? 'Custom' : `${activePackageInfo.maxInvitations} Acara`}
-                          </p>
-                          <p className="text-[11px] text-stone-500">
-                            {activePackageInfo.tierKey === 'GRATIS'
-                              ? `Kuota Gratis (${effectivePlanConfig.freeTrialDays} hari): ${state.guests.length}/${activePackageInfo.maxGuests} Tamu • ${effectiveGalleryPhotos.length}/${activePackageInfo.maxGalleryPhotos} Foto • ${activePackageInfo.maxBasicThemes} Tema Dasar`
-                              : activePackageInfo.tierKey === 'PERSONAL'
-                                ? `1 Acara Pribadi (Gratis ${effectivePlanConfig.freeTrialDays} hari + Harian/Bulanan/Tahunan) • Unlimited Tamu & Galeri • 31+ Tema`
-                                : activePackageInfo.tierKey === 'BUSINESS'
-                                  ? `EO Rintisan / Startup • Hingga ${effectivePlanConfig.businessMaxEvents} Acara Aktif • Full Event Planner & White-Label Nama EO`
-                                  : 'EO / Agensi Skala Besar • Multi-Klien Custom • Full White-Label Nama & Logo'}
-                          </p>
-                        </div>
-                        {(activePackageInfo.maxInvitations > 1 || isSuperadmin) && (
-                          <button
-                            type="button"
-                            onClick={handleCreateAdditionalInvitationWorkspace}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[#FAF3E3] text-[#8B6914] border border-[#B68D40] font-extrabold text-xs shadow-2xs transition-all cursor-pointer shrink-0"
-                          >
-                            <Plus className="w-3.5 h-3.5 shrink-0" />
-                            <span>Buat Acara ke-{nextInvitationNumber}</span>
-                          </button>
-                        )}
-                      </div>
-
-                      {(activePackageInfo.hasWhiteLabelText || isSuperadmin) && (
-                        <div className="pt-3 border-t border-stone-200/80 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                          <div>
-                            <label className="block font-bold text-stone-700 text-[11px] mb-1">
-                              Nama EO / Brand (White-Label)
-                            </label>
-                            <input
-                              type="text"
-                              value={whiteLabelBrandNameInput || (settingsForm as any).whiteLabelBrandName || (state.settings as any).whiteLabelBrandName || ''}
-                              onChange={(e) => setWhiteLabelBrandNameInput(e.target.value)}
-                              placeholder="Contoh: Royal Wedding Organizer"
-                              className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs font-semibold"
-                            />
-                          </div>
-                          <div>
-                            <label className="block font-bold text-stone-700 text-[11px] mb-1">
-                              Link Website / Instagram EO
-                            </label>
-                            <input
-                              type="url"
-                              value={whiteLabelBrandUrlInput || (settingsForm as any).whiteLabelBrandUrl || (state.settings as any).whiteLabelBrandUrl || ''}
-                              onChange={(e) => setWhiteLabelBrandUrlInput(e.target.value)}
-                              placeholder="https://instagram.com/..."
-                              className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs font-mono"
-                            />
-                          </div>
-                          <div className="flex items-end">
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                const nextSettings: WeddingSettings = {
-                                  ...state.settings,
-                                  ...settingsForm,
-                                  updatedBy: adminUser.username,
-                                };
-                                (nextSettings as any).whiteLabelBrandName =
-                                  (whiteLabelBrandNameInput || (settingsForm as any).whiteLabelBrandName || '').trim();
-                                (nextSettings as any).whiteLabelBrandUrl =
-                                  (whiteLabelBrandUrlInput || (settingsForm as any).whiteLabelBrandUrl || '').trim();
-                                setSettingsFormInternal(nextSettings);
-                                await commitImmediateSettings(nextSettings);
-                                showToast('White-Label EO berhasil disimpan ke tampilan undangan.');
-                              }}
-                              className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-[#C5A059] to-[#B68D40] text-white font-extrabold text-xs cursor-pointer"
-                            >
-                              Simpan White-Label EO
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Masa Aktif & Auto-Arsip Data ke Email / Google Drive */}
-                    <div className="p-4 rounded-2xl bg-white border border-stone-200 space-y-3">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div className="space-y-0.5">
-                          <div className="flex items-center gap-1.5">
-                            <Mail className="w-3.5 h-3.5 text-[#8B6914] shrink-0" />
-                            <p className="text-xs font-extrabold text-stone-900">
-                              Masa Aktif &amp; Auto-Arsip Data (Email / Google Drive)
-                            </p>
-                          </div>
-                          <p className="text-[11px] text-stone-500">
-                            Atur email atau Webhook Google Drive tujuan agar 4 file arsip (Daftar Tamu CSV, Buku Kas Kado CSV, Buku Ucapan HTML, Backup JSON) terkirim otomatis saat masa aktif berakhir, atau kirim manual kapan saja.
-                          </p>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                          {state.settings.subscriptionExpiresAt && (
-                            <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
-                              Aktif s/d {new Date(state.settings.subscriptionExpiresAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
-                            </span>
-                          )}
-                          {state.settings.archiveExportedAt && (
-                            <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-                              Arsip terakhir: {new Date(state.settings.archiveExportedAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <div>
-                          <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                            Email Penerima Arsip Otomatis
-                          </label>
-                          <input
-                            type="email"
-                            value={archiveTargetEmail}
-                            onChange={(e) => setArchiveTargetEmail(e.target.value)}
-                            placeholder="nama@email.com"
-                            className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:bg-white text-xs font-medium text-stone-900 outline-none focus:border-[#B68D40]"
-                          />
-                        </div>
-                        {(!isSuperadmin || isDemoSandbox) && (
-                          <div>
-                            <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                              Webhook Google Drive Pribadi (Opsional)
-                            </label>
-                            <input
-                              type="url"
-                              value={autoArchiveDraft.googleDriveWebhookUrl || ''}
-                              onChange={(e) =>
-                                setAutoArchiveDraft((prev) => ({
-                                  ...prev,
-                                  googleDriveWebhookUrl: e.target.value,
-                                  sendViaGoogleDrive: Boolean(e.target.value.trim()),
-                                }))
-                              }
-                              placeholder="https://script.google.com/macros/s/.../exec"
-                              className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:bg-white text-xs font-mono text-stone-900 outline-none focus:border-[#B68D40]"
-                            />
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        {(!isSuperadmin || isDemoSandbox) && (
-                          <button
-                            type="button"
-                            disabled={isSavingAutoArchive}
-                            onClick={() => handleSaveAutoArchiveConfig()}
-                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FAF3E3] hover:bg-[#F3E5C8] disabled:opacity-50 text-[#8B6914] border border-[#D4AF37]/50 font-bold text-xs cursor-pointer transition-colors shrink-0"
-                          >
-                            <Save className="w-3.5 h-3.5 shrink-0" />
-                            <span>{isSavingAutoArchive ? 'Menyimpan...' : 'Simpan Tujuan Auto-Arsip'}</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={isArchivingWorkspace}
-                          onClick={() => handleWorkspaceArchiveRequest(false)}
-                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white font-bold text-xs cursor-pointer transition-colors shrink-0"
-                        >
-                          <Send className="w-3.5 h-3.5 shrink-0" />
-                          <span>
-                            {isArchivingWorkspace
-                              ? 'Memproses...'
-                              : autoArchiveDraft.sendViaGoogleDrive &&
-                                  autoArchiveDraft.googleDriveWebhookUrl
-                                ? 'Kirim Arsip Sekarang (Email & Drive)'
-                                : 'Kirim Arsip Sekarang ke Email'}
-                          </span>
-                        </button>
-                        {activeWorkspaceClientId &&
-                          activeWorkspaceClientId !== 'client-utama' &&
-                          !isDemoSandbox && (
-                            <button
-                              type="button"
-                              disabled={isArchivingWorkspace}
-                              onClick={() =>
-                                setConfirmDialog({
-                                  title: 'Tutup Acara, Kirim Arsip & Kosongkan Slot?',
-                                  message: `Seluruh arsip acara ini akan dikirim dulu ke ${archiveTargetEmail.trim() || 'tujuan arsip'}. Setelah arsip terkirim, data & login klien di server akan dibersihkan otomatis untuk mengosongkan slot EO Anda.`,
-                                  confirmLabel: 'Kirim Arsip & Kosongkan Slot',
-                                  variant: 'danger',
-                                  onConfirm: () => handleWorkspaceArchiveRequest(true),
-                                })
-                              }
-                              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 disabled:opacity-50 text-rose-700 border border-rose-200 font-bold text-xs cursor-pointer transition-colors shrink-0"
-                            >
-                              <span>Tutup &amp; Kosongkan Slot</span>
-                            </button>
-                          )}
-                      </div>
-
-                      {archiveResultBanner && (
                         <div
-                          className={`px-3 py-2 rounded-xl text-[11px] font-medium border space-y-1 ${
-                            archiveResultBanner.ok
-                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                              : 'bg-rose-50 text-rose-700 border-rose-200'
-                          }`}
+                          className="bg-white rounded-2xl border border-stone-200 shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto"
+                          onClick={(e) => e.stopPropagation()}
                         >
-                          <p>{archiveResultBanner.message}</p>
-                          {archiveResultBanner.driveFolderUrl && (
-                            <a
-                              href={archiveResultBanner.driveFolderUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 font-bold underline text-emerald-900"
-                            >
-                              <span>Buka Folder Google Drive &rarr;</span>
-                            </a>
+                          {/* MODAL 1: EDIT TARIF & KUOTA GLOBAL */}
+                          {activePlanSettingModal === 'pricing' && (
+                            <div className="p-4 sm:p-5 space-y-4">
+                              <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-3">
+                                <div className="flex items-center gap-1.5">
+                                  <ShieldCheck className="w-4 h-4 text-[#8B6914]" />
+                                  <h4 className="font-extrabold text-sm text-stone-900">
+                                    Ubah Tarif &amp; Kuota Global
+                                  </h4>
+                                  <InfoTooltip text="Perubahan akan diverifikasi via pop-up approval sebelum diterapkan ke Landing Page, Dashboard, & Mayar." />
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setPlanConfigDraft({ ...DEFAULT_PLAN_CATALOG_CONFIG })}
+                                    className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-[11px] cursor-pointer"
+                                  >
+                                    Default
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label="Tutup"
+                                    onClick={() => setActivePlanSettingModal(null)}
+                                    className="p-1.5 rounded-lg text-stone-500 hover:bg-stone-100 cursor-pointer"
+                                  >
+                                    <X className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className="p-3 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2">
+                                  <p className="text-[11px] font-extrabold text-stone-800">Gratis</p>
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <div>
+                                      <label className="block text-[10px] font-bold text-stone-600 mb-0.5">Hari</label>
+                                      <input type="number" min={1} max={90} value={planConfigDraft.freeTrialDays} onChange={(e) => setPlanConfigDraft((p) => ({ ...p, freeTrialDays: Math.max(1, Number(e.target.value) || 1) }))} className="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-bold" />
+                                    </div>
+                                    <div>
+                                      <label className="block text-[10px] font-bold text-stone-600 mb-0.5">Tamu</label>
+                                      <input type="number" min={5} max={500} value={planConfigDraft.freeMaxGuests} onChange={(e) => setPlanConfigDraft((p) => ({ ...p, freeMaxGuests: Math.max(5, Number(e.target.value) || 5) }))} className="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-bold" />
+                                    </div>
+                                    <div>
+                                      <label className="block text-[10px] font-bold text-stone-600 mb-0.5">Foto</label>
+                                      <input type="number" min={1} max={50} value={planConfigDraft.freeMaxPhotos} onChange={(e) => setPlanConfigDraft((p) => ({ ...p, freeMaxPhotos: Math.max(1, Number(e.target.value) || 1) }))} className="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-bold" />
+                                    </div>
+                                    <div>
+                                      <label className="block text-[10px] font-bold text-stone-600 mb-0.5">Tema</label>
+                                      <input type="number" min={1} max={31} value={planConfigDraft.freeBasicThemes} onChange={(e) => setPlanConfigDraft((p) => ({ ...p, freeBasicThemes: Math.max(1, Number(e.target.value) || 1) }))} className="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-bold" />
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div className="p-3 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2">
+                                  <p className="text-[11px] font-extrabold text-[#8B6914]">Personal</p>
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <div>
+                                      <label className="block text-[10px] font-bold text-stone-600 mb-0.5">Harian (Rp)</label>
+                                      <input type="number" min={500} step={500} value={planConfigDraft.personalDailyPrice} onChange={(e) => setPlanConfigDraft((p) => ({ ...p, personalDailyPrice: Math.max(500, Number(e.target.value) || 500) }))} className="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-bold" />
+                                    </div>
+                                    <div>
+                                      <label className="block text-[10px] font-bold text-stone-600 mb-0.5">Min. Hari</label>
+                                      <input type="number" min={1} max={90} value={planConfigDraft.personalMinDays} onChange={(e) => setPlanConfigDraft((p) => ({ ...p, personalMinDays: Math.max(1, Number(e.target.value) || 1) }))} className="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-bold" />
+                                    </div>
+                                    <div>
+                                      <label className="block text-[10px] font-bold text-stone-600 mb-0.5">Bulanan (Rp)</label>
+                                      <input type="number" min={10000} step={1000} value={planConfigDraft.personalMonthlyPrice} onChange={(e) => setPlanConfigDraft((p) => ({ ...p, personalMonthlyPrice: Math.max(10000, Number(e.target.value) || 10000) }))} className="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-bold" />
+                                    </div>
+                                    <div>
+                                      <label className="block text-[10px] font-bold text-stone-600 mb-0.5">Diskon Thn (%)</label>
+                                      <input type="number" min={0} max={60} value={planConfigDraft.personalYearlyDiscountPct} onChange={(e) => setPlanConfigDraft((p) => ({ ...p, personalYearlyDiscountPct: Math.min(60, Math.max(0, Number(e.target.value) || 0)) }))} className="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-bold" />
+                                    </div>
+                                  </div>
+                                  <p className="text-[10px] text-stone-500">
+                                    Thn: <strong>Rp {computeYearlyTotal(planConfigDraft.personalMonthlyPrice, planConfigDraft.personalYearlyDiscountPct).toLocaleString('id-ID')}</strong>
+                                  </p>
+                                </div>
+
+                                <div className="p-3 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2">
+                                  <p className="text-[11px] font-extrabold text-stone-900">Business</p>
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <div>
+                                      <label className="block text-[10px] font-bold text-stone-600 mb-0.5">Harian (Rp)</label>
+                                      <input type="number" min={1000} step={1000} value={planConfigDraft.businessDailyPrice} onChange={(e) => setPlanConfigDraft((p) => ({ ...p, businessDailyPrice: Math.max(1000, Number(e.target.value) || 1000) }))} className="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-bold" />
+                                    </div>
+                                    <div>
+                                      <label className="block text-[10px] font-bold text-stone-600 mb-0.5">Maks. Acara</label>
+                                      <input type="number" min={1} max={100} value={planConfigDraft.businessMaxEvents} onChange={(e) => setPlanConfigDraft((p) => ({ ...p, businessMaxEvents: Math.max(1, Number(e.target.value) || 1) }))} className="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-bold" />
+                                    </div>
+                                    <div>
+                                      <label className="block text-[10px] font-bold text-stone-600 mb-0.5">Bulanan (Rp)</label>
+                                      <input type="number" min={20000} step={1000} value={planConfigDraft.businessMonthlyPrice} onChange={(e) => setPlanConfigDraft((p) => ({ ...p, businessMonthlyPrice: Math.max(20000, Number(e.target.value) || 20000) }))} className="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-bold" />
+                                    </div>
+                                    <div>
+                                      <label className="block text-[10px] font-bold text-stone-600 mb-0.5">Diskon Thn (%)</label>
+                                      <input type="number" min={0} max={60} value={planConfigDraft.businessYearlyDiscountPct} onChange={(e) => setPlanConfigDraft((p) => ({ ...p, businessYearlyDiscountPct: Math.min(60, Math.max(0, Number(e.target.value) || 0)) }))} className="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-bold" />
+                                    </div>
+                                  </div>
+                                  <p className="text-[10px] text-stone-500">
+                                    Thn: <strong>Rp {computeYearlyTotal(planConfigDraft.businessMonthlyPrice, planConfigDraft.businessYearlyDiscountPct).toLocaleString('id-ID')}</strong>
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
+                                <button type="button" onClick={() => setActivePlanSettingModal(null)} className="px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs cursor-pointer">
+                                  Batal
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isSavingPlanConfig}
+                                  onClick={() => {
+                                    const normalized = normalizePlanCatalogConfig(planConfigDraft);
+                                    setConfirmDialog({
+                                      title: 'Setujui Perubahan Tarif & Kuota?',
+                                      message: `Gratis ${normalized.freeTrialDays} hr (${normalized.freeMaxGuests} tamu) • Personal Rp ${normalized.personalDailyPrice.toLocaleString('id-ID')}/hr & Rp ${normalized.personalMonthlyPrice.toLocaleString('id-ID')}/bln • Business Rp ${normalized.businessDailyPrice.toLocaleString('id-ID')}/hr & Rp ${normalized.businessMonthlyPrice.toLocaleString('id-ID')}/bln (${normalized.businessMaxEvents} acara).`,
+                                      confirmLabel: 'Setujui & Simpan',
+                                      onConfirm: async () => {
+                                        setIsSavingPlanConfig(true);
+                                        try {
+                                          const nextSettings: WeddingSettings = {
+                                            ...state.settings,
+                                            ...settingsForm,
+                                            planCatalogConfig: normalized,
+                                            updatedBy: adminUser.username,
+                                          };
+                                          setPlanConfigDraft(normalized);
+                                          setSettingsFormInternal(nextSettings);
+                                          await commitImmediateSettings(nextSettings);
+                                          setActivePlanSettingModal(null);
+                                          showToast('Tarif & kuota global tersimpan ke Cloud.');
+                                        } finally {
+                                          setIsSavingPlanConfig(false);
+                                        }
+                                      },
+                                    });
+                                  }}
+                                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-extrabold text-xs cursor-pointer"
+                                >
+                                  <Save className="w-3.5 h-3.5" />
+                                  <span>Simpan</span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* MODAL 2: EDIT EMAIL SISTEM */}
+                          {activePlanSettingModal === 'email' && (
+                            <div className="p-4 sm:p-5 space-y-4">
+                              <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-3">
+                                <div className="flex items-center gap-1.5">
+                                  <Mail className="w-4 h-4 text-[#8B6914]" />
+                                  <h4 className="font-extrabold text-sm text-stone-900">
+                                    Ubah Email Sistem
+                                  </h4>
+                                  <InfoTooltip text="Pengirim (EMAIL_FROM / EMAIL_SUPPORT_FROM) & API Key dikunci di Vercel Env. Di sini hanya atur saklar & pesan auto-reply." />
+                                </div>
+                                <button type="button" aria-label="Tutup" onClick={() => setActivePlanSettingModal(null)} className="p-1.5 rounded-lg text-stone-500 hover:bg-stone-100 cursor-pointer">
+                                  <X className="w-4 h-4" />
+                                </button>
+                              </div>
+
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="p-3 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2">
+                                  <p className="text-[11px] font-extrabold text-stone-800">Kanal no-reply (Env Server)</p>
+                                  <label className="flex items-center gap-2 text-xs text-stone-700 cursor-pointer">
+                                    <input type="checkbox" checked={emailRoutingDraft.enableOtpEmails} onChange={(e) => setEmailRoutingDraft((p) => ({ ...p, enableOtpEmails: e.target.checked }))} className="accent-stone-900" />
+                                    <span>OTP &amp; Reset Password</span>
+                                  </label>
+                                  <label className="flex items-center gap-2 text-xs text-stone-700 cursor-pointer">
+                                    <input type="checkbox" checked={emailRoutingDraft.enablePaymentReceipts} onChange={(e) => setEmailRoutingDraft((p) => ({ ...p, enablePaymentReceipts: e.target.checked }))} className="accent-stone-900" />
+                                    <span>Struk Pembayaran Lunas</span>
+                                  </label>
+                                  <label className="flex items-center gap-2 text-xs text-stone-700 cursor-pointer">
+                                    <input type="checkbox" checked={emailRoutingDraft.enableArchiveEmails} onChange={(e) => setEmailRoutingDraft((p) => ({ ...p, enableArchiveEmails: e.target.checked }))} className="accent-stone-900" />
+                                    <span>File Arsip Expired</span>
+                                  </label>
+                                </div>
+
+                                <div className="p-3 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2">
+                                  <p className="text-[11px] font-extrabold text-[#8B6914]">Kanal support (Env Server)</p>
+                                  <div>
+                                    <label className="block text-[10px] font-bold text-stone-600 mb-0.5">Forward Tiket ke</label>
+                                    <input type="email" value={emailRoutingDraft.supportForwardToEmail || ''} onChange={(e) => setEmailRoutingDraft((p) => ({ ...p, supportForwardToEmail: e.target.value }))} placeholder="support@meplan.biz.id" className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs" />
+                                  </div>
+                                  <label className="flex items-center gap-2 text-xs text-stone-700 cursor-pointer">
+                                    <input type="checkbox" checked={emailRoutingDraft.enableSupportAutoReply} onChange={(e) => setEmailRoutingDraft((p) => ({ ...p, enableSupportAutoReply: e.target.checked }))} className="accent-[#8B6914]" />
+                                    <span>Auto-Reply Tiket &amp; Enterprise</span>
+                                  </label>
+                                </div>
+                              </div>
+
+                              <div>
+                                <label className="block text-[11px] font-bold text-stone-700 mb-1">Pesan Auto-Reply Support</label>
+                                <textarea rows={3} value={emailRoutingDraft.supportAutoReplyMessage || ''} onChange={(e) => setEmailRoutingDraft((p) => ({ ...p, supportAutoReplyMessage: e.target.value }))} className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs" />
+                              </div>
+
+                              <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
+                                <button type="button" onClick={() => setActivePlanSettingModal(null)} className="px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs cursor-pointer">
+                                  Batal
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isSavingEmailRouting}
+                                  onClick={() => {
+                                    const normalized = normalizeClientEmailConfig(emailRoutingDraft);
+                                    setConfirmDialog({
+                                      title: 'Setujui Perubahan Email Sistem?',
+                                      message: `no-reply: OTP(${normalized.enableOtpEmails ? 'On' : 'Off'}), Struk(${normalized.enablePaymentReceipts ? 'On' : 'Off'}), Arsip(${normalized.enableArchiveEmails ? 'On' : 'Off'}) • support: Auto-Reply(${normalized.enableSupportAutoReply ? 'On' : 'Off'}) → ${normalized.supportForwardToEmail || 'support@meplan.biz.id'}.`,
+                                      confirmLabel: 'Setujui & Simpan',
+                                      onConfirm: async () => {
+                                        await handleSaveEmailRoutingConfig();
+                                        setActivePlanSettingModal(null);
+                                      },
+                                    });
+                                  }}
+                                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-extrabold text-xs cursor-pointer"
+                                >
+                                  <Save className="w-3.5 h-3.5" />
+                                  <span>Simpan</span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* MODAL 2B: UJI KIRIM EMAIL LIVE */}
+                          {activePlanSettingModal === 'email_test' && (
+                            <div className="p-4 sm:p-5 space-y-3.5 max-w-md mx-auto">
+                              <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-2.5">
+                                <div className="flex items-center gap-1.5">
+                                  <Send className="w-4 h-4 text-[#8B6914]" />
+                                  <h4 className="font-extrabold text-sm text-stone-900">Uji Kirim Email</h4>
+                                </div>
+                                <button type="button" aria-label="Tutup" onClick={() => setActivePlanSettingModal(null)} className="p-1.5 rounded-lg text-stone-500 hover:bg-stone-100 cursor-pointer">
+                                  <X className="w-4 h-4" />
+                                </button>
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-bold text-stone-700 mb-1">Email Tujuan Tes</label>
+                                <input type="email" value={testEmailTarget} onChange={(e) => setTestEmailTarget(e.target.value)} placeholder="support@meplan.biz.id" className="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
+                              </div>
+                              <div className="grid grid-cols-3 gap-2">
+                                <button type="button" disabled={isSendingTestEmail} onClick={() => handleSendTestEmail('no-reply-otp')} className="py-2 px-2 rounded-xl bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-stone-800 font-bold text-xs cursor-pointer">
+                                  OTP
+                                </button>
+                                <button type="button" disabled={isSendingTestEmail} onClick={() => handleSendTestEmail('no-reply-receipt')} className="py-2 px-2 rounded-xl bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-stone-800 font-bold text-xs cursor-pointer">
+                                  Struk
+                                </button>
+                                <button type="button" disabled={isSendingTestEmail} onClick={() => handleSendTestEmail('support-autoreply')} className="py-2 px-2 rounded-xl bg-[#FAF3E3] hover:bg-[#F3E5C8] disabled:opacity-50 text-[#8B6914] border border-[#D4AF37]/40 font-bold text-xs cursor-pointer">
+                                  Support
+                                </button>
+                              </div>
+                              {testEmailFeedback && (
+                                <div className={`px-3 py-2 rounded-xl text-[11px] font-medium border ${testEmailFeedback.ok ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`}>
+                                  {testEmailFeedback.text}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* MODAL 3: EDIT AUTO-ARSIP EXPIRED */}
+                          {activePlanSettingModal === 'archive' && (
+                            <div className="p-4 sm:p-5 space-y-4">
+                              <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-3">
+                                <div className="flex items-center gap-1.5">
+                                  <Clock className="w-4 h-4 text-[#8B6914]" />
+                                  <h4 className="font-extrabold text-sm text-stone-900">
+                                    Ubah Auto-Arsip Expired
+                                  </h4>
+                                  <InfoTooltip text="Cron harian 08:00 WIB. Kirim otomatis 4 file arsip via Email &/atau Google Drive saat paket klien expired." />
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <label className="inline-flex items-center gap-1.5 text-xs font-extrabold text-stone-800 cursor-pointer">
+                                    <input type="checkbox" checked={autoArchiveDraft.enabled} onChange={(e) => setAutoArchiveDraft((p) => ({ ...p, enabled: e.target.checked }))} className="accent-stone-900" />
+                                    <span>Aktif</span>
+                                  </label>
+                                  <button type="button" aria-label="Tutup" onClick={() => setActivePlanSettingModal(null)} className="p-1.5 rounded-lg text-stone-500 hover:bg-stone-100 cursor-pointer">
+                                    <X className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="p-3 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2">
+                                  <label className="flex items-center justify-between gap-2 text-xs font-extrabold text-stone-900 cursor-pointer">
+                                    <span>Email Otomatis</span>
+                                    <input type="checkbox" checked={autoArchiveDraft.sendViaEmail} onChange={(e) => setAutoArchiveDraft((p) => ({ ...p, sendViaEmail: e.target.checked }))} className="accent-[#8B6914]" />
+                                  </label>
+                                  <div>
+                                    <label className="block text-[10px] font-bold text-stone-600 mb-0.5">CC Admin (Opsional)</label>
+                                    <input type="email" value={autoArchiveDraft.ccAdminEmail || ''} onChange={(e) => setAutoArchiveDraft((p) => ({ ...p, ccAdminEmail: e.target.value }))} placeholder="support@meplan.biz.id" className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs" />
+                                  </div>
+                                </div>
+
+                                <div className="p-3 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2">
+                                  <label className="flex items-center justify-between gap-2 text-xs font-extrabold text-stone-900 cursor-pointer">
+                                    <span className="inline-flex items-center gap-1">
+                                      <span>Google Drive</span>
+                                      <InfoTooltip text="Tempel URL Web App dari Google Apps Script agar folder & 4 file arsip otomatis tersimpan ke Drive." />
+                                    </span>
+                                    <input type="checkbox" checked={autoArchiveDraft.sendViaGoogleDrive} onChange={(e) => setAutoArchiveDraft((p) => ({ ...p, sendViaGoogleDrive: e.target.checked }))} className="accent-[#8B6914]" />
+                                  </label>
+                                  <div className="grid grid-cols-3 gap-1.5">
+                                    <div className="col-span-1">
+                                      <label className="block text-[10px] font-bold text-stone-600 mb-0.5">Folder</label>
+                                      <input type="text" value={autoArchiveDraft.googleDriveFolderLabel || 'Arsip MEPlan'} onChange={(e) => setAutoArchiveDraft((p) => ({ ...p, googleDriveFolderLabel: e.target.value }))} className="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white text-xs" />
+                                    </div>
+                                    <div className="col-span-2">
+                                      <label className="block text-[10px] font-bold text-stone-600 mb-0.5">Webhook URL</label>
+                                      <input type="url" value={autoArchiveDraft.googleDriveWebhookUrl || ''} onChange={(e) => setAutoArchiveDraft((p) => ({ ...p, googleDriveWebhookUrl: e.target.value }))} placeholder="https://script.google.com/macros/s/..." className="w-full px-2 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-mono" />
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                                          navigator.clipboard.writeText(GOOGLE_DRIVE_APPS_SCRIPT_TEMPLATE);
+                                          showToast('Script Google Drive disalin!');
+                                        }
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-[#FAF3E3] border border-[#D4AF37]/40 text-[#8B6914] font-bold text-[10px] cursor-pointer"
+                                    >
+                                      <Copy className="w-3 h-3" />
+                                      <span>Salin Script</span>
+                                    </button>
+                                    <button type="button" onClick={() => setShowDriveScriptGuide((p) => !p)} className="text-[10px] font-bold text-stone-600 underline cursor-pointer">
+                                      {showDriveScriptGuide ? 'Tutup' : 'Lihat Script'}
+                                    </button>
+                                  </div>
+                                  {showDriveScriptGuide && (
+                                    <pre className="p-2 rounded-lg bg-stone-950 text-stone-200 text-[10px] font-mono overflow-x-auto max-h-36">
+                                      {GOOGLE_DRIVE_APPS_SCRIPT_TEMPLATE}
+                                    </pre>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-3 gap-2">
+                                <div>
+                                  <label className="block text-[10px] font-bold text-stone-600 mb-0.5">Pengingat (H-)</label>
+                                  <input type="number" min={1} max={30} value={autoArchiveDraft.remindBeforeDays} onChange={(e) => setAutoArchiveDraft((p) => ({ ...p, remindBeforeDays: Math.max(1, Number(e.target.value) || 3) }))} className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold" />
+                                </div>
+                                <div>
+                                  <label className="block text-[10px] font-bold text-stone-600 mb-0.5">Tenggang (Hr)</label>
+                                  <input type="number" min={0} max={90} value={autoArchiveDraft.gracePeriodDays} onChange={(e) => setAutoArchiveDraft((p) => ({ ...p, gracePeriodDays: Math.max(0, Number(e.target.value) || 0) }))} className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold" />
+                                </div>
+                                <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-50 border border-stone-200 cursor-pointer self-end h-[34px]" title="Hapus data & login klien otomatis setelah arsip terkirim & lewat masa tenggang (Client Utama aman)">
+                                  <input type="checkbox" checked={autoArchiveDraft.autoPurgeAfterDelivery} onChange={(e) => setAutoArchiveDraft((p) => ({ ...p, autoPurgeAfterDelivery: e.target.checked }))} className="accent-rose-600" />
+                                  <span className="text-[11px] font-bold text-stone-700 truncate">Auto-Hapus</span>
+                                </label>
+                              </div>
+
+                              <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
+                                <button type="button" onClick={() => setActivePlanSettingModal(null)} className="px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs cursor-pointer">
+                                  Batal
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isSavingAutoArchive}
+                                  onClick={() => {
+                                    const normalized = normalizeAutoArchiveConfig(autoArchiveDraft);
+                                    setConfirmDialog({
+                                      title: 'Setujui Perubahan Auto-Arsip?',
+                                      message: `Status: ${normalized.enabled ? 'Aktif' : 'Nonaktif'} • Email: ${normalized.sendViaEmail ? 'On' : 'Off'} • Google Drive: ${normalized.sendViaGoogleDrive ? 'On' : 'Off'} • Tenggang ${normalized.gracePeriodDays} hr • Auto-Hapus: ${normalized.autoPurgeAfterDelivery ? 'Aktif' : 'Off'}.`,
+                                      confirmLabel: 'Setujui & Simpan',
+                                      onConfirm: async () => {
+                                        await handleSaveAutoArchiveConfig(normalized);
+                                        setActivePlanSettingModal(null);
+                                      },
+                                    });
+                                  }}
+                                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-extrabold text-xs cursor-pointer"
+                                >
+                                  <Save className="w-3.5 h-3.5" />
+                                  <span>Simpan</span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* MODAL 4: EDIT WHITE-LABEL BRAND EO */}
+                          {activePlanSettingModal === 'whitelabel' && (
+                            <div className="p-4 sm:p-5 space-y-3.5 max-w-md mx-auto">
+                              <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-2.5">
+                                <h4 className="font-extrabold text-sm text-stone-900">Ubah Brand White-Label EO</h4>
+                                <button type="button" aria-label="Tutup" onClick={() => setActivePlanSettingModal(null)} className="p-1.5 rounded-lg text-stone-500 hover:bg-stone-100 cursor-pointer">
+                                  <X className="w-4 h-4" />
+                                </button>
+                              </div>
+                              <div className="space-y-2.5">
+                                <div>
+                                  <label className="block text-[11px] font-bold text-stone-700 mb-1">Nama EO / Brand</label>
+                                  <input type="text" value={whiteLabelBrandNameInput} onChange={(e) => setWhiteLabelBrandNameInput(e.target.value)} placeholder="Contoh: Royal Wedding Organizer" className="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
+                                </div>
+                                <div>
+                                  <label className="block text-[11px] font-bold text-stone-700 mb-1">Website / Instagram EO</label>
+                                  <input type="url" value={whiteLabelBrandUrlInput} onChange={(e) => setWhiteLabelBrandUrlInput(e.target.value)} placeholder="https://instagram.com/..." className="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs font-mono" />
+                                </div>
+                              </div>
+                              <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
+                                <button type="button" onClick={() => setActivePlanSettingModal(null)} className="px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs cursor-pointer">Batal</button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nextName = whiteLabelBrandNameInput.trim();
+                                    const nextUrl = whiteLabelBrandUrlInput.trim();
+                                    setConfirmDialog({
+                                      title: 'Setujui Perubahan Brand EO?',
+                                      message: `Brand footer undangan akan diubah menjadi "${nextName || 'Default MEPlan'}" (${nextUrl || '-'}).`,
+                                      confirmLabel: 'Setujui & Simpan',
+                                      onConfirm: async () => {
+                                        const nextSettings: WeddingSettings = { ...state.settings, ...settingsForm, updatedBy: adminUser.username };
+                                        (nextSettings as any).whiteLabelBrandName = nextName;
+                                        (nextSettings as any).whiteLabelBrandUrl = nextUrl;
+                                        setSettingsFormInternal(nextSettings);
+                                        await commitImmediateSettings(nextSettings);
+                                        setActivePlanSettingModal(null);
+                                        showToast('White-Label EO tersimpan.');
+                                      },
+                                    });
+                                  }}
+                                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-extrabold text-xs cursor-pointer"
+                                >
+                                  <Save className="w-3.5 h-3.5" />
+                                  <span>Simpan</span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* MODAL 5: EDIT TUJUAN ARSIP WORKSPACE / KLIEN */}
+                          {activePlanSettingModal === 'client_archive' && (
+                            <div className="p-4 sm:p-5 space-y-3.5 max-w-md mx-auto">
+                              <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-2.5">
+                                <h4 className="font-extrabold text-sm text-stone-900">Ubah Tujuan Arsip Data</h4>
+                                <button type="button" aria-label="Tutup" onClick={() => setActivePlanSettingModal(null)} className="p-1.5 rounded-lg text-stone-500 hover:bg-stone-100 cursor-pointer">
+                                  <X className="w-4 h-4" />
+                                </button>
+                              </div>
+                              <div className="space-y-2.5">
+                                <div>
+                                  <label className="block text-[11px] font-bold text-stone-700 mb-1">Email Penerima Arsip</label>
+                                  <input type="email" value={archiveTargetEmail} onChange={(e) => setArchiveTargetEmail(e.target.value)} placeholder="nama@email.com" className="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
+                                </div>
+                                {(!isSuperadmin || isDemoSandbox) && (
+                                  <div>
+                                    <label className="block text-[11px] font-bold text-stone-700 mb-1">Webhook Google Drive (Opsional)</label>
+                                    <input type="url" value={autoArchiveDraft.googleDriveWebhookUrl || ''} onChange={(e) => setAutoArchiveDraft((p) => ({ ...p, googleDriveWebhookUrl: e.target.value, sendViaGoogleDrive: Boolean(e.target.value.trim()) }))} placeholder="https://script.google.com/macros/s/..." className="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs font-mono" />
+                                  </div>
+                                )}
+                              </div>
+                              <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
+                                <button type="button" onClick={() => setActivePlanSettingModal(null)} className="px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs cursor-pointer">Batal</button>
+                                <button
+                                  type="button"
+                                  disabled={isSavingAutoArchive}
+                                  onClick={() => {
+                                    setConfirmDialog({
+                                      title: 'Setujui Tujuan Arsip Baru?',
+                                      message: `Arsip otomatis akan dikirim ke ${archiveTargetEmail.trim() || '(belum diisi)'}${autoArchiveDraft.googleDriveWebhookUrl ? ' + Google Drive' : ''}.`,
+                                      confirmLabel: 'Setujui & Simpan',
+                                      onConfirm: async () => {
+                                        await handleSaveAutoArchiveConfig();
+                                        setActivePlanSettingModal(null);
+                                      },
+                                    });
+                                  }}
+                                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-extrabold text-xs cursor-pointer"
+                                >
+                                  <Save className="w-3.5 h-3.5" />
+                                  <span>Simpan</span>
+                                </button>
+                              </div>
+                            </div>
                           )}
                         </div>
-                      )}
-                    </div>
+                      </div>
+                    )}
 
                     {/* Toggle Harian / Bulanan / Tahunan */}
                     <div className="space-y-3 pt-1">
