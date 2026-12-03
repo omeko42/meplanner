@@ -565,15 +565,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [commentAuditSearch, setCommentAuditSearch] = useState('');
   const isPanitia = adminUser.role === 'PANITIA';
   const lowerAdminUsername = (adminUser.username || '').trim().toLowerCase();
-  const lowerAdminEmail = (adminUser.email || '').trim().toLowerCase();
-  const isSuperadmin =
-    adminUser.role === 'SUPERADMIN' ||
-    lowerAdminUsername === 'superadmin' ||
-    lowerAdminUsername === 'omeko42' ||
-    lowerAdminUsername === 'agungkrisdianto98@gmail.com' ||
-    lowerAdminUsername === 'e98.bisnis@gmail.com' ||
-    lowerAdminEmail === 'agungkrisdianto98@gmail.com' ||
-    lowerAdminEmail === 'e98.bisnis@gmail.com';
+  // Strictly respect the signed-in session role so logging in via Google as
+  // "Klien / Mempelai" renders a genuine Client experience without Superadmin menus.
+  const isSuperadmin = adminUser.role === 'SUPERADMIN';
   const isDemoSandbox =
     String(adminUser.id || '').startsWith('demo_mgr_') ||
     lowerAdminUsername.startsWith('demo_');
@@ -843,6 +837,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [guestFormatFilter, setGuestFormatFilter] = useState<
     'ALL' | 'Cetak Tebal' | 'Cetak Biasa' | 'Online'
   >('ALL');
+  const [guestSortBy, setGuestSortBy] = useState<
+    'DEFAULT' | 'NAME' | 'CODE' | 'PAX' | 'PRIORITY' | 'FORMAT' | 'RSVP'
+  >('DEFAULT');
+  const [guestSortDir, setGuestSortDir] = useState<'ASC' | 'DESC'>('ASC');
   const [editingGuest, setEditingGuest] = useState<Partial<WeddingGuest> | null>(null);
   const [waPreviewGuest, setWaPreviewGuest] = useState<WeddingGuest | null>(null);
   const [waModalMode, setWaModalMode] = useState<'preview' | 'global'>('preview');
@@ -1098,7 +1096,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   }, [state.guests]);
 
   const filteredGuests = useMemo(() => {
-    return state.guests.filter((g) => {
+    const filtered = state.guests.filter((g) => {
       if (guestTypeFilter !== 'ALL' && g.guestType !== guestTypeFilter) return false;
       if (guestPriorityFilter !== 'ALL' && g.priority !== guestPriorityFilter) return false;
       if (guestRsvpFilter === 'HADIR_QR') {
@@ -1144,6 +1142,52 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       }
       return true;
     });
+
+    const dir = guestSortDir === 'ASC' ? 1 : -1;
+    if (guestSortBy === 'DEFAULT') {
+      return guestSortDir === 'DESC' ? [...filtered].reverse() : filtered;
+    }
+
+    const extractCodeNum = (code?: string) => {
+      const m = String(code || '').match(/(\d+)/);
+      return m ? Number(m[1]) : Number.MAX_SAFE_INTEGER;
+    };
+    const priorityRank = (p?: string) =>
+      p === 'P1 - VIP' ? 1 : p === 'P2 - Utama' ? 2 : 3;
+    const formatRank = (f?: string) => {
+      const norm = normalizeGuestFormat(f);
+      return norm === 'Cetak Tebal' ? 1 : norm === 'Cetak Biasa' ? 2 : 3;
+    };
+    const rsvpRank = (g: WeddingGuest) => {
+      if (g.attendanceStatus === 'Hadir di Lokasi') return 1;
+      if (g.rsvpStatus === 'Hadir') return 2;
+      if (g.rsvpStatus === 'Masih Ragu') return 3;
+      if (g.rsvpStatus === 'Belum Konfirmasi') return 4;
+      return 5;
+    };
+
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      if (guestSortBy === 'NAME') {
+        cmp = a.guestName.localeCompare(b.guestName, 'id', { sensitivity: 'base' });
+      } else if (guestSortBy === 'CODE') {
+        const na = extractCodeNum(a.invitationCode);
+        const nb = extractCodeNum(b.invitationCode);
+        cmp = na !== nb ? na - nb : String(a.invitationCode || '').localeCompare(String(b.invitationCode || ''));
+      } else if (guestSortBy === 'PAX') {
+        cmp = (Number(a.pax) || 1) - (Number(b.pax) || 1);
+      } else if (guestSortBy === 'PRIORITY') {
+        cmp = priorityRank(a.priority) - priorityRank(b.priority);
+      } else if (guestSortBy === 'FORMAT') {
+        cmp = formatRank(a.invitationFormat) - formatRank(b.invitationFormat);
+      } else if (guestSortBy === 'RSVP') {
+        cmp = rsvpRank(a) - rsvpRank(b);
+      }
+      if (cmp === 0) {
+        cmp = a.guestName.localeCompare(b.guestName, 'id', { sensitivity: 'base' });
+      }
+      return cmp * dir;
+    });
   }, [
     state.guests,
     state.settings.activeClientId,
@@ -1152,6 +1196,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     guestRsvpFilter,
     guestFormatFilter,
     guestSearch,
+    guestSortBy,
+    guestSortDir,
   ]);
 
   // ============================================================================
@@ -6796,41 +6842,31 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 id: 'settings' as AdminModuleTab,
                 key: 'settings',
                 label: 'Pengaturan',
-                title: 'Pengaturan Konten Undangan, Tema, Jadwal, dan Akun',
+                title: 'Pengaturan Konten Undangan, Tema, Jadwal, Database & Akun',
                 icon: Settings,
                 isActive:
-                  activeTab === 'settings' && settingsMenuTab !== 'database',
+                  activeTab === 'settings' && settingsMenuTab !== 'paket',
                 onSelect: () => {
                   setActiveTab('settings');
-                  if (settingsMenuTab === 'database') {
+                  if (settingsMenuTab === 'paket') {
                     setSettingsMenuTab('visibilitas');
                   }
                 },
               },
               {
                 id: 'settings' as AdminModuleTab,
-                key: 'data_cloud',
-                label: 'Sinkronisasi',
-                title: 'Status penyimpanan data, cadangan, dan riwayat aktivitas',
-                icon: FileSpreadsheet,
-                statusDot:
-                  errorAuditCount > 0
-                    ? 'error'
-                    : cloudSyncStatus === 'SYNCING' ||
-                      cloudSyncStatus === 'NEEDS_TABLE_SETUP'
-                    ? 'warning'
-                    : 'ok',
-                badge:
-                  errorAuditCount > 0
-                    ? 'Perlu Cek'
-                    : cloudSyncStatus === 'SYNCING'
-                    ? 'Menyimpan...'
-                    : 'Tersimpan',
+                key: 'plan_action',
+                label: isSuperadmin ? 'Set Plan' : 'Upgrade Plan',
+                title: isSuperadmin
+                  ? 'Atur & terapkan paket langganan untuk workspace ini'
+                  : 'Lihat kuota paket aktif & upgrade langganan MEPlan Anda',
+                icon: isSuperadmin ? Award : Sparkles,
+                badge: activePackageInfo.packageName.replace(/^Paket\s+/i, ''),
                 isActive:
-                  activeTab === 'settings' && settingsMenuTab === 'database',
+                  activeTab === 'settings' && settingsMenuTab === 'paket',
                 onSelect: () => {
                   setActiveTab('settings');
-                  setSettingsMenuTab('database');
+                  setSettingsMenuTab('paket');
                 },
               },
               ...(isSuperadmin
@@ -6922,20 +6958,20 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       {/* SUPABASE CLOUD SYNC & AUDIT / ERROR LOG MODAL */}
       {isCloudModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-3xl border-2 border-[#D4AF37]/60 shadow-2xl max-w-2xl w-full p-4 sm:p-6 space-y-4 max-h-[90vh] flex flex-col">
-            <div className="flex items-start justify-between gap-3 shrink-0">
-              <div>
-                <h3 className="font-serif font-bold text-base sm:text-lg text-stone-900">
-                  ☁️ Pusat Sinkronisasi Supabase &amp; Log Audit Sistem
+          <div className="bg-white rounded-3xl border-2 border-[#D4AF37]/60 shadow-2xl max-w-2xl w-full p-4 sm:p-6 space-y-4 max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="flex items-start justify-between gap-3 shrink-0 min-w-0">
+              <div className="min-w-0 flex-1">
+                <h3 className="font-serif font-bold text-base sm:text-lg text-stone-900 break-words">
+                  Pusat Sinkronisasi Supabase &amp; Log Audit Sistem
                 </h3>
-                <p className="text-xs text-stone-500 mt-0.5">
+                <p className="text-xs text-stone-500 mt-0.5 break-words">
                   Project ID: <code className="font-mono font-bold text-[#8B6914]">{SUPABASE_PROJECT_REF}</code> &bull; Mencatat seluruh aksi Tambah, Edit, Simpan, Hapus &amp; Error
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsCloudModalOpen(false)}
-                className="p-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-600"
+                className="p-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-600 shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -8637,6 +8673,69 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       },
                     ]}
                   />
+
+                  {/* Sort By + Direction Toggle (A→Z / Z→A / 0→9 / 9→0 / Custom) */}
+                  <div className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white p-0.5 shrink-0">
+                    <select
+                      aria-label="Urutkan daftar tamu berdasarkan"
+                      value={guestSortBy}
+                      onChange={(e) => {
+                        setGuestSortBy(
+                          e.target.value as
+                            | 'DEFAULT'
+                            | 'NAME'
+                            | 'CODE'
+                            | 'PAX'
+                            | 'PRIORITY'
+                            | 'FORMAT'
+                            | 'RSVP'
+                        );
+                        setGuestCurrentPage(1);
+                      }}
+                      className="pl-2.5 pr-1.5 py-1.5 rounded-lg bg-transparent text-xs font-semibold text-stone-700 focus:outline-none cursor-pointer"
+                    >
+                      <option value="DEFAULT">Urutan: Bawaan</option>
+                      <option value="NAME">Urut: Nama</option>
+                      <option value="CODE">Urut: Kode INV</option>
+                      <option value="PAX">Urut: Jumlah Pax</option>
+                      <option value="PRIORITY">Urut: Prioritas</option>
+                      <option value="FORMAT">Urut: Format Cetak</option>
+                      <option value="RSVP">Urut: Status RSVP</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGuestSortDir((d) => (d === 'ASC' ? 'DESC' : 'ASC'));
+                        setGuestCurrentPage(1);
+                      }}
+                      title={
+                        guestSortDir === 'ASC'
+                          ? 'Urutan Naik (klik untuk membalik urutan)'
+                          : 'Urutan Turun (klik untuk membalik urutan)'
+                      }
+                      className="px-2.5 py-1.5 rounded-lg bg-[#FAF3E3] hover:bg-[#F3E5C8] text-[#8B6914] border border-[#D4AF37]/40 text-[11px] font-extrabold whitespace-nowrap cursor-pointer transition-colors"
+                    >
+                      {guestSortBy === 'CODE' || guestSortBy === 'PAX'
+                        ? guestSortDir === 'ASC'
+                          ? '0 → 9'
+                          : '9 → 0'
+                        : guestSortBy === 'PRIORITY'
+                          ? guestSortDir === 'ASC'
+                            ? 'P1 → P3'
+                            : 'P3 → P1'
+                          : guestSortBy === 'FORMAT'
+                            ? guestSortDir === 'ASC'
+                              ? 'Cetak → Online'
+                              : 'Online → Cetak'
+                            : guestSortBy === 'RSVP'
+                              ? guestSortDir === 'ASC'
+                                ? 'Hadir → Belum'
+                                : 'Belum → Hadir'
+                              : guestSortDir === 'ASC'
+                                ? 'A → Z'
+                                : 'Z → A'}
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -8864,15 +8963,43 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       ).sort((a, b) => a - b);
 
                       const isGuestExpanded = expandedGuestId === guest.id;
+                      const cleanInstitution =
+                        !guest.institution ||
+                        guest.institution.trim() === '' ||
+                        guest.institution.trim() === '-'
+                          ? 'di Tempat'
+                          : guest.institution.trim();
+                      const line1Full = [
+                        cleanInstitution,
+                        !isOnlineGuest && guest.address ? guest.address.trim() : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ');
+                      const line2Full = [
+                        guest.guestType,
+                        guest.side,
+                        !isOnlineGuest && guest.deliveryStatus
+                          ? guest.deliveryStatus
+                          : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ');
+                      const line3Full = [
+                        `Kode ${guest.invitationCode || '-'}`,
+                        guest.phone ? guest.phone.trim() : '',
+                        guest.notes ? `Catatan: ${guest.notes.trim()}` : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ');
 
                       return (
                         <div
                           key={guest.id}
-                          className="py-3 transition-colors"
+                          className="py-3 transition-colors min-w-0 overflow-hidden"
                         >
                           {/* BARIS UTAMA 1 BARIS: Nama + Key Hash di Kiri, Kirim WA + Aksi di Kanan */}
-                          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-                            <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap sm:flex-nowrap">
+                          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 min-w-0">
+                            <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap sm:flex-nowrap overflow-hidden">
                               <button
                                 type="button"
                                 onClick={() =>
@@ -8880,10 +9007,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                     isGuestExpanded ? null : guest.id
                                   )
                                 }
-                                title="Klik nama tamu untuk membuka atau menutup detail Prioritas, Format Undangan, RSVP, Kuota Pax & Instansi"
-                                className="inline-flex items-center gap-1.5 text-left min-w-0 group cursor-pointer"
+                                title={`${guest.guestName} — Klik untuk buka/tutup detail`}
+                                className="inline-flex items-center gap-1.5 text-left min-w-0 flex-initial max-w-full group cursor-pointer"
                               >
-                                <h3 className="font-bold text-xs sm:text-sm text-stone-900 group-hover:text-[#8B6914] truncate transition-colors">
+                                <h3
+                                  title={guest.guestName}
+                                  className="font-bold text-xs sm:text-sm text-stone-900 group-hover:text-[#8B6914] truncate transition-colors"
+                                >
                                   {guest.guestName}
                                 </h3>
                                 <ChevronDown
@@ -8901,15 +9031,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                   if (typeof navigator !== 'undefined' && navigator.clipboard) {
                                     void navigator.clipboard.writeText(waData.inviteUrl);
                                     showToast(
-                                      `✓ Link Undangan Personal "${guest.guestName}" (${waData.inviteUrl}) berhasil disalin!`
+                                      `Link Undangan Personal "${guest.guestName}" berhasil disalin.`
                                     );
                                   }
                                 }}
-                                title={`Klik untuk menyalin Link Undangan Personal: ${waData.inviteUrl}`}
-                                className="inline-flex items-center gap-1 font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-[#FAF3E3] hover:bg-[#F3E5C8] text-[#8B6914] border border-[#D4AF37]/60 transition-colors cursor-pointer shrink-0"
+                                title={`Salin link personal: ${waData.inviteUrl}`}
+                                className="inline-flex items-center gap-1 font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-[#FAF3E3] hover:bg-[#F3E5C8] text-[#8B6914] border border-[#D4AF37]/60 transition-colors cursor-pointer shrink-0 max-w-[148px]"
                               >
                                 <KeyRound className="w-2.5 h-2.5 text-[#8B6914] shrink-0" />
-                                <span>{guestHashToken}</span>
+                                <span className="truncate">{guestHashToken}</span>
                               </button>
 
                               {/* Badge Kehadiran & Flag Scan QR Terpadu */}
@@ -9032,11 +9162,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
                           {/* PANEL DETAIL SAAT NAMA TAMU DIKLIK (2 KOLOM SEIMBANG KIRI & KANAN) */}
                           {isGuestExpanded && (
-                            <div className="mt-2.5 p-3 rounded-xl bg-[#FAF8F5] border border-[#E5D5B5]/80 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
-                              {/* Kolom Kiri: Badges, Selectors & Metadata Instansi */}
-                              <div className="lg:col-span-7 flex flex-col justify-between gap-2">
-                                <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                                  <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] sm:text-[11px] font-bold">
+                            <div className="mt-2.5 p-3 rounded-xl bg-[#FAF8F5] border border-[#E5D5B5]/80 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch min-w-0 overflow-hidden">
+                              {/* Kolom Kiri: Selectors Ringkas + 3 Baris Metadata Rapi (Truncate + Hover Tooltip) */}
+                              <div className="lg:col-span-7 flex flex-col justify-between gap-2.5 min-w-0 overflow-hidden">
+                                <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0">
+                                  <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] sm:text-[11px] font-bold shrink-0">
                                     {guest.priority}
                                   </span>
 
@@ -9055,7 +9185,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                         `Penanda undangan "${guest.guestName}" diubah menjadi ${nextFormat}.`
                                       );
                                     }}
-                                    className={`px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-extrabold border cursor-pointer transition-colors ${
+                                    className={`px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-extrabold border cursor-pointer transition-colors max-w-full ${
                                       currentFormat === 'Cetak Tebal'
                                         ? 'bg-gradient-to-r from-[#FAF3E3] to-[#EFE1C6] text-[#8B6914] border-[#D4AF37]'
                                         : currentFormat === 'Cetak Biasa'
@@ -9063,12 +9193,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                         : 'bg-emerald-50 text-emerald-700 border-emerald-300'
                                     }`}
                                   >
-                                    <option value="Cetak Tebal">🖨️ Cetak Tebal</option>
-                                    <option value="Cetak Biasa">✉️ Cetak Biasa</option>
-                                    <option value="Online">🌐 Online (Link)</option>
+                                    <option value="Cetak Tebal">Cetak Tebal</option>
+                                    <option value="Cetak Biasa">Cetak Biasa</option>
+                                    <option value="Online">Online (Link)</option>
                                   </select>
 
-                                  {/* Status RSVP & Kehadiran (1 Menu Terpadu + Flag Scan QR) */}
+                                  {/* Status RSVP & Kehadiran */}
                                   <select
                                     aria-label={`Status RSVP ${guest.guestName}`}
                                     value={
@@ -9095,11 +9225,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                       });
                                       showToast(
                                         isQr
-                                          ? `✓ "${guest.guestName}" ditandai Hadir (Tag Scan QR).`
+                                          ? `"${guest.guestName}" ditandai Hadir (Scan QR).`
                                           : `Status kehadiran "${guest.guestName}" diubah menjadi ${nextRsvp}.`
                                       );
                                     }}
-                                    className={`px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold border cursor-pointer ${
+                                    className={`px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold border cursor-pointer max-w-full ${
                                       guest.rsvpStatus === 'Hadir' ||
                                       guest.attendanceStatus === 'Hadir di Lokasi'
                                         ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
@@ -9109,19 +9239,19 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                     }`}
                                   >
                                     <option value="Belum Konfirmasi">Belum Konfirmasi</option>
-                                    <option value="Hadir">✓ Hadir (RSVP)</option>
-                                    <option value="HADIR_QR">📲 Hadir (Scan QR)</option>
+                                    <option value="Hadir">Hadir (RSVP)</option>
+                                    <option value="HADIR_QR">Hadir (Scan QR)</option>
                                     <option value="Masih Ragu">Masih Ragu</option>
-                                    <option value="Tidak Hadir">✕ Tidak Hadir</option>
+                                    <option value="Tidak Hadir">Tidak Hadir</option>
                                   </select>
 
                                   {guest.attendanceStatus === 'Hadir di Lokasi' && (
                                     <span
-                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold shadow-2xs"
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold shadow-2xs shrink-0"
                                       title="Tercatat hadir via Scan QR Code"
                                     >
                                       <QrCode className="w-2.5 h-2.5 shrink-0" />
-                                      <span>Tag: Scan QR</span>
+                                      <span>Scan QR</span>
                                     </span>
                                   )}
 
@@ -9149,67 +9279,64 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                         `Kuota Pax "${guest.guestName}" diubah menjadi ${nextPax} Pax.`
                                       );
                                     }}
-                                    className="px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold bg-white text-[#8B6914] border border-[#D4AF37]/40 cursor-pointer"
+                                    className="px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold bg-white text-[#8B6914] border border-[#D4AF37]/40 cursor-pointer shrink-0"
                                   >
                                     {paxOptions.map((num) => (
                                       <option key={num} value={String(num)}>
                                         {num} Pax
                                       </option>
                                     ))}
-                                    <option value="CUSTOM">✏️ Isi Angka Bebas...</option>
+                                    <option value="CUSTOM">Isi Angka Bebas...</option>
                                   </select>
                                 </div>
 
-                                <div className="space-y-1">
-                                  <p className="text-[11px] sm:text-xs text-stone-600 flex items-center gap-1.5 flex-wrap">
-                                    <Award className="w-3.5 h-3.5 text-[#B68D40] shrink-0" />
-                                    <span>
-                                      🏢{' '}
-                                      {!guest.institution ||
-                                      guest.institution.trim() === '' ||
-                                      guest.institution.trim() === '-'
-                                        ? 'di Tempat'
-                                        : guest.institution}{' '}
-                                      &bull; {guest.guestType} &bull; {guest.side} &bull; Kode:{' '}
-                                      {guest.invitationCode || '-'}
-                                      {guest.phone ? ` • 📱 ${guest.phone}` : ''}
-                                    </span>
-                                    {!isOnlineGuest && guest.address && (
-                                      <span>&bull; {guest.address}</span>
-                                    )}
-                                    {!isOnlineGuest && guest.deliveryStatus && (
-                                      <span className="text-[#8B6914] font-semibold">
-                                        &bull; {guest.deliveryStatus}
-                                      </span>
-                                    )}
+                                {/* 3 Baris Metadata Ringkas (Truncate '...' + Hover Tooltip Teks Penuh) */}
+                                <div className="space-y-0.5 min-w-0 overflow-hidden pt-0.5">
+                                  <p
+                                    title={line1Full}
+                                    className="text-xs font-semibold text-stone-800 truncate"
+                                  >
+                                    {line1Full}
                                   </p>
-                                  {guest.notes && (
-                                    <p className="text-[11px] text-stone-500 italic">
-                                      Catatan: {guest.notes}
-                                    </p>
-                                  )}
+                                  <p
+                                    title={line2Full}
+                                    className="text-[11px] text-stone-600 truncate"
+                                  >
+                                    {line2Full}
+                                  </p>
+                                  <p
+                                    title={line3Full}
+                                    className="text-[11px] text-stone-500 truncate"
+                                  >
+                                    {line3Full}
+                                  </p>
                                 </div>
                               </div>
 
                               {/* Kolom Kanan: Box Tautan Undangan Personal */}
-                              <div className="lg:col-span-5 flex flex-col justify-between p-2.5 rounded-lg bg-white border border-stone-200/90 shadow-2xs gap-1.5">
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-500">
-                                    🔗 Tautan Undangan Personal
+                              <div className="lg:col-span-5 flex flex-col justify-between p-2.5 rounded-lg bg-white border border-stone-200/90 shadow-2xs gap-1.5 min-w-0 overflow-hidden">
+                                <div className="flex items-center justify-between gap-2 min-w-0">
+                                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-500 truncate">
+                                    Tautan Undangan Personal
                                   </span>
                                   {isOnlineGuest ? (
-                                    <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                                    <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full shrink-0">
                                       Link Aktif
                                     </span>
                                   ) : (
-                                    <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                                    <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full shrink-0">
                                       {currentFormat}
                                     </span>
                                   )}
                                 </div>
 
-                                <div className="truncate font-mono text-[11px] text-emerald-800 bg-emerald-50/60 border border-emerald-200/80 px-2.5 py-1 rounded-md flex items-center justify-between gap-2">
-                                  <span className="truncate">{waData.inviteUrl}</span>
+                                <div className="min-w-0 overflow-hidden font-mono text-[11px] text-emerald-800 bg-emerald-50/60 border border-emerald-200/80 px-2.5 py-1 rounded-md flex items-center justify-between gap-2">
+                                  <span
+                                    title={waData.inviteUrl}
+                                    className="truncate min-w-0 flex-1"
+                                  >
+                                    {waData.inviteUrl}
+                                  </span>
                                   <div className="flex items-center gap-1 shrink-0">
                                     <button
                                       type="button"
@@ -9266,11 +9393,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       return (
                         <div
                           key={guest.id}
-                          className="rounded-2xl border border-stone-200/90 bg-gradient-to-b from-white to-[#FAF8F5]/90 p-3.5 shadow-2xs hover:shadow-md hover:border-[#D4AF37]/60 transition-all flex flex-col justify-between gap-3"
+                          className="rounded-2xl border border-stone-200/90 bg-gradient-to-b from-white to-[#FAF8F5]/90 p-3.5 shadow-2xs hover:shadow-md hover:border-[#D4AF37]/60 transition-all flex flex-col justify-between gap-3 min-w-0 overflow-hidden"
                         >
                           {/* Card Top Row: Priority + Key Hash on Left, Quick Icons on Right */}
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                          <div className="flex items-center justify-between gap-2 min-w-0">
+                            <div className="flex items-center gap-1.5 min-w-0 flex-wrap overflow-hidden">
                               <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-extrabold shrink-0">
                                 {guest.priority}
                               </span>
@@ -9280,15 +9407,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                   if (typeof navigator !== 'undefined' && navigator.clipboard) {
                                     void navigator.clipboard.writeText(waData.inviteUrl);
                                     showToast(
-                                      `✓ Link Undangan Personal "${guest.guestName}" (${waData.inviteUrl}) berhasil disalin!`
+                                      `Link Undangan Personal "${guest.guestName}" berhasil disalin.`
                                     );
                                   }
                                 }}
-                                title={`Klik untuk menyalin Link Undangan Personal: ${waData.inviteUrl}`}
-                                className="inline-flex items-center gap-1 font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-[#FAF3E3] hover:bg-[#F3E5C8] text-[#8B6914] border border-[#D4AF37]/60 transition-colors cursor-pointer shrink-0"
+                                title={`Salin link personal: ${waData.inviteUrl}`}
+                                className="inline-flex items-center gap-1 font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-[#FAF3E3] hover:bg-[#F3E5C8] text-[#8B6914] border border-[#D4AF37]/60 transition-colors cursor-pointer shrink-0 max-w-[132px]"
                               >
                                 <KeyRound className="w-2.5 h-2.5 text-[#8B6914] shrink-0" />
-                                <span>{guestHashToken}</span>
+                                <span className="truncate">{guestHashToken}</span>
                               </button>
 
                               {/* Badge Kehadiran & Flag Scan QR Terpadu */}
@@ -9355,18 +9482,25 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           </div>
 
                           {/* Card Identity Block */}
-                          <div>
+                          <div className="min-w-0 overflow-hidden space-y-0.5">
                             <h3
-                              className="font-extrabold text-sm text-stone-900 leading-snug line-clamp-1"
+                              className="font-extrabold text-sm text-stone-900 leading-snug truncate"
                               title={guest.guestName}
                             >
                               {guest.guestName}
                             </h3>
-                            <p className="text-[11px] text-stone-500 mt-0.5 line-clamp-1">
+                            <p
+                              title={`${
+                                guest.institution && guest.institution.trim() !== '-'
+                                  ? guest.institution
+                                  : 'di Tempat'
+                              } · ${guest.guestType} · ${guest.side}`}
+                              className="text-[11px] text-stone-500 truncate"
+                            >
                               {guest.institution && guest.institution.trim() !== '-'
                                 ? guest.institution
                                 : 'di Tempat'}{' '}
-                              &bull; {guest.guestType} &bull; {guest.side}
+                              &middot; {guest.guestType} &middot; {guest.side}
                             </p>
                           </div>
 

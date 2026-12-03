@@ -288,13 +288,11 @@ export function verifySessionToken(token?: string): SessionUser | null {
       return null;
     }
 
-    const isSuperadminSession =
-      parsed.role === 'SUPERADMIN' ||
-      verifySuperadminIdentity(parsed.username || '') ||
-      verifySuperadminIdentity(parsed.email || '');
-    const normalizedClientId = isSuperadminSession
-      ? parsed.clientId || 'client-utama'
-      : parsed.clientId || 'client-utama';
+    // Strictly respect the server-signed session role so an owner who chooses
+    // "Masuk sebagai Klien" via Google login sees the real Client experience
+    // without Superadmin menus leaking in.
+    const isSuperadminSession = parsed.role === 'SUPERADMIN';
+    const normalizedClientId = parsed.clientId || 'client-utama';
     const normalizedClientName = isSuperadminSession
       ? parsed.clientName ||
         (normalizedClientId === 'client-demo'
@@ -307,7 +305,7 @@ export function verifySessionToken(token?: string): SessionUser | null {
       username: parsed.username,
       email: parsed.email,
       nama: parsed.nama,
-      role: isSuperadminSession ? 'SUPERADMIN' : parsed.role,
+      role: parsed.role,
       jabatan: parsed.jabatan,
       isDefaultUser: parsed.isDefaultUser,
       clientId: normalizedClientId,
