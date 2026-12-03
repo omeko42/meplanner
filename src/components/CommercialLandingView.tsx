@@ -2494,7 +2494,7 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
       : `Hello My Event Planner Team,\n\nI have completed the payment for our commercial event planner suite:\n- Order ID: ${activeTransaction?.orderId || currentOrderId}\n- Idempotency Key: ${activeTransaction?.idempotencyKey || currentIdempotencyKey}\n- Plan: ${selectedCheckoutTier}\n- Payment Wallet: ${selectedChannel?.providerName || '-'}\n- Client Email for Credentials Delivery (Max D+3): ${buyerEmail}\n- Couple / Client Name: ${buyerCoupleName || '-'}\n- Reference / TXID: ${paymentReference || '-'}\n\nPlease find our payment receipt attached. Thank you.`
   )}`;
 
-  const [pricingBillingCycle, setPricingBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+  const [pricingBillingCycle, setPricingBillingCycle] = useState<'daily' | 'monthly' | 'yearly'>('monthly');
   const [isEnterpriseModalOpen, setIsEnterpriseModalOpen] = useState(false);
   const [entName, setEntName] = useState('');
   const [entContact, setEntContact] = useState('');
@@ -2593,21 +2593,71 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
             lang === 'ID'
               ? 'Untuk pernikahan, ulang tahun, atau wisuda pribadi.'
               : 'Built for personal weddings, birthdays, or graduations.',
-          normalPriceLabel: lang === 'ID' ? 'Rp 75.000' : '$7.50',
-          discountBadge: lang === 'ID' ? 'FAVORIT' : 'POPULAR',
-          priceMain: lang === 'ID' ? 'Rp 51.750' : '$4',
-          priceCryptoDisplay: '4 USDT',
-          amountNumeric: lang === 'ID' ? 51750 : 4,
-          priceStrike: lang === 'ID' ? 'Rp 75.000' : '$7.50',
+          normalPriceLabel:
+            pricingBillingCycle === 'daily'
+              ? 'Rp 2.000/hari'
+              : pricingBillingCycle === 'yearly'
+                ? 'Rp 49.000/bln'
+                : 'Rp 60.000/bln',
+          discountBadge:
+            pricingBillingCycle === 'daily'
+              ? 'FLEKSIBEL'
+              : pricingBillingCycle === 'yearly'
+                ? 'HEMAT 20%'
+                : 'FAVORIT',
+          priceMain:
+            pricingBillingCycle === 'daily'
+              ? lang === 'ID'
+                ? 'Rp 2.000/hari'
+                : '$0.20/day'
+              : pricingBillingCycle === 'yearly'
+                ? lang === 'ID'
+                  ? 'Rp 39.200/bln'
+                  : '$3/mo'
+                : lang === 'ID'
+                  ? 'Rp 49.000/bln'
+                  : '$4/mo',
+          priceCryptoDisplay:
+            pricingBillingCycle === 'daily'
+              ? '1 USDT'
+              : pricingBillingCycle === 'yearly'
+                ? '32 USDT/yr'
+                : '4 USDT/mo',
+          amountNumeric:
+            pricingBillingCycle === 'daily'
+              ? lang === 'ID'
+                ? 10000
+                : 1
+              : pricingBillingCycle === 'yearly'
+                ? lang === 'ID'
+                  ? 470400
+                  : 32
+                : lang === 'ID'
+                  ? 49000
+                  : 4,
+          priceStrike:
+            pricingBillingCycle === 'yearly'
+              ? 'Rp 49.000'
+              : pricingBillingCycle === 'monthly'
+                ? 'Rp 60.000'
+                : '',
           priceSubBadge:
-            lang === 'ID'
-              ? 'Sekali bayar • Aktif 6 Bulan + Arsip Email'
-              : 'One-time • Active 6 Months + Email Archive',
+            pricingBillingCycle === 'daily'
+              ? lang === 'ID'
+                ? 'Min. 5 hari (Rp 10.000) • 1 Acara + Arsip Email'
+                : 'Min. 5 days (Rp 10,000) • 1 Event + Email Archive'
+              : pricingBillingCycle === 'yearly'
+                ? lang === 'ID'
+                  ? 'Ditagih Rp 470.400 / tahun • 1 Acara + Arsip Email'
+                  : 'Billed Rp 470,400 / year • 1 Event + Email Archive'
+                : lang === 'ID'
+                  ? 'Langganan bulanan • 1 Acara + Arsip Email'
+                  : 'Monthly plan • 1 Event + Email Archive',
           styleVariant: 'exclusive' as const,
           features:
             lang === 'ID'
               ? [
-                  '1 Acara Pribadi (Aktif 6 Bulan)',
+                  '1 Acara Pribadi (Fleksibel Harian / Bulanan / Tahunan)',
                   'Unlimited Tamu & Galeri Foto',
                   'Semua 31+ Tema & Musik Kustom',
                   'Live Streaming & Story Instagram',
@@ -2615,7 +2665,7 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                   'Arsip lengkap dikirim ke email saat selesai',
                 ]
               : [
-                  '1 Personal Event (6 Months Active)',
+                  '1 Personal Event (Daily / Monthly / Yearly)',
                   'Unlimited Guests & Gallery',
                   'All 31+ Themes & Custom Music',
                   'Live Streaming & IG Story Card',
@@ -2634,38 +2684,61 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
               ? 'Untuk EO baru mulai, WO rintisan, atau tim acara.'
               : 'For emerging EOs, starter WOs, and event teams.',
           normalPriceLabel:
-            pricingBillingCycle === 'yearly'
-              ? 'Rp 149.000/bln'
-              : 'Rp 199.000/bln',
-          discountBadge:
-            pricingBillingCycle === 'yearly' ? 'HEMAT 20%' : 'BULANAN',
-          priceMain:
-            pricingBillingCycle === 'yearly'
-              ? lang === 'ID'
-                ? 'Rp 119.200/bln'
-                : '$8/mo'
-              : lang === 'ID'
+            pricingBillingCycle === 'daily'
+              ? 'Rp 6.000/hari'
+              : pricingBillingCycle === 'yearly'
                 ? 'Rp 149.000/bln'
-                : '$10/mo',
-          priceCryptoDisplay: pricingBillingCycle === 'yearly' ? '96 USDT/yr' : '10 USDT/mo',
-          amountNumeric:
-            pricingBillingCycle === 'yearly'
+                : 'Rp 180.000/bln',
+          discountBadge:
+            pricingBillingCycle === 'daily'
+              ? 'HARIAN'
+              : pricingBillingCycle === 'yearly'
+                ? 'HEMAT 20%'
+                : 'POPULER',
+          priceMain:
+            pricingBillingCycle === 'daily'
               ? lang === 'ID'
-                ? 1430400
-                : 96
-              : lang === 'ID'
-                ? 149000
-                : 10,
+                ? 'Rp 6.000/hari'
+                : '$0.50/day'
+              : pricingBillingCycle === 'yearly'
+                ? lang === 'ID'
+                  ? 'Rp 119.200/bln'
+                  : '$8/mo'
+                : lang === 'ID'
+                  ? 'Rp 149.000/bln'
+                  : '$10/mo',
+          priceCryptoDisplay:
+            pricingBillingCycle === 'daily'
+              ? '2 USDT'
+              : pricingBillingCycle === 'yearly'
+                ? '96 USDT/yr'
+                : '10 USDT/mo',
+          amountNumeric:
+            pricingBillingCycle === 'daily'
+              ? lang === 'ID'
+                ? 30000
+                : 2
+              : pricingBillingCycle === 'yearly'
+                ? lang === 'ID'
+                  ? 1430400
+                  : 96
+                : lang === 'ID'
+                  ? 149000
+                  : 10,
           priceStrike:
             pricingBillingCycle === 'yearly' ? 'Rp 149.000' : '',
           priceSubBadge:
-            pricingBillingCycle === 'yearly'
+            pricingBillingCycle === 'daily'
               ? lang === 'ID'
-                ? 'Ditagih Rp 1.430.400 / tahun • Hingga 5 Acara Aktif'
-                : 'Billed Rp 1,430,400 / year • Up to 5 Active Events'
-              : lang === 'ID'
-                ? 'Langganan bulanan • Hingga 5 Acara Klien Aktif'
-                : 'Monthly subscription • Up to 5 Active Client Events',
+                ? 'Min. 5 hari (Rp 30.000) • Hingga 5 Acara Aktif'
+                : 'Min. 5 days (Rp 30,000) • Up to 5 Active Events'
+              : pricingBillingCycle === 'yearly'
+                ? lang === 'ID'
+                  ? 'Ditagih Rp 1.430.400 / tahun • Hingga 5 Acara Aktif'
+                  : 'Billed Rp 1,430,400 / year • Up to 5 Active Events'
+                : lang === 'ID'
+                  ? 'Langganan bulanan • Hingga 5 Acara Klien Aktif'
+                  : 'Monthly subscription • Up to 5 Active Client Events',
           styleVariant: 'exclusive' as const,
           features:
             lang === 'ID'
@@ -7657,8 +7730,19 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                     : 'Choose a personal event pass or an EO subscription. When active time ends, your data archive is emailed automatically.'}
                 </p>
 
-                {/* Monthly / Yearly Toggle for Business EO Subscription */}
+                {/* Harian / Bulanan / Tahunan Toggle */}
                 <div className="pt-2 inline-flex items-center gap-1 rounded-2xl border border-stone-200 bg-[#FAF8F5] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setPricingBillingCycle('daily')}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                      pricingBillingCycle === 'daily'
+                        ? 'bg-stone-950 text-white shadow-2xs'
+                        : 'text-stone-600 hover:text-stone-950'
+                    }`}
+                  >
+                    {lang === 'ID' ? 'Harian' : 'Daily'}
+                  </button>
                   <button
                     type="button"
                     onClick={() => setPricingBillingCycle('monthly')}
@@ -7668,18 +7752,21 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                         : 'text-stone-600 hover:text-stone-950'
                     }`}
                   >
-                    {lang === 'ID' ? 'EO Bulanan' : 'EO Monthly'}
+                    {lang === 'ID' ? 'Bulanan' : 'Monthly'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setPricingBillingCycle('yearly')}
-                    className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1 ${
                       pricingBillingCycle === 'yearly'
                         ? 'bg-stone-950 text-white shadow-2xs'
                         : 'text-stone-600 hover:text-stone-950'
                     }`}
                   >
-                    {lang === 'ID' ? 'EO Tahunan (-20%)' : 'EO Yearly (-20%)'}
+                    <span>{lang === 'ID' ? 'Tahunan' : 'Yearly'}</span>
+                    <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 text-[10px] font-bold">
+                      -20%
+                    </span>
                   </button>
                 </div>
               </div>

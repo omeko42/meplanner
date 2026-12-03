@@ -2285,7 +2285,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [isSavingCoSuperadmin, setIsSavingCoSuperadmin] = useState(false);
 
   // 4-Tier Billing Cycle, Workspace Auto-Archive Offboarding & Enterprise Inquiry
-  const [upgradeBillingCycle, setUpgradeBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+  const [upgradeBillingCycle, setUpgradeBillingCycle] = useState<'daily' | 'monthly' | 'yearly'>('monthly');
   const [archiveTargetEmail, setArchiveTargetEmail] = useState<string>(() => {
     const rawEmail = String(adminUser.email || '').trim();
     return rawEmail && !rawEmail.endsWith('@meplanner.local') ? rawEmail : '';
@@ -18118,12 +18118,23 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       )}
                     </div>
 
-                    {/* Toggle Bulanan / Tahunan untuk Paket Business EO */}
+                    {/* Toggle Harian / Bulanan / Tahunan */}
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <p className="text-xs font-extrabold text-stone-900">
                         Pilih Paket Sesuai Skala Acara
                       </p>
                       <div className="inline-flex items-center p-0.5 rounded-full bg-stone-100 border border-stone-200">
+                        <button
+                          type="button"
+                          onClick={() => setUpgradeBillingCycle('daily')}
+                          className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
+                            upgradeBillingCycle === 'daily'
+                              ? 'bg-stone-900 text-white shadow-2xs'
+                              : 'text-stone-600 hover:text-stone-900'
+                          }`}
+                        >
+                          Harian
+                        </button>
                         <button
                           type="button"
                           onClick={() => setUpgradeBillingCycle('monthly')}
@@ -18133,7 +18144,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               : 'text-stone-600 hover:text-stone-900'
                           }`}
                         >
-                          EO Bulanan
+                          Bulanan
                         </button>
                         <button
                           type="button"
@@ -18144,7 +18155,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               : 'text-stone-600 hover:text-stone-900'
                           }`}
                         >
-                          <span>EO Tahunan</span>
+                          <span>Tahunan</span>
                           <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-700 text-[9px] font-extrabold">
                             -20%
                           </span>
@@ -18175,13 +18186,28 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         {
                           tierKey: 'PERSONAL' as const,
                           name: 'Personal',
-                          strikePrice: 'Rp 75.000',
-                          price: 'Rp 51.750',
-                          periodNote: 'Sekali bayar • 6 bulan',
+                          strikePrice:
+                            upgradeBillingCycle === 'yearly'
+                              ? 'Rp 588.000'
+                              : upgradeBillingCycle === 'monthly'
+                                ? 'Rp 60.000'
+                                : '',
+                          price:
+                            upgradeBillingCycle === 'daily'
+                              ? 'Rp 2.000'
+                              : upgradeBillingCycle === 'yearly'
+                                ? 'Rp 470.400'
+                                : 'Rp 49.000',
+                          periodNote:
+                            upgradeBillingCycle === 'daily'
+                              ? '/ hari (min. 5 hari • Rp 10.000)'
+                              : upgradeBillingCycle === 'yearly'
+                                ? '/ tahun (Rp 39.200/bln)'
+                                : '/ bulan',
                           badge: 'ACARA PRIBADI',
-                          subtitle: 'Sekali bayar untuk 1 acara pribadi tanpa langganan',
+                          subtitle: 'Untuk 1 acara pribadi (fleksibel harian, bulanan, atau tahunan)',
                           features: [
-                            '1 acara pribadi aktif 6 bulan',
+                            '1 acara pribadi aktif sesuai durasi pilihan',
                             'Unlimited tamu, broadcast WA & galeri foto (250 MB)',
                             'Buka 31+ tema, musik kustom & live streaming',
                             'Buku Kas Kado + arsip lengkap ke email saat selesai',
@@ -18195,13 +18221,17 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           strikePrice:
                             upgradeBillingCycle === 'yearly' ? 'Rp 1.788.000' : '',
                           price:
-                            upgradeBillingCycle === 'yearly'
-                              ? 'Rp 1.430.400'
-                              : 'Rp 149.000',
+                            upgradeBillingCycle === 'daily'
+                              ? 'Rp 6.000'
+                              : upgradeBillingCycle === 'yearly'
+                                ? 'Rp 1.430.400'
+                                : 'Rp 149.000',
                           periodNote:
-                            upgradeBillingCycle === 'yearly'
-                              ? '/ tahun (Rp 119.200/bln)'
-                              : '/ bulan',
+                            upgradeBillingCycle === 'daily'
+                              ? '/ hari (min. 5 hari • Rp 30.000)'
+                              : upgradeBillingCycle === 'yearly'
+                                ? '/ tahun (Rp 119.200/bln)'
+                                : '/ bulan',
                           badge: 'EO RINTISAN • POPULER',
                           subtitle: 'Untuk EO baru & startup yang mulai kelola banyak klien',
                           features: [
@@ -18335,6 +18365,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                       ...settingsForm,
                                       subscriptionPackageId: pkg.tierKey,
                                       subscriptionBillingCycle:
+                                        pkg.tierKey === 'PERSONAL' ||
                                         pkg.tierKey === 'BUSINESS'
                                           ? upgradeBillingCycle
                                           : pkg.tierKey === 'ENTERPRISE'
@@ -18397,6 +18428,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                         body: JSON.stringify({
                                           packageId: pkg.tierKey,
                                           billingCycle:
+                                            pkg.tierKey === 'PERSONAL' ||
                                             pkg.tierKey === 'BUSINESS'
                                               ? upgradeBillingCycle
                                               : undefined,

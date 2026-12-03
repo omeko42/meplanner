@@ -17,7 +17,10 @@ export interface CatalogPackage {
   id: string;
   tier: string;
   name: string;
-  /** Amount charged, in the currency's minor unit (IDR has no decimals). */
+  /** Daily rate in IDR (billed in minimum blocks, e.g. 5 days = Rp 10.000 for Mayar compatibility). */
+  dailyAmount?: number;
+  dailyMinDays?: number;
+  /** Standard monthly / base amount charged in IDR. */
   amount: number;
   /** Optional annual subscription total (20% off monthly * 12). */
   yearlyAmount?: number;
@@ -49,29 +52,37 @@ export const PACKAGE_CATALOG: CatalogPackage[] = [
     id: 'PERSONAL',
     tier: 'STARTER',
     name: 'Personal',
-    amount: 51750,
-    billingMode: 'ONE_TIME',
+    dailyAmount: 2000,
+    dailyMinDays: 5,
+    amount: 49000,
+    yearlyAmount: 470400,
+    billingMode: 'SUBSCRIPTION',
     currency: 'IDR',
     cryptoAmount: 4,
     invitations: 1,
-    validityDays: 180,
+    validityDays: 30,
   },
   // Legacy alias kept for backward-compatible order lookups
   {
     id: 'PREMIUM',
     tier: 'STARTER',
     name: 'Personal',
-    amount: 51750,
-    billingMode: 'ONE_TIME',
+    dailyAmount: 2000,
+    dailyMinDays: 5,
+    amount: 49000,
+    yearlyAmount: 470400,
+    billingMode: 'SUBSCRIPTION',
     currency: 'IDR',
     cryptoAmount: 4,
     invitations: 1,
-    validityDays: 180,
+    validityDays: 30,
   },
   {
     id: 'BUSINESS',
     tier: 'EXCLUSIVE',
     name: 'Business',
+    dailyAmount: 6000,
+    dailyMinDays: 5,
     amount: 149000,
     yearlyAmount: 1430400,
     billingMode: 'SUBSCRIPTION',
@@ -188,15 +199,15 @@ export function resolvePackageCapabilities(rawInput?: string | null): PackageCap
       tierKey: 'PERSONAL',
       rank: 1,
       packageName: 'Paket Personal',
-      priceLabel: 'Rp 51.750',
-      billingMode: 'ONE_TIME',
-      validityDays: 180,
+      priceLabel: 'Rp 49.000 / bln',
+      billingMode: 'SUBSCRIPTION',
+      validityDays: 30,
       maxInvitations: 1,
       maxGuests: Infinity,
       maxGalleryPhotos: Infinity,
       maxBasicThemes: Infinity,
       storageQuotaMb: 250,
-      activePeriodLabel: 'Aktif 6 Bulan • 1 Acara Pribadi',
+      activePeriodLabel: '1 Acara Pribadi • Harian / Bulanan / Tahunan',
       canUsePremiumThemes: true,
       canUseCustomMusic: true,
       canUseLiveStreaming: true,
