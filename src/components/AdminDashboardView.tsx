@@ -144,6 +144,7 @@ import {
   InvitationThemePresetId,
   PlanCatalogConfig,
   AutoArchiveConfig,
+  EmailRoutingConfig,
 } from '@/types';
 import {
   MEPLANNER_THEME_PRESETS,
@@ -2330,6 +2331,136 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [isRunningExpireCron, setIsRunningExpireCron] = useState(false);
   const [expireCronFeedback, setExpireCronFeedback] = useState<string | null>(null);
   const [showDriveScriptGuide, setShowDriveScriptGuide] = useState(false);
+
+  const normalizeClientEmailConfig = (raw?: Partial<EmailRoutingConfig> | null): EmailRoutingConfig => ({
+    noReplyFrom: raw?.noReplyFrom?.trim() || 'MEPlan <no-reply@meplan.biz.id>',
+    supportFrom: raw?.supportFrom?.trim() || 'MEPlan Support <support@meplan.biz.id>',
+    supportForwardToEmail: raw?.supportForwardToEmail?.trim() || '',
+    enableOtpEmails: raw?.enableOtpEmails !== undefined ? Boolean(raw.enableOtpEmails) : true,
+    enablePaymentReceipts: raw?.enablePaymentReceipts !== undefined ? Boolean(raw.enablePaymentReceipts) : true,
+    enableArchiveEmails: raw?.enableArchiveEmails !== undefined ? Boolean(raw.enableArchiveEmails) : true,
+    enableSupportAutoReply: raw?.enableSupportAutoReply !== undefined ? Boolean(raw.enableSupportAutoReply) : true,
+    supportAutoReplySubject: raw?.supportAutoReplySubject?.trim() || 'Tiket Bantuan Anda Diterima — MEPlan Support',
+    supportAutoReplyMessage:
+      raw?.supportAutoReplyMessage?.trim() ||
+      'Terima kasih telah menghubungi MEPlan Support. Pesan / kendala Anda sudah kami terima dan tercatat dengan nomor tiket di bawah ini. Tim kami akan membalas maksimal dalam 1x24 jam kerja.',
+  });
+
+  const [emailRoutingDraft, setEmailRoutingDraft] = useState<EmailRoutingConfig>(() =>
+    normalizeClientEmailConfig(state.settings?.emailRoutingConfig)
+  );
+  const [isSavingEmailRouting, setIsSavingEmailRouting] = useState(false);
+  const [testEmailTarget, setTestEmailTarget] = useState<string>(() => {
+    const rawEmail = String(adminUser.email || '').trim();
+    return rawEmail && !rawEmail.endsWith('@meplanner.local') ? rawEmail : '';
+  });
+  const [isSendingTestEmail, setIsSendingTestEmail] = useState(false);
+  const [testEmailFeedback, setTestEmailFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Client Support Ticket Form State (Panduan & Bantuan)
+  const [ticketCategory, setTicketCategory] = useState('Kendala Teknis / Bug');
+  const [ticketSubject, setTicketSubject] = useState('');
+  const [ticketMessage, setTicketMessage] = useState('');
+  const [ticketEmail, setTicketEmail] = useState<string>(() => {
+    const rawEmail = String(adminUser.email || '').trim();
+    return rawEmail && !rawEmail.endsWith('@meplanner.local') ? rawEmail : '';
+  });
+  const [isSubmittingTicket, setIsSubmittingTicket] = useState(false);
+  const [ticketFeedback, setTicketFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    setEmailRoutingDraft(normalizeClientEmailConfig(state.settings?.emailRoutingConfig));
+  }, [state.settings?.emailRoutingConfig]);
+
+  const handleSaveEmailRoutingConfig = async () => {
+    setIsSavingEmailRouting(true);
+    try {
+      const normalized = normalizeClientEmailConfig(emailRoutingDraft);
+      const nextSettings: WeddingSettings = {
+        ...state.settings,
+        ...settingsForm,
+        emailRoutingConfig: normalized,
+        updatedBy: adminUser.username,
+      };
+      setEmailRoutingDraft(normalized);
+      setSettingsFormInternal(nextSettings);
+      await commitImmediateSettings(nextSettings);
+      showToast('Pengaturan email no-reply & support berhasil disimpan ke Cloud.');
+    } finally {
+      setIsSavingEmailRouting(false);
+    }
+  };
+
+  const handleSendTestEmail = async (
+    kind: 'no-reply-otp' | 'no-reply-receipt' | 'support-autoreply'
+  ) => {
+    const to = testEmailTarget.trim();
+    if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+      showToast('Masukkan alamat email tujuan uji coba yang valid.');
+      return;
+    }
+    setIsSendingTestEmail(true);
+    setTestEmailFeedback(null);
+    try {
+      const res = await fetch('/api/admin/test-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ to, kind }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success) {
+        const msg = `Berhasil dikirim dari ${data.from} ke ${to} (ID: ${data.id || 'ok'}). Cek Inbox / Spam.`;
+        setTestEmailFeedback({ ok: true, text: msg });
+        showToast(msg);
+      } else {
+        const msg = data?.error || 'Gagal mengirim email uji coba. Pastikan RESEND_API_KEY & DNS domain aktif.';
+        setTestEmailFeedback({ ok: false, text: msg });
+        showToast(msg);
+      }
+    } catch {
+      setTestEmailFeedback({ ok: false, text: 'Gagal terhubung ke server saat menguji email.' });
+    } finally {
+      setIsSendingTestEmail(false);
+    }
+  };
+
+  const handleSubmitSupportTicket = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanEmail = ticketEmail.trim();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || !ticketMessage.trim()) {
+      showToast('Lengkapi email aktif Anda dan detail kendala terlebih dahulu.');
+      return;
+    }
+    setIsSubmittingTicket(true);
+    setTicketFeedback(null);
+    try {
+      const res = await fetch('/api/support/ticket', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: adminUser.nama || adminUser.username,
+          email: cleanEmail,
+          category: ticketCategory,
+          subject: ticketSubject.trim(),
+          message: ticketMessage.trim(),
+          clientId: activeWorkspaceClientId,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setTicketFeedback({ ok: false, text: data?.error || 'Gagal mengirim tiket kendala.' });
+        return;
+      }
+      setTicketFeedback({ ok: true, text: data?.message || 'Tiket terkirim.' });
+      setTicketSubject('');
+      setTicketMessage('');
+      showToast(`Tiket ${data?.ticketId || ''} terkirim ke MEPlan Support.`);
+    } catch {
+      setTicketFeedback({ ok: false, text: 'Koneksi terputus saat mengirim tiket.' });
+    } finally {
+      setIsSubmittingTicket(false);
+    }
+  };
 
   useEffect(() => {
     setAutoArchiveDraft(normalizeAutoArchiveConfig(state.settings?.autoArchiveConfig));
@@ -18374,6 +18505,229 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       </div>
                     )}
 
+                    {/* SUPERADMIN EMAIL ROUTING CONFIGURATOR (no-reply & support) */}
+                    {isSuperadmin && !isDemoSandbox && (
+                      <div className="p-4 sm:p-5 rounded-2xl bg-white border-2 border-[#D4AF37]/45 space-y-4 shadow-2xs">
+                        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-stone-100 pb-3">
+                          <div className="space-y-0.5 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Mail className="w-4 h-4 text-[#8B6914] shrink-0" />
+                              <p className="text-xs sm:text-sm font-extrabold text-stone-900">
+                                Pengaturan Email Otomatis (no-reply &amp; support)
+                              </p>
+                              <span className="px-2 py-0.5 rounded-full bg-[#FAF3E3] text-[#8B6914] border border-[#D4AF37]/40 text-[10px] font-bold">
+                                Resend + Cloudflare Routing
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-stone-500 leading-relaxed">
+                              Pisahkan pengirim sistem otomatis (<strong>no-reply@meplan.biz.id</strong> untuk OTP, struk bayar &amp; arsip file) dengan pengirim layanan bantuan (<strong>support@meplan.biz.id</strong> untuk auto-reply kendala &amp; balasan tiket).
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                          {/* no-reply channel */}
+                          <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2.5">
+                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-stone-800 border-b border-stone-200/70 pb-1.5">
+                              1. Kanal Sistem Otomatis (no-reply)
+                            </p>
+                            <div>
+                              <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                                Pengirim (From Header)
+                              </label>
+                              <input
+                                type="text"
+                                value={emailRoutingDraft.noReplyFrom}
+                                onChange={(e) =>
+                                  setEmailRoutingDraft((prev) => ({
+                                    ...prev,
+                                    noReplyFrom: e.target.value,
+                                  }))
+                                }
+                                placeholder="MEPlan <no-reply@meplan.biz.id>"
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-mono"
+                              />
+                            </div>
+                            <div className="space-y-1.5 pt-1">
+                              <label className="flex items-center gap-2 text-[11px] font-semibold text-stone-700 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={emailRoutingDraft.enableOtpEmails}
+                                  onChange={(e) =>
+                                    setEmailRoutingDraft((prev) => ({
+                                      ...prev,
+                                      enableOtpEmails: e.target.checked,
+                                    }))
+                                  }
+                                  className="accent-stone-900 w-3.5 h-3.5"
+                                />
+                                <span>OTP, Verifikasi Email &amp; Reset Password</span>
+                              </label>
+                              <label className="flex items-center gap-2 text-[11px] font-semibold text-stone-700 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={emailRoutingDraft.enablePaymentReceipts}
+                                  onChange={(e) =>
+                                    setEmailRoutingDraft((prev) => ({
+                                      ...prev,
+                                      enablePaymentReceipts: e.target.checked,
+                                    }))
+                                  }
+                                  className="accent-stone-900 w-3.5 h-3.5"
+                                />
+                                <span>Struk Pembayaran Paket Otomatis (saat lunas Mayar)</span>
+                              </label>
+                              <label className="flex items-center gap-2 text-[11px] font-semibold text-stone-700 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={emailRoutingDraft.enableArchiveEmails}
+                                  onChange={(e) =>
+                                    setEmailRoutingDraft((prev) => ({
+                                      ...prev,
+                                      enableArchiveEmails: e.target.checked,
+                                    }))
+                                  }
+                                  className="accent-stone-900 w-3.5 h-3.5"
+                                />
+                                <span>Pengiriman 4 File Arsip Otomatis saat Expired</span>
+                              </label>
+                            </div>
+                          </div>
+
+                          {/* support channel */}
+                          <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2.5">
+                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#8B6914] border-b border-stone-200/70 pb-1.5">
+                              2. Kanal Support &amp; Auto-Reply Kendala (support)
+                            </p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <div>
+                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                                  Pengirim Support
+                                </label>
+                                <input
+                                  type="text"
+                                  value={emailRoutingDraft.supportFrom}
+                                  onChange={(e) =>
+                                    setEmailRoutingDraft((prev) => ({
+                                      ...prev,
+                                      supportFrom: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="MEPlan Support <support@meplan.biz.id>"
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-mono"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                                  Inbox Forward Tiket (Privat Admin)
+                                </label>
+                                <input
+                                  type="email"
+                                  value={emailRoutingDraft.supportForwardToEmail || ''}
+                                  onChange={(e) =>
+                                    setEmailRoutingDraft((prev) => ({
+                                      ...prev,
+                                      supportForwardToEmail: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="inbox-admin@domain.com"
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-medium"
+                                />
+                              </div>
+                            </div>
+                            <label className="flex items-center gap-2 text-[11px] font-semibold text-stone-700 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={emailRoutingDraft.enableSupportAutoReply}
+                                onChange={(e) =>
+                                  setEmailRoutingDraft((prev) => ({
+                                    ...prev,
+                                    enableSupportAutoReply: e.target.checked,
+                                  }))
+                                }
+                                className="accent-[#8B6914] w-3.5 h-3.5"
+                              />
+                              <span>Kirim Auto-Reply Otomatis saat klien kirim tiket kendala / Enterprise</span>
+                            </label>
+                            <div>
+                              <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                                Pesan Auto-Reply Support
+                              </label>
+                              <textarea
+                                rows={2}
+                                value={emailRoutingDraft.supportAutoReplyMessage || ''}
+                                onChange={(e) =>
+                                  setEmailRoutingDraft((prev) => ({
+                                    ...prev,
+                                    supportAutoReplyMessage: e.target.value,
+                                  }))
+                                }
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs leading-relaxed"
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Save + Live 1-Click Test Email Bar */}
+                        <div className="pt-2 border-t border-stone-100 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                          <div className="flex flex-wrap items-center gap-1.5 flex-1">
+                            <input
+                              type="email"
+                              value={testEmailTarget}
+                              onChange={(e) => setTestEmailTarget(e.target.value)}
+                              placeholder="Email tujuan uji coba (contoh: emailanda@gmail.com)"
+                              className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-xl border border-stone-300 bg-stone-50 focus:bg-white text-xs"
+                            />
+                            <button
+                              type="button"
+                              disabled={isSendingTestEmail}
+                              onClick={() => handleSendTestEmail('no-reply-otp')}
+                              className="px-2.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-stone-800 font-bold text-[11px] cursor-pointer"
+                            >
+                              Uji OTP (no-reply)
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isSendingTestEmail}
+                              onClick={() => handleSendTestEmail('no-reply-receipt')}
+                              className="px-2.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-stone-800 font-bold text-[11px] cursor-pointer"
+                            >
+                              Uji Struk (no-reply)
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isSendingTestEmail}
+                              onClick={() => handleSendTestEmail('support-autoreply')}
+                              className="px-2.5 py-1.5 rounded-xl bg-[#FAF3E3] hover:bg-[#F3E5C8] disabled:opacity-50 text-[#8B6914] border border-[#D4AF37]/50 font-bold text-[11px] cursor-pointer"
+                            >
+                              Uji Support Auto-Reply
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={isSavingEmailRouting}
+                            onClick={handleSaveEmailRoutingConfig}
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white font-extrabold text-xs cursor-pointer shrink-0"
+                          >
+                            <Save className="w-3.5 h-3.5" />
+                            <span>{isSavingEmailRouting ? 'Menyimpan...' : 'Simpan Email Routing'}</span>
+                          </button>
+                        </div>
+
+                        {testEmailFeedback && (
+                          <div
+                            className={`px-3 py-2 rounded-xl text-[11px] font-medium border ${
+                              testEmailFeedback.ok
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                : 'bg-rose-50 text-rose-700 border-rose-200'
+                            }`}
+                          >
+                            {testEmailFeedback.text}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {/* SUPERADMIN AUTO-ARCHIVE & EXPIRED OFFBOARDING CONFIGURATOR (EMAIL & GOOGLE DRIVE) */}
                     {isSuperadmin && !isDemoSandbox && (
                       <div className="p-4 sm:p-5 rounded-2xl bg-white border-2 border-stone-200 space-y-4 shadow-2xs">
@@ -19704,6 +20058,100 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           </span>
                         </a>
                       </div>
+                    </div>
+
+                    {/* Card 3: Form Kirim Tiket Kendala Langsung ke MEPlan Support (Auto-Reply dari support@meplan.biz.id) */}
+                    <div className="p-4 rounded-2xl bg-white border border-stone-200 shadow-2xs space-y-3">
+                      <div className="space-y-0.5">
+                        <p className="font-extrabold text-xs sm:text-sm text-stone-900">
+                          Kirim Tiket Kendala ke MEPlan Support (support@meplan.biz.id)
+                        </p>
+                        <p className="text-[11px] text-stone-500">
+                          Ada kendala pembayaran, undangan, atau akun? Kirim tiket di bawah ini — Anda akan langsung menerima email konfirmasi nomor tiket (auto-reply) dari <strong>support@meplan.biz.id</strong>.
+                        </p>
+                      </div>
+                      <form onSubmit={handleSubmitSupportTicket} className="space-y-2.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <div>
+                            <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                              Email Balasan Anda *
+                            </label>
+                            <input
+                              type="email"
+                              required
+                              value={ticketEmail}
+                              onChange={(e) => setTicketEmail(e.target.value)}
+                              placeholder="nama@email.com"
+                              className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:bg-white text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                              Kategori Kendala
+                            </label>
+                            <select
+                              value={ticketCategory}
+                              onChange={(e) => setTicketCategory(e.target.value)}
+                              className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:bg-white text-xs font-semibold"
+                            >
+                              <option value="Kendala Teknis / Bug">Kendala Teknis / Bug</option>
+                              <option value="Pembayaran & Paket">Pembayaran &amp; Paket</option>
+                              <option value="Undangan & Tamu QR">Undangan &amp; Tamu QR</option>
+                              <option value="Arsip Data & Akun">Arsip Data &amp; Akun</option>
+                              <option value="Lainnya">Lainnya</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                              Judul Singkat
+                            </label>
+                            <input
+                              type="text"
+                              value={ticketSubject}
+                              onChange={(e) => setTicketSubject(e.target.value)}
+                              placeholder="Contoh: Link undangan belum muncul"
+                              className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:bg-white text-xs"
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                            Detail Kendala *
+                          </label>
+                          <textarea
+                            required
+                            rows={3}
+                            value={ticketMessage}
+                            onChange={(e) => setTicketMessage(e.target.value)}
+                            placeholder="Jelaskan kendala yang dialami, halaman yang dibuka, atau nomor order..."
+                            className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:bg-white text-xs"
+                          />
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] text-stone-500">
+                            Auto-reply langsung dikirim dari <code>support@meplan.biz.id</code>.
+                          </span>
+                          <button
+                            type="submit"
+                            disabled={isSubmittingTicket}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white font-bold text-xs cursor-pointer"
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            <span>{isSubmittingTicket ? 'Mengirim...' : 'Kirim Tiket Support'}</span>
+                          </button>
+                        </div>
+                      </form>
+                      {ticketFeedback && (
+                        <div
+                          className={`px-3 py-2 rounded-xl text-[11px] font-medium border ${
+                            ticketFeedback.ok
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : 'bg-rose-50 text-rose-700 border-rose-200'
+                          }`}
+                        >
+                          {ticketFeedback.text}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -23638,7 +24086,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         </div>
                         <h3 className="text-sm sm:text-base font-extrabold text-stone-900 flex items-center gap-1.5">
                           <span>Identitas Brand &amp; Pengaturan Global</span>
-                          <InfoTooltip text="Kelola logo MEPlanner, tautan credit GitHub omeko42, Email Bisnis Resmi (e98.bisnis@gmail.com), dan Bahasa Default aplikasi." />
+                          <InfoTooltip text="Kelola logo MEPlan, tautan credit, Email Support Resmi (support@meplan.biz.id), dan Bahasa Default aplikasi." />
                         </h3>
                       </div>
                     </div>

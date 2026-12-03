@@ -7,7 +7,7 @@ import {
   deliverArchiveToGoogleDriveWebhook,
   normalizeAutoArchiveConfig,
 } from '@/lib/archiveBundle';
-import { sendEmail } from '@/lib/email';
+import { normalizeEmailRoutingConfig, sendEmail } from '@/lib/email';
 
 export const dynamic = 'force-dynamic';
 
@@ -159,11 +159,16 @@ async function runExpireWorkspacesSweep(req: NextRequest, dryRun: boolean) {
     let emailSent = false;
     let emailError: string | undefined;
     if (wantEmail) {
+      const emailRoutingCfg = normalizeEmailRoutingConfig(
+        globalSettings?.emailRoutingConfig
+      );
       const driveNote = driveFolderUrl
         ? `<p style="margin:0 0 14px;padding:12px 14px;border-radius:10px;background:#ECFDF5;border:1px solid #A7F3D0;color:#065F46;font-size:12px;"><strong>Salinan Google Drive tersedia:</strong> <a href="${driveFolderUrl}" style="color:#047857;">Buka Folder Arsip Google Drive &rarr;</a></p>`
         : '';
       const mailRes = await sendEmail({
         to: recipientEmail,
+        senderKind: 'no-reply',
+        from: emailRoutingCfg.noReplyFrom,
         subject: `[Auto-Arsip Masa Aktif Berakhir] ${bundle.eventTitle} — MEPlan.biz.id`,
         html: `<!DOCTYPE html><html lang="id"><body style="margin:0;padding:24px;background:#FAF8F5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;"><div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e7dcc8;border-radius:16px;padding:24px;"><p style="font-size:11px;font-weight:700;color:#8B6914;letter-spacing:0.15em;text-transform:uppercase;margin:0;">MEPlan.biz.id • Auto-Arsip</p><h2 style="margin:8px 0;color:#1C1917;">Arsip Otomatis: ${bundle.eventTitle}</h2><p style="font-size:13px;color:#57534E;line-height:1.6;">Masa aktif acara Anda telah berakhir. Sistem MEPlan otomatis mengirimkan 4 file arsip lengkap (Daftar Tamu CSV, Buku Kas Kado CSV, Buku Ucapan HTML offline, dan Backup JSON) agar seluruh kenangan &amp; data Anda tetap aman.</p>${driveNote}</div></body></html>`,
         text: `Masa aktif acara ${bundle.eventTitle} telah berakhir. Berikut 4 file arsip lengkap dari MEPlan.biz.id.${driveFolderUrl ? `\nGoogle Drive: ${driveFolderUrl}` : ''}`,
