@@ -82,7 +82,6 @@ export async function POST(req: NextRequest) {
     const forwardRes = await sendEmail({
       to: forwardTo,
       senderKind: 'support',
-      from: emailCfg.supportFrom,
       replyTo: email,
       subject: `[${ticketId}] ${topicLabel} — ${name}`,
       html: `<div style="font-family:sans-serif;font-size:13px;line-height:1.6;color:#1C1917;">
@@ -114,7 +113,6 @@ export async function POST(req: NextRequest) {
       const replyRes = await sendEmail({
         to: email,
         senderKind: 'support',
-        from: emailCfg.supportFrom,
         subject: autoReply.subject,
         html: autoReply.html,
         text: autoReply.text,

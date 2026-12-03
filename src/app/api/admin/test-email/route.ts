@@ -9,7 +9,7 @@ import {
   normalizeEmailRoutingConfig,
   sendEmail,
 } from '@/lib/email';
-import { SITE_URL } from '@/lib/env';
+import { EMAIL_FROM, EMAIL_SUPPORT_FROM, SITE_URL } from '@/lib/env';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,14 +59,13 @@ export async function POST(req: NextRequest) {
       const res = await sendEmail({
         to,
         senderKind: 'support',
-        from: emailCfg.supportFrom,
         subject: `[TEST] ${mail.subject}`,
         html: mail.html,
         text: mail.text,
       });
       return NextResponse.json({
         success: res.ok,
-        from: emailCfg.supportFrom,
+        from: EMAIL_SUPPORT_FROM,
         to,
         id: res.id,
         error: res.error,
@@ -87,14 +86,13 @@ export async function POST(req: NextRequest) {
       const res = await sendEmail({
         to,
         senderKind: 'no-reply',
-        from: emailCfg.noReplyFrom,
         subject: `[TEST] ${mail.subject}`,
         html: mail.html,
         text: mail.text,
       });
       return NextResponse.json({
         success: res.ok,
-        from: emailCfg.noReplyFrom,
+        from: EMAIL_FROM,
         to,
         id: res.id,
         error: res.error,
@@ -109,14 +107,13 @@ export async function POST(req: NextRequest) {
     const res = await sendEmail({
       to,
       senderKind: 'no-reply',
-      from: emailCfg.noReplyFrom,
       subject: `[TEST] ${otpMail.subject}`,
       html: otpMail.html,
       text: otpMail.text,
     });
     return NextResponse.json({
       success: res.ok,
-      from: emailCfg.noReplyFrom,
+      from: EMAIL_FROM,
       to,
       id: res.id,
       error: res.error,

@@ -77,7 +77,6 @@ export async function POST(req: NextRequest) {
     void sendEmail({
       to: notifyTo,
       senderKind: 'support',
-      from: emailCfg.supportFrom,
       replyTo: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact) ? contact : undefined,
       subject: `[MEPlan Enterprise] Permintaan baru dari ${company} (${name})`,
       html: `<p><strong>Permintaan Paket Enterprise MEPlan</strong></p>
@@ -108,7 +107,6 @@ export async function POST(req: NextRequest) {
       void sendEmail({
         to: contact,
         senderKind: 'support',
-        from: emailCfg.supportFrom,
         subject: autoReply.subject,
         html: autoReply.html,
         text: autoReply.text,

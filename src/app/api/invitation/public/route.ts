@@ -72,6 +72,9 @@ function sanitizePublicSettings(settings: WeddingSettings): WeddingSettings {
   delete safe.ownerGoogleEmail;
   delete safe.giftTransactions;
   delete safe.enterpriseInquiries;
+  delete safe.emailRoutingConfig;
+  delete safe.autoArchiveConfig;
+  delete safe.archiveExportedToEmail;
   safe.googleSheetId = '';
   return safe;
 }

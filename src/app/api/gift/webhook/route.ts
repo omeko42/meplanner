@@ -147,7 +147,6 @@ export async function POST(req: NextRequest) {
             void sendEmail({
               to: upgradedSaasOrder.buyerEmail,
               senderKind: 'no-reply',
-              from: emailCfg.noReplyFrom,
               subject: receipt.subject,
               html: receipt.html,
               text: receipt.text,
