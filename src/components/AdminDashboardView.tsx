@@ -9133,7 +9133,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           invitationFormat: 'Cetak Tebal',
                           priority: 'P1 - VIP',
                           cardQty: 1,
-                          pax: 2,
+                          pax: 1,
                           phone: '',
                           address: '',
                           deliveryStatus: 'Belum Disiapkan',
