@@ -5329,7 +5329,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                           href={googleCalendarUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#f5e9d6] hover:bg-[#ebd8b7] border border-[#C89D54] text-[#6b4226] text-xs font-bold shadow-sm transition-all"
+                          className="inline-flex items-center justify-center gap-1.5 py-1 text-[#6b4226] hover:text-[#4e2f1a] text-xs font-bold underline-offset-4 hover:underline transition-colors"
                         >
                           <Calendar className="w-3.5 h-3.5 text-[#8b5a2b]" />
                           <span>{lang === 'ID' ? 'Simpan ke Kalender' : 'Save to Calendar'}</span>
@@ -5648,7 +5648,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                         href={googleCalendarUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-white hover:bg-[#FAF3E3] border border-stone-300 text-stone-900 text-xs font-bold shadow-xs transition-all"
+                        className="inline-flex items-center justify-center gap-1.5 py-1 text-stone-800 hover:text-[#8B6914] text-xs font-bold underline-offset-4 hover:underline transition-colors"
                       >
                         <Calendar className="w-3.5 h-3.5 text-[#B68D40]" />
                         <span>{lang === 'ID' ? 'Simpan ke Kalender' : 'Save to Calendar'}</span>
@@ -5783,7 +5783,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                           href={googleCalendarUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-white hover:bg-[#FAF3E3] border border-[#D4AF37]/50 text-[#8B6914] text-xs font-bold shadow-sm transition-all"
+                          className="inline-flex items-center justify-center gap-1.5 py-1 text-[#8B6914] hover:text-[#6b4e0d] text-xs font-bold underline-offset-4 hover:underline transition-colors"
                         >
                           <Calendar className="w-3.5 h-3.5 text-[#B68D40]" />
                           <span>{lang === 'ID' ? 'Simpan ke Kalender' : 'Save to Calendar'}</span>
@@ -5949,7 +5949,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                       href={googleCalendarUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="bg-stone-950/60 hover:bg-stone-950/80 backdrop-blur-md border border-white/35 text-white text-xs font-bold px-4.5 py-2.5 rounded-full inline-flex items-center gap-2 shadow-md transition-all"
+                      className="inline-flex items-center gap-1.5 py-1 text-[#F6E299] hover:text-white text-xs font-semibold tracking-wide drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)] underline-offset-4 hover:underline transition-colors"
                     >
                       <Calendar className="w-3.5 h-3.5 text-[#F3D77D]" />
                       <span>{lang === 'ID' ? 'Simpan ke Kalender' : 'Save to Calendar'}</span>
