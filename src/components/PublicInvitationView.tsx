@@ -2545,10 +2545,10 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       : settings.coverGreetingLabel?.trim() || 'Kepada Yth.';
   const coverApology =
     lang === 'EN'
-      ? '*We apologize if there is any misspelling of your name or title'
+      ? '* We apologize for any error in rank, name, title, or position.'
       : settings.coverApologyNote !== undefined
       ? settings.coverApologyNote.trim()
-      : '*Mohon maaf apabila terdapat kekeliruan penulisan nama atau gelar';
+      : '* Mohon maaf bila ada dalam kesalahan penulisan pangkat/nama/gelar/jabatan.';
   const coverButtonLabel =
     lang === 'EN'
       ? settings.coverButtonLabel &&
@@ -4560,30 +4560,37 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                 )}
 
                 {/* Frosted-Glass Guest Box (Kepada Yth / To) */}
-                <div className="pt-2">
-                  <div className="inline-block px-5 sm:px-7 py-2.5 sm:py-3.5 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 shadow-lg">
-                    <p className="text-[10px] uppercase tracking-[0.22em] text-[#FAF3E3] font-semibold">
-                      {lang === 'ID' ? 'Kepada Yth:' : 'To:'}
-                    </p>
-                    <p className="text-sm sm:text-base font-bold text-white mt-0.5 break-words">
-                      {heroGuestDisplayName}
-                    </p>
-                    {hasCustomGuestInstitution && (
-                      <p className="text-[11px] sm:text-xs font-normal italic text-white/75 mt-0.5 break-words">
-                        {guestRawInstitution}
+                <div className="pt-2 flex justify-center">
+                  <div className="inline-flex flex-col items-center max-w-full">
+                    <div className="px-5 sm:px-7 py-2.5 sm:py-3.5 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 shadow-lg">
+                      <p className="text-[10px] uppercase tracking-[0.22em] text-[#FAF3E3] font-semibold">
+                        {lang === 'ID' ? 'Kepada Yth:' : 'To:'}
+                      </p>
+                      <p className="text-sm sm:text-base font-bold text-white mt-0.5 break-words">
+                        {heroGuestDisplayName}
+                      </p>
+                      {hasCustomGuestInstitution && (
+                        <p className="text-[11px] sm:text-xs font-normal italic text-white/75 mt-0.5 break-words">
+                          {guestRawInstitution}
+                        </p>
+                      )}
+                      <p className="text-[10px] sm:text-[11px] font-normal text-white/65 mt-0.5">
+                        {guestLocationLabel}
+                      </p>
+                    </div>
+                    {coverApology && coverApology !== '-' && (
+                      <p className="w-0 min-w-full mt-1.5 text-[10px] sm:text-[10.5px] italic text-white/75 leading-snug text-center">
+                        {coverApology}
                       </p>
                     )}
-                    <p className="text-[10px] sm:text-[11px] font-normal text-white/65 mt-0.5">
-                      {guestLocationLabel}
-                    </p>
                   </div>
                 </div>
               </div>
 
               {/* Bottom Open Invitation Button */}
-              <div className="relative z-20 pt-3 flex flex-col items-center gap-2.5">
+              <div className="relative z-20 pt-2.5 flex flex-col items-center gap-2.5">
                 {coverPrimaryDate && (
-                  <p className="text-[11px] sm:text-xs text-white/80 font-medium">
+                  <p className="text-[8.5px] sm:text-[9px] text-white/75 font-medium tracking-wide">
                     {coverPrimaryDate}
                     {coverPrimaryVenue ? ` • ${coverPrimaryVenue}` : ''}
                   </p>
@@ -5916,29 +5923,36 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     ))}
 
                   {/* Frosted-Glass Guest Box (Kepada Yth / To) */}
-                  <div className="pt-2">
-                    <div className="inline-block px-5 sm:px-7 py-2.5 sm:py-3.5 rounded-2xl bg-stone-950/45 backdrop-blur-md border border-white/25 shadow-lg">
-                      <p className="text-[10px] uppercase tracking-[0.22em] text-[#FAF3E3] font-semibold">
-                        {lang === 'ID' ? 'Kepada Yth:' : 'To:'}
-                      </p>
-                      <p className="text-sm sm:text-base font-bold text-white mt-0.5 break-words">
-                        {heroGuestDisplayName}
-                      </p>
-                      {hasCustomGuestInstitution && (
-                        <p className="text-[11px] sm:text-xs font-normal italic text-white/80 mt-0.5 break-words">
-                          {guestRawInstitution}
+                  <div className="pt-2 flex justify-center">
+                    <div className="inline-flex flex-col items-center max-w-full">
+                      <div className="px-5 sm:px-7 py-2.5 sm:py-3.5 rounded-2xl bg-stone-950/45 backdrop-blur-md border border-white/25 shadow-lg">
+                        <p className="text-[10px] uppercase tracking-[0.22em] text-[#FAF3E3] font-semibold">
+                          {lang === 'ID' ? 'Kepada Yth:' : 'To:'}
+                        </p>
+                        <p className="text-sm sm:text-base font-bold text-white mt-0.5 break-words">
+                          {heroGuestDisplayName}
+                        </p>
+                        {hasCustomGuestInstitution && (
+                          <p className="text-[11px] sm:text-xs font-normal italic text-white/80 mt-0.5 break-words">
+                            {guestRawInstitution}
+                          </p>
+                        )}
+                        <p className="text-[10px] sm:text-[11px] font-normal text-white/70 mt-0.5">
+                          {guestLocationLabel}
+                        </p>
+                      </div>
+                      {coverApology && coverApology !== '-' && (
+                        <p className="w-0 min-w-full mt-1.5 text-[10px] sm:text-[10.5px] italic text-white/80 leading-snug text-center drop-shadow-xs">
+                          {coverApology}
                         </p>
                       )}
-                      <p className="text-[10px] sm:text-[11px] font-normal text-white/70 mt-0.5">
-                        {guestLocationLabel}
-                      </p>
                     </div>
                   </div>
                 </div>
 
                 {/* Bottom Date & Save to Calendar Pill */}
-                <div className="relative z-20 pt-4 flex flex-col items-center gap-3">
-                  <p className="text-[11px] sm:text-xs text-white/90 font-medium drop-shadow-xs">
+                <div className="relative z-20 pt-3 flex flex-col items-center gap-2.5">
+                  <p className="text-[8.5px] sm:text-[9px] text-white/85 font-medium tracking-wide drop-shadow-xs">
                     {localizedPrimaryDate}
                     {mainScheduleEvent?.venue || activeCountdownEvent?.venue
                       ? ` • ${mainScheduleEvent?.venue || activeCountdownEvent?.venue}`
