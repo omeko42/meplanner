@@ -8907,6 +8907,21 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                 <Download className="w-3.5 h-3.5 shrink-0" />
                 <span>{lang === 'ID' ? 'Unduh QR (PNG)' : 'Download QR'}</span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCheckInQrModal(false);
+                  if (!isOpened) {
+                    setIsOpened(true);
+                  }
+                }}
+                className="w-full py-2.5 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+              >
+                <span>
+                  {lang === 'ID' ? 'Buka Undangan Online →' : 'Open Online Invitation →'}
+                </span>
+              </button>
             </div>
           </div>
         </div>
