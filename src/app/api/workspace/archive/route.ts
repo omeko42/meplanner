@@ -7,7 +7,7 @@ import {
   deliverArchiveToGoogleDriveWebhook,
   normalizeAutoArchiveConfig,
 } from '@/lib/archiveBundle';
-import { normalizeEmailRoutingConfig, sendEmail } from '@/lib/email';
+import { sendEmail } from '@/lib/email';
 
 export const dynamic = 'force-dynamic';
 
@@ -147,9 +147,6 @@ export async function POST(req: NextRequest) {
     };
 
     if (wantEmail && toEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(toEmail)) {
-      const emailRoutingCfg = normalizeEmailRoutingConfig(
-        serverStore.getSettings()?.emailRoutingConfig
-      );
       const driveBannerHtml = driveFolderUrl
         ? `<p style="margin:0 0 14px;padding:12px 14px;border-radius:10px;background:#ECFDF5;border:1px solid #A7F3D0;color:#065F46;font-size:12px;"><strong>Salinan Google Drive tersedia:</strong> <a href="${driveFolderUrl}" style="color:#047857;">Buka Folder Arsip Google Drive &rarr;</a></p>`
         : '';
@@ -157,7 +154,6 @@ export async function POST(req: NextRequest) {
       emailResult = await sendEmail({
         to: toEmail,
         senderKind: 'no-reply',
-        from: emailRoutingCfg.noReplyFrom,
         subject: `Arsip Data Acara Anda — ${bundle.eventTitle} (MEPlan.biz.id)`,
         html: `<!DOCTYPE html>
 <html lang="id">

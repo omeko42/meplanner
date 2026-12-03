@@ -18516,11 +18516,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                 Pengaturan Email Otomatis (no-reply &amp; support)
                               </p>
                               <span className="px-2 py-0.5 rounded-full bg-[#FAF3E3] text-[#8B6914] border border-[#D4AF37]/40 text-[10px] font-bold">
-                                Resend + Cloudflare Routing
+                                Backend Env (Resend + Mailspace)
                               </span>
                             </div>
                             <p className="text-[11px] text-stone-500 leading-relaxed">
-                              Pisahkan pengirim sistem otomatis (<strong>no-reply@meplan.biz.id</strong> untuk OTP, struk bayar &amp; arsip file) dengan pengirim layanan bantuan (<strong>support@meplan.biz.id</strong> untuk auto-reply kendala &amp; balasan tiket).
+                              Alamat pengirim (<code>EMAIL_FROM</code> &amp; <code>EMAIL_SUPPORT_FROM</code>) dan API Key dikunci penuh di Backend (Vercel Env) — tidak tersimpan di FE. Di sini hanya mengatur saklar fitur &amp; pesan auto-reply.
                             </p>
                           </div>
                         </div>
@@ -18528,25 +18528,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                           {/* no-reply channel */}
                           <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2.5">
-                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-stone-800 border-b border-stone-200/70 pb-1.5">
-                              1. Kanal Sistem Otomatis (no-reply)
-                            </p>
-                            <div>
-                              <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                                Pengirim (From Header)
-                              </label>
-                              <input
-                                type="text"
-                                value={emailRoutingDraft.noReplyFrom}
-                                onChange={(e) =>
-                                  setEmailRoutingDraft((prev) => ({
-                                    ...prev,
-                                    noReplyFrom: e.target.value,
-                                  }))
-                                }
-                                placeholder="MEPlan <no-reply@meplan.biz.id>"
-                                className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-mono"
-                              />
+                            <div className="flex items-center justify-between gap-2 border-b border-stone-200/70 pb-1.5">
+                              <p className="text-[11px] font-extrabold uppercase tracking-wider text-stone-800">
+                                1. Kanal Sistem Otomatis (no-reply)
+                              </p>
+                              <span className="px-2 py-0.5 rounded-full bg-stone-200/80 text-stone-700 text-[10px] font-bold">
+                                Env Server Only
+                              </span>
                             </div>
                             <div className="space-y-1.5 pt-1">
                               <label className="flex items-center gap-2 text-[11px] font-semibold text-stone-700 cursor-pointer">
@@ -18596,44 +18584,30 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
                           {/* support channel */}
                           <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2.5">
-                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#8B6914] border-b border-stone-200/70 pb-1.5">
-                              2. Kanal Support &amp; Auto-Reply Kendala (support)
-                            </p>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                              <div>
-                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                                  Pengirim Support
-                                </label>
-                                <input
-                                  type="text"
-                                  value={emailRoutingDraft.supportFrom}
-                                  onChange={(e) =>
-                                    setEmailRoutingDraft((prev) => ({
-                                      ...prev,
-                                      supportFrom: e.target.value,
-                                    }))
-                                  }
-                                  placeholder="MEPlan Support <support@meplan.biz.id>"
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-mono"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
-                                  Inbox Forward Tiket (Privat Admin)
-                                </label>
-                                <input
-                                  type="email"
-                                  value={emailRoutingDraft.supportForwardToEmail || ''}
-                                  onChange={(e) =>
-                                    setEmailRoutingDraft((prev) => ({
-                                      ...prev,
-                                      supportForwardToEmail: e.target.value,
-                                    }))
-                                  }
-                                  placeholder="inbox-admin@domain.com"
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-medium"
-                                />
-                              </div>
+                            <div className="flex items-center justify-between gap-2 border-b border-stone-200/70 pb-1.5">
+                              <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#8B6914]">
+                                2. Kanal Support &amp; Auto-Reply Kendala
+                              </p>
+                              <span className="px-2 py-0.5 rounded-full bg-[#FAF3E3] text-[#8B6914] text-[10px] font-bold">
+                                Env Server Only
+                              </span>
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                                Tujuan Forward Tiket (default: support@meplan.biz.id di Mailspace)
+                              </label>
+                              <input
+                                type="email"
+                                value={emailRoutingDraft.supportForwardToEmail || ''}
+                                onChange={(e) =>
+                                  setEmailRoutingDraft((prev) => ({
+                                    ...prev,
+                                    supportForwardToEmail: e.target.value,
+                                  }))
+                                }
+                                placeholder="support@meplan.biz.id"
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-medium"
+                              />
                             </div>
                             <label className="flex items-center gap-2 text-[11px] font-semibold text-stone-700 cursor-pointer">
                               <input
