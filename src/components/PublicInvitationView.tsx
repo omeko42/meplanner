@@ -7425,7 +7425,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                       onClick={() => {
                         setCoverGuestSearch('');
                       }}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700"
+                      className="absolute right-2 inset-y-0 my-auto w-6 h-6 flex items-center justify-center text-stone-400 hover:text-stone-700"
                       title="Reset pencarian"
                     >
                       <X className="w-3.5 h-3.5" />

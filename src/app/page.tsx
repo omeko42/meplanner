@@ -4585,7 +4585,7 @@ function WeddingAppContent() {
                       {loginLang === 'ID' ? 'Ruang Kerja Eksklusif' : 'Exclusive Workspace'}
                     </p>
                     <h3 className="text-2xl font-extrabold text-stone-900 tracking-tight mt-0.5">
-                      ME<span className="text-[#8B6914]">Planner</span>
+                      ME<span className="text-[#8B6914]">Plan</span>
                     </h3>
                   </div>
 
@@ -4648,7 +4648,7 @@ function WeddingAppContent() {
                         <button
                           type="button"
                           onClick={() => setShowLoginPassword((p) => !p)}
-                          className="w-8 h-8 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-200/50 flex items-center justify-center absolute right-1.5 top-1/2 -translate-y-1/2 transition-colors cursor-pointer"
+                          className="w-8 h-8 rounded-lg text-stone-400 hover:text-stone-700 flex items-center justify-center absolute right-1.5 inset-y-0 my-auto transition-colors cursor-pointer"
                           aria-label={
                             showLoginPassword
                               ? 'Sembunyikan kata sandi'
@@ -5115,7 +5115,7 @@ function WeddingAppContent() {
                         <button
                           type="button"
                           onClick={() => setShowLoginPassword((p) => !p)}
-                          className="w-8 h-8 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-200/50 flex items-center justify-center absolute right-1.5 top-1/2 -translate-y-1/2 transition-colors cursor-pointer"
+                          className="w-8 h-8 rounded-lg text-stone-400 hover:text-stone-700 flex items-center justify-center absolute right-1.5 inset-y-0 my-auto transition-colors cursor-pointer"
                           aria-label={
                             showLoginPassword
                               ? 'Sembunyikan kata sandi'

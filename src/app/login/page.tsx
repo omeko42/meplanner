@@ -311,7 +311,7 @@ export default function LoginPage() {
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700"
+                      className="absolute right-1.5 inset-y-0 my-auto w-8 h-8 flex items-center justify-center text-stone-400 hover:text-stone-700"
                       aria-label={showPassword ? 'Sembunyikan sandi' : 'Tampilkan sandi'}
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
