@@ -235,7 +235,7 @@ function buildEffectiveClientGroups(state: WeddingDatabaseSchema): ClientGroupIt
     coupleLabel: 'Rayhan & Clarissa',
     packageTier: 'ROYAL_VIP',
     status: 'ACTIVE',
-    eventDate: '2026-10-24',
+    eventDate: '2027-06-19',
     notes: 'Ruang Kerja Demo Bawaan Superadmin',
     createdAt: '2026-10-18T00:00:00.000Z',
   };
@@ -574,6 +574,7 @@ function WeddingAppContent() {
   );
   const [demoPackageTier, setDemoPackageTier] =
     useState<ShowcasePackageTier>('ROYAL VIP');
+  const [isDemoBarCollapsed, setIsDemoBarCollapsed] = useState<boolean>(false);
   const [demoSelectedThemeId, setDemoSelectedThemeId] = useState<
     string | undefined
   >(undefined);
@@ -3872,132 +3873,157 @@ function WeddingAppContent() {
       nama: `Demo Manager • ${meta.coupleLabel}`,
       role: 'MEMPELAI_PRIA',
       jabatan: `${meta.badgeId} (${demoPackageTier})`,
-      email: `${meta.slug}@meplanner.demo`,
+      email: `${meta.slug}@meplan.biz.id`,
       clientId: meta.id,
       clientName: `${meta.coupleLabel} (${meta.badgeId})`,
     };
   }, [demoManagerClientId, demoPackageTier]);
 
   const demoSandboxBar = activeDummyClientIdForSandbox ? (
-    <div className="fixed bottom-3 left-3 z-50 flex flex-wrap items-center gap-1 rounded-2xl bg-stone-900/95 px-2 py-1.5 text-[#FAF3E3] border border-[#D4AF37]/60 shadow-[0_14px_34px_rgba(12,10,9,0.55)] backdrop-blur-md max-w-[calc(100vw-1.5rem)]">
-      <button
-        type="button"
-        onClick={handleOpenLandingPage}
-        className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-stone-800 hover:bg-stone-700 text-[#FAF3E3] border border-stone-700 text-[10px] sm:text-[11px] font-extrabold transition-all whitespace-nowrap"
-        title="Kembali ke MEPlan"
-      >
-        <span>&larr; Katalog</span>
-      </button>
-
-      <div className="inline-flex items-center rounded-xl bg-stone-950/90 p-0.5 border border-stone-800">
+    <div className="fixed bottom-[76px] sm:bottom-4 right-3 sm:right-4 z-[45] flex flex-wrap items-center justify-end gap-1 rounded-2xl bg-stone-900/95 px-2 py-1.5 text-[#FAF3E3] border border-[#D4AF37]/60 shadow-[0_14px_34px_rgba(12,10,9,0.55)] backdrop-blur-md max-w-[calc(100vw-1.5rem)]">
+      {isDemoBarCollapsed ? (
         <button
           type="button"
-          onClick={() => {
-            setDemoManagerClientId(null);
-            setPublicSelectedClientId(activeDummyClientIdForSandbox);
-          }}
-          title="Lihat tampilan Undangan Dummy"
-          className={`px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-extrabold transition-all whitespace-nowrap ${
-            !isDemoManagerActive
-              ? 'bg-[#D4AF37] text-stone-950 shadow-sm'
-              : 'text-stone-300 hover:text-white'
-          }`}
+          onClick={() => setIsDemoBarCollapsed(false)}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-stone-800 hover:bg-stone-700 text-[#F6E27A] border border-[#D4AF37]/50 text-[10px] sm:text-[11px] font-extrabold transition-all cursor-pointer"
+          title="Buka kontrol Mode Demo"
         >
-          Undangan
+          <Sparkles className="w-3 h-3 shrink-0" />
+          <span>Demo: {demoPackageTier}</span>
+          <ChevronUp className="w-3 h-3 shrink-0" />
         </button>
-        <button
-          type="button"
-          onClick={() =>
-            handleOpenDemoManager(
-              activeDummyClientIdForSandbox,
-              demoPackageTier,
-              demoSelectedThemeId
-            )
-          }
-          title="Buka Demo Planner untuk Dummy Client ini"
-          className={`px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-extrabold transition-all whitespace-nowrap ${
-            isDemoManagerActive
-              ? 'bg-[#D4AF37] text-stone-950 shadow-sm'
-              : 'text-stone-300 hover:text-white'
-          }`}
-        >
-          Demo
-        </button>
-      </div>
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={handleOpenLandingPage}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-stone-800 hover:bg-stone-700 text-[#FAF3E3] border border-stone-700 text-[10px] sm:text-[11px] font-extrabold transition-all whitespace-nowrap cursor-pointer"
+            title="Kembali ke MEPlan"
+          >
+            <span>&larr; Katalog</span>
+          </button>
 
-      <div className="inline-flex items-center rounded-xl bg-stone-950/90 p-0.5 border border-stone-800 overflow-x-auto max-w-[68vw] sm:max-w-none">
-        {(
-          [
-            { id: 'GRATIS', label: 'Gratis' },
-            { id: 'PERSONAL', label: 'Personal' },
-            { id: 'BUSINESS', label: 'Business' },
-            { id: 'ENTERPRISE', label: 'Enterprise' },
-          ] as Array<{ id: ShowcasePackageTier; label: string }>
-        ).map((tierOpt) => {
-          const isSelected =
-            demoPackageTier === tierOpt.id ||
-            (demoPackageTier === 'STARTER' && tierOpt.id === 'GRATIS') ||
-            (demoPackageTier === 'PREMIUM' && tierOpt.id === 'PERSONAL') ||
-            (demoPackageTier === 'EXCLUSIVE' && tierOpt.id === 'BUSINESS') ||
-            ((demoPackageTier === 'ROYAL VIP' ||
-              demoPackageTier === 'MITRA_SILVER' ||
-              demoPackageTier === 'MITRA_GOLD') &&
-              tierOpt.id === 'ENTERPRISE');
-          return (
+          <div className="inline-flex items-center rounded-xl bg-stone-950/90 p-0.5 border border-stone-800">
             <button
-              key={tierOpt.id}
               type="button"
               onClick={() => {
-                setDemoPackageTier(tierOpt.id);
-                if (activeDummyClientIdForSandbox) {
-                  setDemoCustomOverrides((prev) => {
-                    const current = prev[activeDummyClientIdForSandbox];
-                    if (!current?.settings) return prev;
-                    const cleanedSettings = {
-                      ...current.settings,
-                      subscriptionPackageId: tierOpt.id,
-                    } as WeddingSettings;
-                    delete (cleanedSettings as unknown as Record<string, unknown>)
-                      .wevPackageId;
-                    return {
-                      ...prev,
-                      [activeDummyClientIdForSandbox]: {
-                        ...current,
-                        settings: cleanedSettings,
-                      },
-                    };
-                  });
-                }
+                setDemoManagerClientId(null);
+                setPublicSelectedClientId(activeDummyClientIdForSandbox);
               }}
-              className={`px-1.5 sm:px-2 py-1 rounded-lg text-[9px] sm:text-[10px] font-extrabold transition-all whitespace-nowrap cursor-pointer ${
-                isSelected
-                  ? 'bg-amber-500/25 text-[#F6E27A] border border-[#D4AF37]/60'
-                  : 'text-stone-400 hover:text-stone-200'
+              title="Lihat tampilan Undangan Dummy"
+              className={`px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-extrabold transition-all whitespace-nowrap cursor-pointer ${
+                !isDemoManagerActive
+                  ? 'bg-[#D4AF37] text-stone-950 shadow-sm'
+                  : 'text-stone-300 hover:text-white'
               }`}
-              title={`Simulasikan Paket ${tierOpt.label}`}
             >
-              {tierOpt.label}
+              Undangan
             </button>
-          );
-        })}
-      </div>
+            <button
+              type="button"
+              onClick={() =>
+                handleOpenDemoManager(
+                  activeDummyClientIdForSandbox,
+                  demoPackageTier,
+                  demoSelectedThemeId
+                )
+              }
+              title="Buka Demo Planner untuk Dummy Client ini"
+              className={`px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-extrabold transition-all whitespace-nowrap cursor-pointer ${
+                isDemoManagerActive
+                  ? 'bg-[#D4AF37] text-stone-950 shadow-sm'
+                  : 'text-stone-300 hover:text-white'
+              }`}
+            >
+              Demo
+            </button>
+          </div>
 
-      <button
-        type="button"
-        onClick={() => {
-          if (activeDummyClientIdForSandbox) {
-            setDemoCustomOverrides((prev) => {
-              const next = { ...prev };
-              delete next[activeDummyClientIdForSandbox];
-              return next;
-            });
-          }
-        }}
-        className="px-2 py-1 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 hover:text-white border border-stone-700 text-[9px] sm:text-[10px] font-bold transition-all whitespace-nowrap cursor-pointer"
-        title="Reset semua perubahan di sesi Demo ini"
-      >
-        Reset
-      </button>
+          <div className="inline-flex items-center rounded-xl bg-stone-950/90 p-0.5 border border-stone-800 overflow-x-auto max-w-[68vw] sm:max-w-none">
+            {(
+              [
+                { id: 'GRATIS', label: 'Gratis' },
+                { id: 'PERSONAL', label: 'Personal' },
+                { id: 'BUSINESS', label: 'Business' },
+                { id: 'ENTERPRISE', label: 'Enterprise' },
+              ] as Array<{ id: ShowcasePackageTier; label: string }>
+            ).map((tierOpt) => {
+              const isSelected =
+                demoPackageTier === tierOpt.id ||
+                (demoPackageTier === 'STARTER' && tierOpt.id === 'GRATIS') ||
+                (demoPackageTier === 'PREMIUM' && tierOpt.id === 'PERSONAL') ||
+                (demoPackageTier === 'EXCLUSIVE' && tierOpt.id === 'BUSINESS') ||
+                ((demoPackageTier === 'ROYAL VIP' ||
+                  demoPackageTier === 'MITRA_SILVER' ||
+                  demoPackageTier === 'MITRA_GOLD') &&
+                  tierOpt.id === 'ENTERPRISE');
+              return (
+                <button
+                  key={tierOpt.id}
+                  type="button"
+                  onClick={() => {
+                    setDemoPackageTier(tierOpt.id);
+                    if (activeDummyClientIdForSandbox) {
+                      setDemoCustomOverrides((prev) => {
+                        const current = prev[activeDummyClientIdForSandbox];
+                        if (!current?.settings) return prev;
+                        const cleanedSettings = {
+                          ...current.settings,
+                          subscriptionPackageId: tierOpt.id,
+                        } as WeddingSettings;
+                        delete (cleanedSettings as unknown as Record<string, unknown>)
+                          .wevPackageId;
+                        return {
+                          ...prev,
+                          [activeDummyClientIdForSandbox]: {
+                            ...current,
+                            settings: cleanedSettings,
+                          },
+                        };
+                      });
+                    }
+                  }}
+                  className={`px-1.5 sm:px-2 py-1 rounded-lg text-[9px] sm:text-[10px] font-extrabold transition-all whitespace-nowrap cursor-pointer ${
+                    isSelected
+                      ? 'bg-amber-500/25 text-[#F6E27A] border border-[#D4AF37]/60'
+                      : 'text-stone-400 hover:text-stone-200'
+                  }`}
+                  title={`Simulasikan Paket ${tierOpt.label}`}
+                >
+                  {tierOpt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (activeDummyClientIdForSandbox) {
+                setDemoCustomOverrides((prev) => {
+                  const next = { ...prev };
+                  delete next[activeDummyClientIdForSandbox];
+                  return next;
+                });
+              }
+            }}
+            className="px-2 py-1 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 hover:text-white border border-stone-700 text-[9px] sm:text-[10px] font-bold transition-all whitespace-nowrap cursor-pointer"
+            title="Reset semua perubahan di sesi Demo ini"
+          >
+            Reset
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsDemoBarCollapsed(true)}
+            aria-label="Perkecil panel Demo"
+            title="Perkecil panel Demo"
+            className="p-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 hover:text-white cursor-pointer"
+          >
+            <ChevronDown className="w-3.5 h-3.5" />
+          </button>
+        </>
+      )}
     </div>
   ) : null;
 

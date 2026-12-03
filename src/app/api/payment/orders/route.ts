@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { apiError, rateLimitByIp, rejectDisallowedOrigin } from '@/lib/apiGuard';
-import { PACKAGE_CATALOG } from '@/lib/packageCatalog';
+import {
+  buildEffectivePackageCatalog,
+  normalizePlanCatalogConfig,
+} from '@/lib/packageCatalog';
 import { verifyTurnstileToken } from '@/lib/turnstile';
 import { resolveClientIp, SITE_URL } from '@/lib/env';
 import { serverStore } from '@/lib/serverStore';
@@ -9,16 +12,26 @@ import type { CommercialPaymentCategory, CommercialPaymentTransaction } from '@/
 export const dynamic = 'force-dynamic';
 
 /**
- * GET /api/payment/catalog
+ * GET /api/payment/orders
  *
- * Public read of the server-authoritative package catalogue. The landing page
- * uses it so the displayed prices always match what the server will charge.
+ * Public read of the server-authoritative package catalogue (respecting
+ * owner-configured pricing from `settings.planCatalogConfig`).
  */
 export async function GET() {
+  try {
+    await serverStore.reconcileWithSupabase();
+  } catch {
+    // Fallback to in-memory catalog defaults
+  }
+  const planCatalogConfig = normalizePlanCatalogConfig(
+    serverStore.getSettings()?.planCatalogConfig
+  );
+  const packages = buildEffectivePackageCatalog(planCatalogConfig);
   return NextResponse.json(
     {
       success: true,
-      packages: PACKAGE_CATALOG,
+      planCatalogConfig,
+      packages,
     },
     { headers: { 'Cache-Control': 'no-store, max-age=0' } }
   );
@@ -82,7 +95,16 @@ export async function POST(req: NextRequest) {
     const channelCategory = String(body?.channelCategory || '').trim().toUpperCase();
     const currency = String(body?.currency || 'IDR').trim().toUpperCase();
 
-    const pkg = PACKAGE_CATALOG.find((p) => p.id === packageId);
+    try {
+      await serverStore.reconcileWithSupabase();
+    } catch {
+      // Fallback to in-memory config
+    }
+    const planCatalogConfig = normalizePlanCatalogConfig(
+      serverStore.getSettings()?.planCatalogConfig
+    );
+    const effectiveCatalog = buildEffectivePackageCatalog(planCatalogConfig);
+    const pkg = effectiveCatalog.find((p) => p.id === packageId);
     if (!pkg || pkg.billingMode === 'CUSTOM') {
       return apiError(
         pkg?.billingMode === 'CUSTOM'
@@ -93,11 +115,24 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const minDailyDays = Math.max(1, pkg.dailyMinDays || 5);
+    const rawExtraDays = Number(body?.extraDays);
+    const extraDays =
+      billingCycle === 'daily'
+        ? Math.min(
+            365,
+            Math.max(
+              minDailyDays,
+              Number.isFinite(rawExtraDays) ? Math.round(rawExtraDays) : minDailyDays
+            )
+          )
+        : 0;
+
     const effectiveAmount =
       billingCycle === 'yearly' && pkg.yearlyAmount
         ? pkg.yearlyAmount
         : billingCycle === 'daily' && pkg.dailyAmount
-          ? pkg.dailyAmount * (pkg.dailyMinDays || 5)
+          ? pkg.dailyAmount * extraDays
           : pkg.amount;
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail)) {
@@ -172,7 +207,9 @@ export async function POST(req: NextRequest) {
             pkg.billingMode === 'SUBSCRIPTION'
               ? billingCycle === 'yearly'
                 ? ' (Tahunan)'
-                : ' (Bulanan)'
+                : billingCycle === 'daily'
+                  ? ` (+${extraDays} Hari setelah ${planCatalogConfig.freeTrialDays} Hari Gratis)`
+                  : ' (Bulanan)'
               : ''
           }${buyerCoupleName ? ` (${buyerCoupleName})` : ''}`.slice(0, 240),
           expiredAt: expiresAt,
@@ -234,7 +271,7 @@ export async function POST(req: NextRequest) {
       channelCategory: mappedCategory,
       channelProviderName:
         channelCategory === 'MAYAR' ? 'Mayar (QRIS / VA / E-Wallet)' : mappedCategory,
-      channelTargetAccount: channelCategory === 'MAYAR' ? 'Mayar API Checkout' : 'MEPlanner Billing',
+      channelTargetAccount: channelCategory === 'MAYAR' ? 'Mayar API Checkout' : 'MEPlan Billing',
       buyerEmail,
       buyerCoupleName: buyerCoupleName || buyerEmail,
       buyerWhatsapp: String(body?.buyerWhatsapp || '').trim() || undefined,
@@ -263,7 +300,10 @@ export async function POST(req: NextRequest) {
         idempotencyKey,
         packageId: pkg.id,
         packageTier: pkg.tier,
-        amount: pkg.amount,
+        billingCycle,
+        extraDays: billingCycle === 'daily' ? extraDays : undefined,
+        freeTrialDays: planCatalogConfig.freeTrialDays,
+        amount: effectiveAmount,
         cryptoAmount: pkg.cryptoAmount,
         currency: pkg.currency === 'USD' ? 'USD' : currency === 'USD' ? 'USD' : 'IDR',
         channelCategory,

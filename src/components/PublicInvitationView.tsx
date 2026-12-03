@@ -3402,9 +3402,25 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
   useEffect(() => {
     if (!isOpened) return;
     const rootEl = invitationContainerRef.current ?? document;
-    const elements = Array.from(rootEl.querySelectorAll('.inv-reveal'));
-    if (elements.length === 0) return;
 
+    // Immediately scroll to top on first open (unless URL has explicit section hash)
+    if (typeof window !== 'undefined' && !window.location.hash) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+
+    const revealVisibleNow = (nodes: Element[]) => {
+      const vh = typeof window !== 'undefined' ? window.innerHeight || 900 : 900;
+      nodes.forEach((el) => {
+        if (el.classList.contains('inv-revealed')) return;
+        const rect = el.getBoundingClientRect();
+        // Reveal if in viewport, slightly below fold, or already scrolled past (e.g. anchor jump)
+        if (rect.top < vh * 1.15) {
+          el.classList.add('inv-revealed');
+        }
+      });
+    };
+
+    const elements = Array.from(rootEl.querySelectorAll('.inv-reveal'));
     if (typeof window === 'undefined' || !('IntersectionObserver' in window)) {
       elements.forEach((el) => el.classList.add('inv-revealed'));
       return;
@@ -3413,25 +3429,51 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
-          if (entry.isIntersecting) {
+          if (entry.isIntersecting || entry.boundingClientRect.top < (window.innerHeight || 900)) {
             entry.target.classList.add('inv-revealed');
             observer.unobserve(entry.target);
           }
         });
       },
-      { threshold: 0.12, rootMargin: '0px 0px -30px 0px' }
+      { threshold: 0.02, rootMargin: '120px 0px 120px 0px' }
     );
 
-    elements.forEach((el) => {
-      const rect = el.getBoundingClientRect();
-      if (rect.top < window.innerHeight * 0.92 && rect.bottom > 0) {
-        el.classList.add('inv-revealed');
-      } else {
-        observer.observe(el);
-      }
-    });
+    const observeAll = () => {
+      const currentNodes = Array.from(rootEl.querySelectorAll('.inv-reveal'));
+      revealVisibleNow(currentNodes);
+      currentNodes.forEach((el) => {
+        if (!el.classList.contains('inv-revealed')) {
+          observer.observe(el);
+        }
+      });
+    };
 
-    return () => observer.disconnect();
+    observeAll();
+    const rafId = window.requestAnimationFrame(observeAll);
+    const timerId = window.setTimeout(observeAll, 180);
+
+    const mutationObserver =
+      typeof MutationObserver !== 'undefined'
+        ? new MutationObserver(() => observeAll())
+        : null;
+    if (mutationObserver && rootEl instanceof Node) {
+      mutationObserver.observe(rootEl, { childList: true, subtree: true });
+    }
+
+    const onScrollOrHash = () => {
+      revealVisibleNow(Array.from(rootEl.querySelectorAll('.inv-reveal')));
+    };
+    window.addEventListener('scroll', onScrollOrHash, { passive: true });
+    window.addEventListener('hashchange', onScrollOrHash);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+      observer.disconnect();
+      mutationObserver?.disconnect();
+      window.removeEventListener('scroll', onScrollOrHash);
+      window.removeEventListener('hashchange', onScrollOrHash);
+    };
   }, [
     isOpened,
     showLoveStory,
@@ -3441,6 +3483,16 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     settings.showRsvpSection,
     settings.showGiftSection,
   ]);
+
+  useEffect(() => {
+    const onEsc = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return;
+      if (activeGiftProceedModal) setActiveGiftProceedModal(null);
+      if (showCheckInQrModal) setShowCheckInQrModal(false);
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [activeGiftProceedModal, showCheckInQrModal]);
 
   const handleSharePublicLink = async () => {
     const shareUrl =
@@ -7653,10 +7705,17 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                   id: 'QRIS' as const,
                   label: 'QRIS',
                 },
-                {
-                  id: 'GLOBAL_CRYPTO' as const,
-                  label: lang === 'ID' ? 'Global & Kripto' : 'Global & Crypto',
-                },
+                ...((settings.bankAccounts || []).some(
+                  (acc) => acc.type === 'CRYPTO' || acc.type === 'PAYPAL'
+                )
+                  ? [
+                      {
+                        id: 'GLOBAL_CRYPTO' as const,
+                        label:
+                          lang === 'ID' ? 'Global & Kripto' : 'Global & Crypto',
+                      },
+                    ]
+                  : []),
                 ...(Array.isArray(settings.giftWishlistItems) &&
                 settings.giftWishlistItems.length > 0
                   ? [
@@ -8186,7 +8245,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                   return (
                     <div
                       key={acc.id}
-                      className="inv-reveal inv-reveal-zoom relative h-full min-w-0 overflow-hidden rounded-2xl p-4 sm:p-5 flex flex-col justify-between bg-gradient-to-br from-[#FFFDF9] via-[#FAF3E3] to-[#F3E5C8] border border-[#D4AF37]/50 text-stone-900 shadow-lg transition-all"
+                      className="relative h-full min-w-0 overflow-hidden rounded-2xl p-4 sm:p-5 flex flex-col justify-between bg-gradient-to-br from-[#FFFDF9] via-[#FAF3E3] to-[#F3E5C8] border border-[#D4AF37]/50 text-stone-900 shadow-lg transition-all"
                     >
                       {/* Subtle Metallic Card Watermark Circle */}
                       <div
@@ -8677,21 +8736,21 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                 },
               ]
             : []),
-          ...(settings.showGiftSection !== false
-            ? [
-                {
-                  href: '#gift',
-                  label: lang === 'ID' ? 'Kado' : 'Gift',
-                  icon: Gift,
-                },
-              ]
-            : []),
           ...(settings.showRsvpSection !== false
             ? [
                 {
                   href: '#rsvp',
                   label: 'RSVP',
                   icon: MessageSquareHeart,
+                },
+              ]
+            : []),
+          ...(settings.showGiftSection !== false
+            ? [
+                {
+                  href: '#gift',
+                  label: lang === 'ID' ? 'Kado' : 'Gift',
+                  icon: Gift,
                 },
               ]
             : []),
@@ -8930,15 +8989,19 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       {/* INTERACTIVE 2-STEP GIFT / DIGITAL ENVELOPE PROCEED MODAL */}
       {activeGiftProceedModal && (
         <div
-          className="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={lang === 'ID' ? 'Konfirmasi Kado Digital' : 'Digital Gift Confirmation'}
+          className="fixed inset-0 z-[80] bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setActiveGiftProceedModal(null)}
         >
           <div
-            className="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 text-left text-stone-900 relative shadow-2xl border border-[#D4AF37]/50 space-y-4"
+            className="bg-white rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 text-left text-stone-900 relative shadow-2xl border border-[#D4AF37]/50 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <button
               type="button"
+              aria-label={lang === 'ID' ? 'Tutup' : 'Close'}
               onClick={() => setActiveGiftProceedModal(null)}
               className="absolute top-4 right-4 p-1.5 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 cursor-pointer"
             >
