@@ -28551,7 +28551,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         const baseOrigin =
           typeof window !== 'undefined' && window.location.origin
             ? window.location.origin
-            : 'https://meplanner.vercel.app';
+            : 'https://meplan.biz.id';
         const checkInQrUrl = `${baseOrigin}/${guestHash}?checkin=1`;
         const isPresent = liveGuest.attendanceStatus === 'Hadir di Lokasi';
 
@@ -28561,22 +28561,23 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             onClick={() => setQrModalGuest(null)}
           >
             <div
-              className="max-w-md w-full bg-gradient-to-br from-[#FFFDF9] via-white to-[#FAF3E3] border-2 border-[#D4AF37]/60 text-stone-900 rounded-3xl shadow-2xl p-5 sm:p-6 space-y-4 my-auto text-center"
+              className="max-w-md w-full overflow-hidden bg-gradient-to-br from-[#FFFDF9] via-white to-[#FAF3E3] border-2 border-[#D4AF37]/60 text-stone-900 rounded-3xl shadow-2xl p-5 sm:p-6 space-y-4 my-auto text-center"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between border-b border-[#D4AF37]/30 pb-3">
-                <div className="text-left">
-                  <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#8B6914]">
-                    🎫 E-Ticket & QR Check-In Tamu
+              <div className="flex items-start justify-between gap-3 border-b border-[#D4AF37]/30 pb-3">
+                <div className="text-left min-w-0 flex-1 space-y-0.5">
+                  <span className="block text-[10px] font-extrabold uppercase tracking-widest text-[#8B6914]">
+                    E-Ticket &amp; QR Check-In Tamu
                   </span>
-                  <h3 className="font-serif text-lg font-extrabold text-stone-900 truncate">
+                  <h3 className="font-serif text-base sm:text-lg font-extrabold text-stone-900 leading-snug break-words">
                     {liveGuest.guestName}
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setQrModalGuest(null)}
-                  className="p-2 rounded-full bg-white hover:bg-[#FAF3E3] text-stone-600 border border-stone-200 cursor-pointer"
+                  aria-label="Tutup modal E-Ticket"
+                  className="p-2 rounded-full bg-white hover:bg-[#FAF3E3] text-stone-600 border border-stone-200 cursor-pointer shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -28593,13 +28594,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 />
               </div>
 
-              <div className="space-y-1">
-                <p className="text-xs font-bold text-stone-700">
+              <div className="space-y-1 min-w-0">
+                <p className="text-xs font-bold text-stone-700 break-words">
                   {liveGuest.institution || 'Tamu Undangan'} &bull;{' '}
                   <span className="text-[#8B6914]">{liveGuest.priority}</span> &bull;{' '}
                   {liveGuest.confirmedPax || liveGuest.pax || 2} Pax
                 </p>
-                <p className="text-[11px] font-mono text-stone-500">
+                <p className="text-[11px] font-mono text-stone-500 break-all">
                   {liveGuest.invitationCode} &bull; Key: {guestHash}
                 </p>
                 <div className="pt-1">
