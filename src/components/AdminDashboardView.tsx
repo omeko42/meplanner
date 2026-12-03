@@ -95,6 +95,10 @@ import {
   resolvePackageCapabilities,
 } from '@/lib/packageCatalog';
 import {
+  GOOGLE_DRIVE_APPS_SCRIPT_TEMPLATE,
+  normalizeAutoArchiveConfig,
+} from '@/lib/archiveBundle';
+import {
   cleanMojibake,
   extractCustomSubRole,
   formatHumanAccountRole,
@@ -139,6 +143,7 @@ import {
   EventCategoryType,
   InvitationThemePresetId,
   PlanCatalogConfig,
+  AutoArchiveConfig,
 } from '@/types';
 import {
   MEPLANNER_THEME_PRESETS,
@@ -1981,7 +1986,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   >([
     {
       role: 'assistant',
-      text: 'Halo! Selamat datang di Panduan Cepat Planner MEPlanner. Pilih topik panduan di bawah atau ketik kata kunci seputar persiapan acara, susunan rundown, template WhatsApp VIP, maupun Layar Penerima Tamu Hari-H.',
+      text: 'Halo! Selamat datang di Panduan Cepat Planner MEPlan. Pilih topik panduan di bawah atau ketik kata kunci seputar persiapan acara, susunan rundown, template WhatsApp VIP, maupun Layar Penerima Tamu Hari-H.',
     },
   ]);
   const [superadminMenuTab, setSuperadminMenuTab] = useState<
@@ -2313,13 +2318,32 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     [isSuperadmin, isDemoSandbox, planConfigDraft, state.settings?.planCatalogConfig]
   );
   const [archiveTargetEmail, setArchiveTargetEmail] = useState<string>(() => {
+    const saved = String(state.settings?.archiveExportedToEmail || '').trim();
+    if (saved) return saved;
     const rawEmail = String(adminUser.email || '').trim();
     return rawEmail && !rawEmail.endsWith('@meplanner.local') ? rawEmail : '';
   });
+  const [autoArchiveDraft, setAutoArchiveDraft] = useState<AutoArchiveConfig>(() =>
+    normalizeAutoArchiveConfig(state.settings?.autoArchiveConfig)
+  );
+  const [isSavingAutoArchive, setIsSavingAutoArchive] = useState(false);
+  const [isRunningExpireCron, setIsRunningExpireCron] = useState(false);
+  const [expireCronFeedback, setExpireCronFeedback] = useState<string | null>(null);
+  const [showDriveScriptGuide, setShowDriveScriptGuide] = useState(false);
+
+  useEffect(() => {
+    setAutoArchiveDraft(normalizeAutoArchiveConfig(state.settings?.autoArchiveConfig));
+    if (state.settings?.archiveExportedToEmail) {
+      setArchiveTargetEmail(state.settings.archiveExportedToEmail);
+    }
+  }, [state.settings?.autoArchiveConfig, state.settings?.archiveExportedToEmail]);
+
   const [isArchivingWorkspace, setIsArchivingWorkspace] = useState(false);
   const [archiveResultBanner, setArchiveResultBanner] = useState<{
     ok: boolean;
     emailSent: boolean;
+    driveSent?: boolean;
+    driveFolderUrl?: string;
     purged: boolean;
     message: string;
   } | null>(null);
@@ -2334,10 +2358,65 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [isSubmittingDashEnt, setIsSubmittingDashEnt] = useState(false);
   const [dashEntDone, setDashEntDone] = useState(false);
 
+  const handleSaveAutoArchiveConfig = async (customNext?: AutoArchiveConfig) => {
+    setIsSavingAutoArchive(true);
+    try {
+      const normalized = normalizeAutoArchiveConfig(customNext || autoArchiveDraft);
+      const cleanEmail = archiveTargetEmail.trim();
+      const nextSettings: WeddingSettings = {
+        ...state.settings,
+        ...settingsForm,
+        autoArchiveConfig: normalized,
+        ...(cleanEmail ? { archiveExportedToEmail: cleanEmail } : {}),
+        updatedBy: adminUser.username,
+      };
+      setAutoArchiveDraft(normalized);
+      setSettingsFormInternal(nextSettings);
+      await commitImmediateSettings(nextSettings);
+      showToast('Pengaturan Auto-Arsip (Email & Google Drive) berhasil disimpan.');
+    } finally {
+      setIsSavingAutoArchive(false);
+    }
+  };
+
+  const handleRunExpireCron = async (dryRun: boolean) => {
+    setIsRunningExpireCron(true);
+    setExpireCronFeedback(null);
+    try {
+      const res = await fetch('/api/cron/expire-workspaces', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dryRun }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const errText = data?.error || 'Gagal menjalankan pengecekan workspace expired.';
+        setExpireCronFeedback(errText);
+        showToast(errText);
+        return;
+      }
+      const list = Array.isArray(data.processed) ? data.processed : [];
+      const details =
+        list.length > 0
+          ? ` (${list.map((p: { eventTitle?: string; action?: string }) => `${p.eventTitle}: ${p.action}`).join(', ')})`
+          : ' (Belum ada klien yang melewati masa aktif.)';
+      const summary = `${data.summary || 'Selesai.'}${details}`;
+      setExpireCronFeedback(summary);
+      showToast(summary);
+    } catch {
+      setExpireCronFeedback('Gagal terhubung ke server saat mengecek workspace expired.');
+    } finally {
+      setIsRunningExpireCron(false);
+    }
+  };
+
   const handleWorkspaceArchiveRequest = async (purgeAfterEmail: boolean) => {
     const cleanEmail = archiveTargetEmail.trim();
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      showToast('Masukkan alamat email penerima arsip yang valid terlebih dahulu.');
+    const cleanDriveUrl = (autoArchiveDraft.googleDriveWebhookUrl || '').trim();
+    const hasValidEmail = Boolean(cleanEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail));
+    const hasDrive = Boolean(autoArchiveDraft.sendViaGoogleDrive && cleanDriveUrl);
+    if (!hasValidEmail && !hasDrive) {
+      showToast('Masukkan email penerima arsip yang valid atau aktifkan Webhook Google Drive terlebih dahulu.');
       return;
     }
     setIsArchivingWorkspace(true);
@@ -2348,7 +2427,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           clientId: activeWorkspaceClientId || 'client-utama',
-          recipientEmail: cleanEmail,
+          toEmail: hasValidEmail ? cleanEmail : undefined,
+          recipientEmail: hasValidEmail ? cleanEmail : undefined,
+          googleDriveWebhookUrl: cleanDriveUrl || undefined,
+          sendViaEmail: hasValidEmail && autoArchiveDraft.sendViaEmail,
+          sendViaGoogleDrive: hasDrive,
           purgeAfterEmail,
         }),
       });
@@ -2364,22 +2447,30 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         return;
       }
 
-      // If Resend email isn't configured yet, automatically download all 4 archive files locally so zero data is lost
-      if (!data.emailSent && Array.isArray(data.files) && data.files.length > 0) {
-        for (const f of data.files as Array<{ filename: string; contentType: string; contentUtf8: string }>) {
-          triggerFileDownload(f.contentUtf8, f.filename, f.contentType);
+      // If neither Email nor Google Drive succeeded, download all 4 archive files locally so zero data is lost
+      if (!data.emailSent && !data.driveSent && Array.isArray(data.files) && data.files.length > 0) {
+        for (const f of data.files as Array<{ filename: string; mimeType: string; content: string }>) {
+          triggerFileDownload(f.filename, f.content, f.mimeType || 'text/plain;charset=utf-8');
         }
       }
 
+      const channelsSent: string[] = [];
+      if (data.emailSent) channelsSent.push(`Email (${cleanEmail})`);
+      if (data.driveSent) channelsSent.push('Google Drive');
+      const guestTotal = data.summary?.guestCount ?? 0;
+      const giftTotal = data.summary?.giftCount ?? 0;
+
       const msg = data.purged
-        ? `Arsip lengkap (${data.summary?.guestsCount ?? 0} tamu, ${data.summary?.giftsCount ?? 0} kado) terkirim ke ${cleanEmail} & slot workspace telah dikosongkan.`
-        : data.emailSent
-          ? `Arsip lengkap (${data.summary?.guestsCount ?? 0} tamu, ${data.summary?.giftsCount ?? 0} kado) berhasil dikirim ke ${cleanEmail}.`
-          : `Layanan email server belum aktif — seluruh ${Array.isArray(data.files) ? data.files.length : 4} file arsip langsung diunduh ke perangkat Anda.`;
+        ? `Arsip lengkap (${guestTotal} tamu, ${giftTotal} kado) terkirim ke ${channelsSent.join(' & ')} dan slot workspace telah dikosongkan.`
+        : channelsSent.length > 0
+          ? `Arsip lengkap (${guestTotal} tamu, ${giftTotal} kado) berhasil dikirim ke ${channelsSent.join(' & ')}.`
+          : `Layanan kirim otomatis belum terkonfigurasi — seluruh ${Array.isArray(data.files) ? data.files.length : 4} file arsip langsung diunduh ke perangkat Anda.`;
 
       setArchiveResultBanner({
         ok: true,
         emailSent: Boolean(data.emailSent),
+        driveSent: Boolean(data.driveSent),
+        driveFolderUrl: data.driveFolderUrl,
         purged: Boolean(data.purged),
         message: msg,
       });
@@ -18283,6 +18374,276 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       </div>
                     )}
 
+                    {/* SUPERADMIN AUTO-ARCHIVE & EXPIRED OFFBOARDING CONFIGURATOR (EMAIL & GOOGLE DRIVE) */}
+                    {isSuperadmin && !isDemoSandbox && (
+                      <div className="p-4 sm:p-5 rounded-2xl bg-white border-2 border-stone-200 space-y-4 shadow-2xs">
+                        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-stone-100 pb-3">
+                          <div className="space-y-0.5 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Mail className="w-4 h-4 text-[#8B6914] shrink-0" />
+                              <p className="text-xs sm:text-sm font-extrabold text-stone-900">
+                                Pengaturan Auto-Kirim Arsip Setelah Expired (Email &amp; Google Drive)
+                              </p>
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                                Cron Harian 08:00 WIB
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-stone-500 leading-relaxed">
+                              Atur pengiriman otomatis 4 file arsip (Tamu CSV, Buku Kas Kado CSV, Buku Ucapan HTML, Backup JSON) ke Email klien dan/atau folder Google Drive saat masa aktif paket berakhir.
+                            </p>
+                          </div>
+                          <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-stone-50 border border-stone-200 cursor-pointer shrink-0">
+                            <input
+                              type="checkbox"
+                              checked={autoArchiveDraft.enabled}
+                              onChange={(e) =>
+                                setAutoArchiveDraft((prev) => ({
+                                  ...prev,
+                                  enabled: e.target.checked,
+                                }))
+                              }
+                              className="accent-stone-900 w-3.5 h-3.5"
+                            />
+                            <span className="text-[11px] font-extrabold text-stone-800">
+                              {autoArchiveDraft.enabled ? 'Auto-Arsip AKTIF' : 'Nonaktif'}
+                            </span>
+                          </label>
+                        </div>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                          {/* Channel 1: Email Otomatis */}
+                          <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2.5">
+                            <label className="flex items-center justify-between gap-2 cursor-pointer">
+                              <span className="text-xs font-extrabold text-stone-900">
+                                1. Kirim Otomatis ke Email Klien (Resend)
+                              </span>
+                              <input
+                                type="checkbox"
+                                checked={autoArchiveDraft.sendViaEmail}
+                                onChange={(e) =>
+                                  setAutoArchiveDraft((prev) => ({
+                                    ...prev,
+                                    sendViaEmail: e.target.checked,
+                                  }))
+                                }
+                                className="accent-[#8B6914] w-4 h-4"
+                              />
+                            </label>
+                            <p className="text-[11px] text-stone-500">
+                              Kirim lampiran 4 file arsip langsung ke email klien yang terdaftar pada workspace expired.
+                            </p>
+                            <div>
+                              <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                                CC Salinan ke Email Admin / EO (Opsional)
+                              </label>
+                              <input
+                                type="email"
+                                value={autoArchiveDraft.ccAdminEmail || ''}
+                                onChange={(e) =>
+                                  setAutoArchiveDraft((prev) => ({
+                                    ...prev,
+                                    ccAdminEmail: e.target.value,
+                                  }))
+                                }
+                                placeholder="arsip@meplan.biz.id"
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-medium"
+                              />
+                            </div>
+                          </div>
+
+                          {/* Channel 2: Google Drive Otomatis */}
+                          <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2.5">
+                            <label className="flex items-center justify-between gap-2 cursor-pointer">
+                              <span className="text-xs font-extrabold text-stone-900">
+                                2. Simpan Otomatis ke Google Drive (Apps Script / Webhook)
+                              </span>
+                              <input
+                                type="checkbox"
+                                checked={autoArchiveDraft.sendViaGoogleDrive}
+                                onChange={(e) =>
+                                  setAutoArchiveDraft((prev) => ({
+                                    ...prev,
+                                    sendViaGoogleDrive: e.target.checked,
+                                  }))
+                                }
+                                className="accent-[#8B6914] w-4 h-4"
+                              />
+                            </label>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                              <div className="sm:col-span-1">
+                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                                  Nama Folder Root
+                                </label>
+                                <input
+                                  type="text"
+                                  value={autoArchiveDraft.googleDriveFolderLabel || 'Arsip MEPlan'}
+                                  onChange={(e) =>
+                                    setAutoArchiveDraft((prev) => ({
+                                      ...prev,
+                                      googleDriveFolderLabel: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="Arsip MEPlan"
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-medium"
+                                />
+                              </div>
+                              <div className="sm:col-span-2">
+                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                                  URL Web App Google Apps Script / Webhook HTTPS
+                                </label>
+                                <input
+                                  type="url"
+                                  value={autoArchiveDraft.googleDriveWebhookUrl || ''}
+                                  onChange={(e) =>
+                                    setAutoArchiveDraft((prev) => ({
+                                      ...prev,
+                                      googleDriveWebhookUrl: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="https://script.google.com/macros/s/.../exec"
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-mono"
+                                />
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                                    navigator.clipboard.writeText(GOOGLE_DRIVE_APPS_SCRIPT_TEMPLATE);
+                                    showToast('Template Google Apps Script disalin! Paste di script.google.com -> Deploy Web App.');
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-[#FAF3E3] border border-[#D4AF37]/50 text-[#8B6914] font-bold text-[11px] cursor-pointer"
+                              >
+                                <Copy className="w-3 h-3" />
+                                <span>Salin Script Google Drive (1-Klik)</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setShowDriveScriptGuide((prev) => !prev)}
+                                className="text-[11px] font-bold text-stone-600 hover:text-stone-900 underline cursor-pointer"
+                              >
+                                {showDriveScriptGuide ? 'Sembunyikan Script' : 'Lihat Cara Pasang'}
+                              </button>
+                            </div>
+                            {showDriveScriptGuide && (
+                              <pre className="p-2.5 rounded-xl bg-stone-950 text-stone-200 text-[10px] font-mono overflow-x-auto max-h-48 leading-relaxed">
+                                {GOOGLE_DRIVE_APPS_SCRIPT_TEMPLATE}
+                              </pre>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Lifecycle timing & auto-purge */}
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                          <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200">
+                            <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                              Pengingat Sebelum Expired (Hari)
+                            </label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={30}
+                              value={autoArchiveDraft.remindBeforeDays}
+                              onChange={(e) =>
+                                setAutoArchiveDraft((prev) => ({
+                                  ...prev,
+                                  remindBeforeDays: Math.max(1, Number(e.target.value) || 3),
+                                }))
+                              }
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-bold"
+                            />
+                          </div>
+                          <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200">
+                            <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                              Masa Tenggang Sebelum Hapus Server (Hari)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={90}
+                              value={autoArchiveDraft.gracePeriodDays}
+                              onChange={(e) =>
+                                setAutoArchiveDraft((prev) => ({
+                                  ...prev,
+                                  gracePeriodDays: Math.max(0, Number(e.target.value) || 0),
+                                }))
+                              }
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-bold"
+                            />
+                          </div>
+                          <label className="p-2.5 rounded-xl bg-stone-50 border border-stone-200 flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={autoArchiveDraft.autoPurgeAfterDelivery}
+                              onChange={(e) =>
+                                setAutoArchiveDraft((prev) => ({
+                                  ...prev,
+                                  autoPurgeAfterDelivery: e.target.checked,
+                                }))
+                              }
+                              className="accent-rose-600 w-4 h-4 shrink-0"
+                            />
+                            <span className="text-[11px] font-bold text-stone-700 leading-snug">
+                              Hapus data &amp; login klien otomatis setelah arsip terkirim &amp; lewat masa tenggang (Client Utama aman)
+                            </span>
+                          </label>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100">
+                          <div className="text-[11px] text-stone-500">
+                            {autoArchiveDraft.lastCronRunAt ? (
+                              <span>
+                                Cron terakhir:{' '}
+                                <strong className="text-stone-700">
+                                  {new Date(autoArchiveDraft.lastCronRunAt).toLocaleString('id-ID')}
+                                </strong>{' '}
+                                — {autoArchiveDraft.lastCronSummary}
+                              </span>
+                            ) : (
+                              <span>
+                                Jadwal otomatis: setiap hari pukul 08:00 WIB via Vercel Cron (<code>/api/cron/expire-workspaces</code>).
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={isRunningExpireCron}
+                              onClick={() => handleRunExpireCron(true)}
+                              className="px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-stone-800 font-bold text-[11px] cursor-pointer"
+                            >
+                              {isRunningExpireCron ? 'Mengecek...' : 'Simulasi Cek (Dry Run)'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isRunningExpireCron}
+                              onClick={() => handleRunExpireCron(false)}
+                              className="px-3 py-1.5 rounded-xl bg-[#FAF3E3] hover:bg-[#F3E5C8] disabled:opacity-50 text-[#8B6914] border border-[#D4AF37]/50 font-bold text-[11px] cursor-pointer"
+                            >
+                              Jalankan Cek Expired Sekarang
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isSavingAutoArchive}
+                              onClick={() => handleSaveAutoArchiveConfig()}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white font-extrabold text-xs cursor-pointer"
+                            >
+                              <Save className="w-3.5 h-3.5" />
+                              <span>{isSavingAutoArchive ? 'Menyimpan...' : 'Simpan Auto-Arsip'}</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {expireCronFeedback && (
+                          <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-medium">
+                            {expireCronFeedback}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {/* Pemisahan Transaksi: Lisensi Aplikasi vs Amplop Digital Tamu */}
                     <div className="p-3.5 rounded-2xl bg-stone-900 text-zinc-200 border border-stone-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="space-y-0.5">
@@ -18385,18 +18746,18 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       )}
                     </div>
 
-                    {/* Masa Aktif & Auto-Arsip Data ke Email */}
+                    {/* Masa Aktif & Auto-Arsip Data ke Email / Google Drive */}
                     <div className="p-4 rounded-2xl bg-white border border-stone-200 space-y-3">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div className="space-y-0.5">
                           <div className="flex items-center gap-1.5">
                             <Mail className="w-3.5 h-3.5 text-[#8B6914] shrink-0" />
                             <p className="text-xs font-extrabold text-stone-900">
-                              Masa Aktif &amp; Kirim Arsip Data ke Email
+                              Masa Aktif &amp; Auto-Arsip Data (Email / Google Drive)
                             </p>
                           </div>
                           <p className="text-[11px] text-stone-500">
-                            Kirim arsip lengkap (daftar tamu CSV, buku kas kado CSV, buku ucapan HTML, backup JSON) ke email Anda sebelum masa aktif berakhir.
+                            Atur email atau Webhook Google Drive tujuan agar 4 file arsip (Daftar Tamu CSV, Buku Kas Kado CSV, Buku Ucapan HTML, Backup JSON) terkirim otomatis saat masa aktif berakhir, atau kirim manual kapan saja.
                           </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -18413,14 +18774,53 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                        <input
-                          type="email"
-                          value={archiveTargetEmail}
-                          onChange={(e) => setArchiveTargetEmail(e.target.value)}
-                          placeholder="Email penerima arsip (contoh: nama@email.com)"
-                          className="flex-1 px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:bg-white text-xs font-medium text-stone-900 outline-none focus:border-[#B68D40]"
-                        />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                            Email Penerima Arsip Otomatis
+                          </label>
+                          <input
+                            type="email"
+                            value={archiveTargetEmail}
+                            onChange={(e) => setArchiveTargetEmail(e.target.value)}
+                            placeholder="nama@email.com"
+                            className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:bg-white text-xs font-medium text-stone-900 outline-none focus:border-[#B68D40]"
+                          />
+                        </div>
+                        {(!isSuperadmin || isDemoSandbox) && (
+                          <div>
+                            <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                              Webhook Google Drive Pribadi (Opsional)
+                            </label>
+                            <input
+                              type="url"
+                              value={autoArchiveDraft.googleDriveWebhookUrl || ''}
+                              onChange={(e) =>
+                                setAutoArchiveDraft((prev) => ({
+                                  ...prev,
+                                  googleDriveWebhookUrl: e.target.value,
+                                  sendViaGoogleDrive: Boolean(e.target.value.trim()),
+                                }))
+                              }
+                              placeholder="https://script.google.com/macros/s/.../exec"
+                              className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-stone-50 focus:bg-white text-xs font-mono text-stone-900 outline-none focus:border-[#B68D40]"
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {(!isSuperadmin || isDemoSandbox) && (
+                          <button
+                            type="button"
+                            disabled={isSavingAutoArchive}
+                            onClick={() => handleSaveAutoArchiveConfig()}
+                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FAF3E3] hover:bg-[#F3E5C8] disabled:opacity-50 text-[#8B6914] border border-[#D4AF37]/50 font-bold text-xs cursor-pointer transition-colors shrink-0"
+                          >
+                            <Save className="w-3.5 h-3.5 shrink-0" />
+                            <span>{isSavingAutoArchive ? 'Menyimpan...' : 'Simpan Tujuan Auto-Arsip'}</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={isArchivingWorkspace}
@@ -18428,7 +18828,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white font-bold text-xs cursor-pointer transition-colors shrink-0"
                         >
                           <Send className="w-3.5 h-3.5 shrink-0" />
-                          <span>{isArchivingWorkspace ? 'Memproses...' : 'Kirim Arsip ke Email'}</span>
+                          <span>
+                            {isArchivingWorkspace
+                              ? 'Memproses...'
+                              : autoArchiveDraft.sendViaGoogleDrive &&
+                                  autoArchiveDraft.googleDriveWebhookUrl
+                                ? 'Kirim Arsip Sekarang (Email & Drive)'
+                                : 'Kirim Arsip Sekarang ke Email'}
+                          </span>
                         </button>
                         {activeWorkspaceClientId &&
                           activeWorkspaceClientId !== 'client-utama' &&
@@ -18439,7 +18846,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               onClick={() =>
                                 setConfirmDialog({
                                   title: 'Tutup Acara, Kirim Arsip & Kosongkan Slot?',
-                                  message: `Seluruh arsip acara ini akan dikirim dulu ke ${archiveTargetEmail.trim() || 'email tujuan'}. Setelah email terkirim, data & login klien di server akan dibersihkan otomatis untuk mengosongkan slot EO Anda.`,
+                                  message: `Seluruh arsip acara ini akan dikirim dulu ke ${archiveTargetEmail.trim() || 'tujuan arsip'}. Setelah arsip terkirim, data & login klien di server akan dibersihkan otomatis untuk mengosongkan slot EO Anda.`,
                                   confirmLabel: 'Kirim Arsip & Kosongkan Slot',
                                   variant: 'danger',
                                   onConfirm: () => handleWorkspaceArchiveRequest(true),
@@ -18454,13 +18861,23 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
                       {archiveResultBanner && (
                         <div
-                          className={`px-3 py-2 rounded-xl text-[11px] font-medium border ${
+                          className={`px-3 py-2 rounded-xl text-[11px] font-medium border space-y-1 ${
                             archiveResultBanner.ok
                               ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                               : 'bg-rose-50 text-rose-700 border-rose-200'
                           }`}
                         >
-                          {archiveResultBanner.message}
+                          <p>{archiveResultBanner.message}</p>
+                          {archiveResultBanner.driveFolderUrl && (
+                            <a
+                              href={archiveResultBanner.driveFolderUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-bold underline text-emerald-900"
+                            >
+                              <span>Buka Folder Google Drive &rarr;</span>
+                            </a>
+                          )}
                         </div>
                       )}
                     </div>

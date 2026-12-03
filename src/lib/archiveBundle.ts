@@ -1,4 +1,5 @@
 import type {
+  AutoArchiveConfig,
   BudgetVendorItem,
   GuestWish,
   WeddingGuest,
@@ -213,3 +214,188 @@ export function buildWorkspaceArchiveBundle(input: {
     ],
   };
 }
+
+export const DEFAULT_AUTO_ARCHIVE_CONFIG: AutoArchiveConfig = {
+  enabled: true,
+  sendViaEmail: true,
+  sendViaGoogleDrive: false,
+  googleDriveWebhookUrl: '',
+  googleDriveFolderLabel: 'Arsip MEPlan',
+  ccAdminEmail: '',
+  gracePeriodDays: 7,
+  remindBeforeDays: 3,
+  autoPurgeAfterDelivery: false,
+};
+
+export function normalizeAutoArchiveConfig(
+  raw?: Partial<AutoArchiveConfig> | null
+): AutoArchiveConfig {
+  const src = raw || {};
+  const clamp = (val: unknown, fallback: number, min: number, max: number) => {
+    const n = Number(val);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
+  };
+  return {
+    enabled: src.enabled !== undefined ? Boolean(src.enabled) : DEFAULT_AUTO_ARCHIVE_CONFIG.enabled,
+    sendViaEmail:
+      src.sendViaEmail !== undefined
+        ? Boolean(src.sendViaEmail)
+        : DEFAULT_AUTO_ARCHIVE_CONFIG.sendViaEmail,
+    sendViaGoogleDrive:
+      src.sendViaGoogleDrive !== undefined
+        ? Boolean(src.sendViaGoogleDrive)
+        : DEFAULT_AUTO_ARCHIVE_CONFIG.sendViaGoogleDrive,
+    googleDriveWebhookUrl:
+      typeof src.googleDriveWebhookUrl === 'string'
+        ? src.googleDriveWebhookUrl.trim().slice(0, 500)
+        : '',
+    googleDriveFolderLabel:
+      typeof src.googleDriveFolderLabel === 'string' && src.googleDriveFolderLabel.trim()
+        ? src.googleDriveFolderLabel.trim().slice(0, 80)
+        : DEFAULT_AUTO_ARCHIVE_CONFIG.googleDriveFolderLabel,
+    ccAdminEmail:
+      typeof src.ccAdminEmail === 'string'
+        ? src.ccAdminEmail.trim().toLowerCase().slice(0, 160)
+        : '',
+    gracePeriodDays: clamp(src.gracePeriodDays, DEFAULT_AUTO_ARCHIVE_CONFIG.gracePeriodDays, 0, 90),
+    remindBeforeDays: clamp(
+      src.remindBeforeDays,
+      DEFAULT_AUTO_ARCHIVE_CONFIG.remindBeforeDays,
+      1,
+      30
+    ),
+    autoPurgeAfterDelivery: Boolean(src.autoPurgeAfterDelivery),
+    lastCronRunAt: typeof src.lastCronRunAt === 'string' ? src.lastCronRunAt : undefined,
+    lastCronSummary: typeof src.lastCronSummary === 'string' ? src.lastCronSummary : undefined,
+  };
+}
+
+/**
+ * SSRF guard for Google Drive / Apps Script webhook URLs.
+ * Only permits public HTTPS Google Apps Script endpoints or HTTPS Make/Zapier/n8n webhooks.
+ */
+export function isSafeGoogleDriveWebhookUrl(rawUrl: string | undefined): boolean {
+  if (!rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[0-1])\.|0\.0\.0\.0|::1)/.test(
+        host
+      )
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export interface DriveDeliveryResult {
+  ok: boolean;
+  folderUrl?: string;
+  error?: string;
+}
+
+export async function deliverArchiveToGoogleDriveWebhook(input: {
+  webhookUrl: string;
+  folderLabel?: string;
+  clientId: string;
+  recipientEmail?: string;
+  bundle: WorkspaceArchiveBundle;
+}): Promise<DriveDeliveryResult> {
+  const cleanUrl = input.webhookUrl.trim();
+  if (!isSafeGoogleDriveWebhookUrl(cleanUrl)) {
+    return {
+      ok: false,
+      error: 'URL Webhook Google Drive harus menggunakan HTTPS publik yang valid.',
+    };
+  }
+
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    const res = await fetch(cleanUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        source: 'MEPlan.biz.id',
+        clientId: input.clientId,
+        eventTitle: input.bundle.eventTitle,
+        folderLabel: input.folderLabel || 'Arsip MEPlan',
+        recipientEmail: input.recipientEmail || '',
+        exportedAt: input.bundle.exportedAt,
+        summary: {
+          guestCount: input.bundle.guestCount,
+          wishCount: input.bundle.wishCount,
+          giftCount: input.bundle.giftCount,
+        },
+        files: input.bundle.files.map((f) => ({
+          filename: f.filename,
+          mimeType: f.mimeType,
+          contentBase64: f.contentBase64,
+        })),
+      }),
+      signal: controller.signal,
+      cache: 'no-store',
+    });
+    clearTimeout(timeout);
+
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      folderUrl?: string;
+      url?: string;
+      error?: string;
+    } | null;
+
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: data?.error || `Webhook Google Drive merespons HTTP ${res.status}.`,
+      };
+    }
+
+    return {
+      ok: true,
+      folderUrl: data?.folderUrl || data?.url,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Gagal mengirim arsip ke Webhook Google Drive.',
+    };
+  }
+}
+
+export const GOOGLE_DRIVE_APPS_SCRIPT_TEMPLATE = `// Paste di https://script.google.com -> Deploy -> Web App (Execute as: Me, Who has access: Anyone)
+function doPost(e) {
+  var payload = JSON.parse(e.postData.contents);
+  var rootName = payload.folderLabel || 'Arsip MEPlan';
+  var roots = DriveApp.getFoldersByName(rootName);
+  var rootFolder = roots.hasNext() ? roots.next() : DriveApp.createFolder(rootName);
+  var subName = (payload.eventTitle || payload.clientId) + ' - ' + String(payload.exportedAt || '').slice(0, 10);
+  var folder = rootFolder.createFolder(subName);
+
+  (payload.files || []).forEach(function (f) {
+    var bytes = Utilities.base64Decode(f.contentBase64);
+    var blob = Utilities.newBlob(bytes, f.mimeType || 'application/octet-stream', f.filename);
+    folder.createFile(blob);
+  });
+
+  if (payload.recipientEmail) {
+    try { folder.addViewer(payload.recipientEmail); } catch (err) {}
+  }
+
+  return ContentService.createTextOutput(JSON.stringify({
+    ok: true,
+    folderUrl: folder.getUrl()
+  })).setMimeType(ContentService.MimeType.JSON);
+}`;

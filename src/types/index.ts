@@ -200,6 +200,20 @@ export type GiftTransactionChannel =
   | 'MAYAR'
   | 'PAYMENT_LINK';
 
+export interface AutoArchiveConfig {
+  enabled: boolean;
+  sendViaEmail: boolean;
+  sendViaGoogleDrive: boolean;
+  googleDriveWebhookUrl?: string;
+  googleDriveFolderLabel?: string;
+  ccAdminEmail?: string;
+  gracePeriodDays: number;
+  remindBeforeDays: number;
+  autoPurgeAfterDelivery: boolean;
+  lastCronRunAt?: string;
+  lastCronSummary?: string;
+}
+
 export interface PlanCatalogConfig {
   freeTrialDays: number;
   freeMaxGuests: number;
@@ -611,6 +625,7 @@ export interface WeddingSettings {
   commercialPayments?: CommercialPaymentTransaction[];
   commercialGatewayConfig?: CommercialGatewayConfig;
   planCatalogConfig?: PlanCatalogConfig;
+  autoArchiveConfig?: AutoArchiveConfig;
   autoHideFlaggedWishes?: boolean; // default true
   moderationBlockedKeywords?: string; // custom comma-separated negative keywords
   invitationAnalytics?: InvitationAnalyticsData;
