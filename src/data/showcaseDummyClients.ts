@@ -560,7 +560,7 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'POLAROID_MAGAZINE',
     swatches: ['#8C6245', '#F5EDE6', '#3E2616'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1583939003579-730e3918a45a?auto=format&fit=crop&w=1400&q=85',
+      'https://images.unsplash.com/photo-1519225421980-715cb0215aed?auto=format&fit=crop&w=1400&q=85',
     heroImageUrl:
       'https://images.unsplash.com/photo-1537633552985-df8429e8048b?auto=format&fit=crop&w=1600&q=85',
     accentHex: '#8C6245',
@@ -1198,7 +1198,7 @@ export const SHOWCASE_DUMMY_CLIENT_METAS: ShowcaseDummyClientMeta[] = [
     labelEn: '💍 Wedding',
     coupleLabel: 'Rayhan & Clarissa',
     venueSummary: 'Grand Ballroom Hotel Mulia Senayan, Jakarta',
-    dateSummary: 'Sabtu, 24 Oktober 2026',
+    dateSummary: 'Sabtu, 19 Juni 2027',
     sampleGuestName: 'Fiorencia & Partner',
     sampleHashToken: 'JHi4b3XgT2RQIDhZ9coLw',
   },
@@ -2865,7 +2865,7 @@ export function getShowcaseDummyClientState(
                   subtitle: 'Pengucapan Janji Suci Pernikahan',
                   dateLabel: meta.dateSummary,
                   timeLabel: '09.00 - 11.00 WIB',
-                  datetime: '2026-10-24T09:00:00+07:00',
+                  datetime: '2027-06-19T09:00:00+07:00',
                   venue: meta.venueSummary,
                   address: 'Jl. Asia Afrika, Senayan, Jakarta Pusat',
                   mapsUrl: 'https://maps.google.com',
@@ -2881,7 +2881,7 @@ export function getShowcaseDummyClientState(
                   subtitle: 'Perjamuan Malam & Ramah Tamah Tamu VVIP',
                   dateLabel: meta.dateSummary,
                   timeLabel: '18.30 - 21.30 WIB',
-                  datetime: '2026-10-24T18:30:00+07:00',
+                  datetime: '2027-06-19T18:30:00+07:00',
                   venue: meta.venueSummary,
                   address: 'Jl. Asia Afrika, Senayan, Jakarta Pusat',
                   mapsUrl: 'https://maps.google.com',
@@ -3214,7 +3214,7 @@ export function getShowcaseDummyClientState(
     igFilterUrl?: string;
   } = {
     ...INITIAL_SETTINGS,
-    siteTitle: 'MEPlanner — My Event Planner',
+    siteTitle: 'MEPlan — Digital Invitation & Event Planner',
     subtitle: matchedTheme
       ? `${matchedTheme.name} (${matchedTheme.styleBadge}) • ${matchedTheme.previewSubtitle} • ${meta.dateSummary}`
       : `${meta.badgeId} • ${meta.dateSummary} • ${meta.venueSummary}`,
@@ -3316,7 +3316,7 @@ export function getShowcaseDummyClientState(
     bankAccounts: bankAccountsForEvent,
     giftRecipientName: profileConfig.giftRecipientName,
     giftShippingNote:
-      'Konfirmasi Pengiriman via MEPlanner Support (support@meplan.biz.id)',
+      'Konfirmasi Pengiriman via MEPlan Support (support@meplan.biz.id)',
     giftShippingAddress:
       meta.eventType === 'GRADUATION'
         ? 'Jl. Dago Asri I No. 18, Coblong, Kota Bandung 40135'

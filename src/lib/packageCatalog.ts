@@ -11,6 +11,8 @@
  * amount and recipient against these values.
  */
 
+import type { PlanCatalogConfig } from '@/types';
+
 export type CatalogCurrency = 'IDR' | 'USD';
 
 export interface CatalogPackage {
@@ -22,7 +24,7 @@ export interface CatalogPackage {
   dailyMinDays?: number;
   /** Standard monthly / base amount charged in IDR. */
   amount: number;
-  /** Optional annual subscription total (20% off monthly * 12). */
+  /** Optional annual subscription total (discounted monthly * 12). */
   yearlyAmount?: number;
   billingMode: 'ONE_TIME' | 'SUBSCRIPTION' | 'CUSTOM';
   currency: CatalogCurrency;
@@ -36,73 +38,194 @@ export interface CatalogPackage {
 
 export const YEARLY_DISCOUNT_PCT = 20;
 
-export const PACKAGE_CATALOG: CatalogPackage[] = [
-  {
-    id: 'GRATIS',
-    tier: 'STARTER',
-    name: 'Gratis',
-    amount: 0,
-    billingMode: 'ONE_TIME',
-    currency: 'IDR',
-    cryptoAmount: 0,
-    invitations: 1,
-    validityDays: 14,
-  },
-  {
-    id: 'PERSONAL',
-    tier: 'STARTER',
-    name: 'Personal',
-    dailyAmount: 2000,
-    dailyMinDays: 5,
-    amount: 49000,
-    yearlyAmount: 470400,
-    billingMode: 'SUBSCRIPTION',
-    currency: 'IDR',
-    cryptoAmount: 4,
-    invitations: 1,
-    validityDays: 30,
-  },
-  // Legacy alias kept for backward-compatible order lookups
-  {
-    id: 'PREMIUM',
-    tier: 'STARTER',
-    name: 'Personal',
-    dailyAmount: 2000,
-    dailyMinDays: 5,
-    amount: 49000,
-    yearlyAmount: 470400,
-    billingMode: 'SUBSCRIPTION',
-    currency: 'IDR',
-    cryptoAmount: 4,
-    invitations: 1,
-    validityDays: 30,
-  },
-  {
-    id: 'BUSINESS',
-    tier: 'EXCLUSIVE',
-    name: 'Business',
-    dailyAmount: 6000,
-    dailyMinDays: 5,
-    amount: 149000,
-    yearlyAmount: 1430400,
-    billingMode: 'SUBSCRIPTION',
-    currency: 'IDR',
-    cryptoAmount: 10,
-    invitations: 5,
-    validityDays: 30,
-  },
-  {
-    id: 'ENTERPRISE',
-    tier: 'ROYAL VIP',
-    name: 'Enterprise',
-    amount: 0,
-    billingMode: 'CUSTOM',
-    currency: 'IDR',
-    cryptoAmount: 0,
-    invitations: 50,
-    validityDays: 0,
-  },
-];
+export const DEFAULT_PLAN_CATALOG_CONFIG: PlanCatalogConfig = {
+  freeTrialDays: 14,
+  freeMaxGuests: 30,
+  freeMaxPhotos: 4,
+  freeBasicThemes: 3,
+  personalDailyPrice: 2000,
+  personalMinDays: 5,
+  personalMonthlyPrice: 49000,
+  personalYearlyDiscountPct: 20,
+  businessDailyPrice: 6000,
+  businessMinDays: 5,
+  businessMonthlyPrice: 149000,
+  businessYearlyDiscountPct: 20,
+  businessMaxEvents: 5,
+  enterpriseLabel: 'Hubungi Kami',
+};
+
+function clampInt(value: unknown, fallback: number, min: number, max: number): number {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(num)));
+}
+
+export function normalizePlanCatalogConfig(
+  raw?: Partial<PlanCatalogConfig> | null
+): PlanCatalogConfig {
+  const src = raw || {};
+  return {
+    freeTrialDays: clampInt(src.freeTrialDays, DEFAULT_PLAN_CATALOG_CONFIG.freeTrialDays, 1, 90),
+    freeMaxGuests: clampInt(src.freeMaxGuests, DEFAULT_PLAN_CATALOG_CONFIG.freeMaxGuests, 5, 500),
+    freeMaxPhotos: clampInt(src.freeMaxPhotos, DEFAULT_PLAN_CATALOG_CONFIG.freeMaxPhotos, 1, 50),
+    freeBasicThemes: clampInt(src.freeBasicThemes, DEFAULT_PLAN_CATALOG_CONFIG.freeBasicThemes, 1, 31),
+    personalDailyPrice: clampInt(
+      src.personalDailyPrice,
+      DEFAULT_PLAN_CATALOG_CONFIG.personalDailyPrice,
+      500,
+      100000
+    ),
+    personalMinDays: clampInt(
+      src.personalMinDays,
+      DEFAULT_PLAN_CATALOG_CONFIG.personalMinDays,
+      1,
+      90
+    ),
+    personalMonthlyPrice: clampInt(
+      src.personalMonthlyPrice,
+      DEFAULT_PLAN_CATALOG_CONFIG.personalMonthlyPrice,
+      10000,
+      5000000
+    ),
+    personalYearlyDiscountPct: clampInt(
+      src.personalYearlyDiscountPct,
+      DEFAULT_PLAN_CATALOG_CONFIG.personalYearlyDiscountPct,
+      0,
+      60
+    ),
+    businessDailyPrice: clampInt(
+      src.businessDailyPrice,
+      DEFAULT_PLAN_CATALOG_CONFIG.businessDailyPrice,
+      1000,
+      500000
+    ),
+    businessMinDays: clampInt(
+      src.businessMinDays,
+      DEFAULT_PLAN_CATALOG_CONFIG.businessMinDays,
+      1,
+      90
+    ),
+    businessMonthlyPrice: clampInt(
+      src.businessMonthlyPrice,
+      DEFAULT_PLAN_CATALOG_CONFIG.businessMonthlyPrice,
+      20000,
+      20000000
+    ),
+    businessYearlyDiscountPct: clampInt(
+      src.businessYearlyDiscountPct,
+      DEFAULT_PLAN_CATALOG_CONFIG.businessYearlyDiscountPct,
+      0,
+      60
+    ),
+    businessMaxEvents: clampInt(
+      src.businessMaxEvents,
+      DEFAULT_PLAN_CATALOG_CONFIG.businessMaxEvents,
+      1,
+      100
+    ),
+    enterpriseLabel:
+      typeof src.enterpriseLabel === 'string' && src.enterpriseLabel.trim()
+        ? src.enterpriseLabel.trim().slice(0, 40)
+        : DEFAULT_PLAN_CATALOG_CONFIG.enterpriseLabel,
+  };
+}
+
+export function computeYearlyTotal(monthlyPrice: number, discountPct: number): number {
+  const safePct = Math.min(60, Math.max(0, discountPct));
+  return Math.round(monthlyPrice * 12 * (1 - safePct / 100));
+}
+
+export function computeEffectiveMonthlyFromYearly(
+  monthlyPrice: number,
+  discountPct: number
+): number {
+  return Math.round(computeYearlyTotal(monthlyPrice, discountPct) / 12);
+}
+
+export function buildEffectivePackageCatalog(
+  rawConfig?: Partial<PlanCatalogConfig> | null
+): CatalogPackage[] {
+  const cfg = normalizePlanCatalogConfig(rawConfig);
+  const personalYearly = computeYearlyTotal(
+    cfg.personalMonthlyPrice,
+    cfg.personalYearlyDiscountPct
+  );
+  const businessYearly = computeYearlyTotal(
+    cfg.businessMonthlyPrice,
+    cfg.businessYearlyDiscountPct
+  );
+  return [
+    {
+      id: 'GRATIS',
+      tier: 'STARTER',
+      name: 'Gratis',
+      amount: 0,
+      billingMode: 'ONE_TIME',
+      currency: 'IDR',
+      cryptoAmount: 0,
+      invitations: 1,
+      validityDays: cfg.freeTrialDays,
+    },
+    {
+      id: 'PERSONAL',
+      tier: 'STARTER',
+      name: 'Personal',
+      dailyAmount: cfg.personalDailyPrice,
+      dailyMinDays: cfg.personalMinDays,
+      amount: cfg.personalMonthlyPrice,
+      yearlyAmount: personalYearly,
+      billingMode: 'SUBSCRIPTION',
+      currency: 'IDR',
+      cryptoAmount: Math.max(1, Math.round(cfg.personalMonthlyPrice / 15000)),
+      invitations: 1,
+      validityDays: 30,
+    },
+    {
+      id: 'PREMIUM',
+      tier: 'STARTER',
+      name: 'Personal',
+      dailyAmount: cfg.personalDailyPrice,
+      dailyMinDays: cfg.personalMinDays,
+      amount: cfg.personalMonthlyPrice,
+      yearlyAmount: personalYearly,
+      billingMode: 'SUBSCRIPTION',
+      currency: 'IDR',
+      cryptoAmount: Math.max(1, Math.round(cfg.personalMonthlyPrice / 15000)),
+      invitations: 1,
+      validityDays: 30,
+    },
+    {
+      id: 'BUSINESS',
+      tier: 'EXCLUSIVE',
+      name: 'Business',
+      dailyAmount: cfg.businessDailyPrice,
+      dailyMinDays: cfg.businessMinDays,
+      amount: cfg.businessMonthlyPrice,
+      yearlyAmount: businessYearly,
+      billingMode: 'SUBSCRIPTION',
+      currency: 'IDR',
+      cryptoAmount: Math.max(1, Math.round(cfg.businessMonthlyPrice / 15000)),
+      invitations: cfg.businessMaxEvents,
+      validityDays: 30,
+    },
+    {
+      id: 'ENTERPRISE',
+      tier: 'ROYAL VIP',
+      name: 'Enterprise',
+      amount: 0,
+      billingMode: 'CUSTOM',
+      currency: 'IDR',
+      cryptoAmount: 0,
+      invitations: 50,
+      validityDays: 0,
+    },
+  ];
+}
+
+export const PACKAGE_CATALOG: CatalogPackage[] = buildEffectivePackageCatalog(
+  DEFAULT_PLAN_CATALOG_CONFIG
+);
 
 const CATALOG_BY_ID = new Map(PACKAGE_CATALOG.map((p) => [p.id, p]));
 
@@ -153,7 +276,11 @@ export interface PackageCapabilities {
  * Legacy tier aliases (`PREMIUM`, `STARTER`, `EXCLUSIVE`, `ROYAL_VIP`,
  * `MITRA_SILVER`, `MITRA_GOLD`) map cleanly so existing accounts never break.
  */
-export function resolvePackageCapabilities(rawInput?: string | null): PackageCapabilities {
+export function resolvePackageCapabilities(
+  rawInput?: string | null,
+  rawConfig?: Partial<PlanCatalogConfig> | null
+): PackageCapabilities {
+  const cfg = normalizePlanCatalogConfig(rawConfig);
   const rawTier = String(rawInput || 'GRATIS')
     .trim()
     .toUpperCase()
@@ -171,13 +298,13 @@ export function resolvePackageCapabilities(rawInput?: string | null): PackageCap
       packageName: 'Paket Gratis',
       priceLabel: 'Rp 0',
       billingMode: 'ONE_TIME',
-      validityDays: 14,
+      validityDays: cfg.freeTrialDays,
       maxInvitations: 1,
-      maxGuests: 30,
-      maxGalleryPhotos: 4,
-      maxBasicThemes: 3,
+      maxGuests: cfg.freeMaxGuests,
+      maxGalleryPhotos: cfg.freeMaxPhotos,
+      maxBasicThemes: cfg.freeBasicThemes,
       storageQuotaMb: 50,
-      activePeriodLabel: 'Aktif 14 Hari • Auto-Arsip Email',
+      activePeriodLabel: `Gratis ${cfg.freeTrialDays} Hari • Auto-Arsip Email`,
       canUsePremiumThemes: false,
       canUseCustomMusic: false,
       canUseLiveStreaming: false,
@@ -199,7 +326,7 @@ export function resolvePackageCapabilities(rawInput?: string | null): PackageCap
       tierKey: 'PERSONAL',
       rank: 1,
       packageName: 'Paket Personal',
-      priceLabel: 'Rp 49.000 / bln',
+      priceLabel: `Rp ${cfg.personalMonthlyPrice.toLocaleString('id-ID')} / bln`,
       billingMode: 'SUBSCRIPTION',
       validityDays: 30,
       maxInvitations: 1,
@@ -207,7 +334,7 @@ export function resolvePackageCapabilities(rawInput?: string | null): PackageCap
       maxGalleryPhotos: Infinity,
       maxBasicThemes: Infinity,
       storageQuotaMb: 250,
-      activePeriodLabel: '1 Acara Pribadi • Harian / Bulanan / Tahunan',
+      activePeriodLabel: `Gratis ${cfg.freeTrialDays} Hari + Harian / Bulanan / Tahunan`,
       canUsePremiumThemes: true,
       canUseCustomMusic: true,
       canUseLiveStreaming: true,
@@ -236,7 +363,7 @@ export function resolvePackageCapabilities(rawInput?: string | null): PackageCap
       tierKey: 'ENTERPRISE',
       rank: 3,
       packageName: 'Paket Enterprise',
-      priceLabel: 'Hubungi Kami',
+      priceLabel: cfg.enterpriseLabel || 'Hubungi Kami',
       billingMode: 'CUSTOM',
       validityDays: 0,
       maxInvitations: 50,
@@ -265,15 +392,15 @@ export function resolvePackageCapabilities(rawInput?: string | null): PackageCap
     tierKey: 'BUSINESS',
     rank: 2,
     packageName: 'Paket Business',
-    priceLabel: 'Rp 149.000 / bln',
+    priceLabel: `Rp ${cfg.businessMonthlyPrice.toLocaleString('id-ID')} / bln`,
     billingMode: 'SUBSCRIPTION',
     validityDays: 30,
-    maxInvitations: 5,
+    maxInvitations: cfg.businessMaxEvents,
     maxGuests: Infinity,
     maxGalleryPhotos: Infinity,
     maxBasicThemes: Infinity,
     storageQuotaMb: 2048,
-    activePeriodLabel: 'Langganan Bulanan • Hingga 5 Acara Aktif',
+    activePeriodLabel: `Hingga ${cfg.businessMaxEvents} Acara Aktif • Harian / Bulanan / Tahunan`,
     canUsePremiumThemes: true,
     canUseCustomMusic: true,
     canUseLiveStreaming: true,

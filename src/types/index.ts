@@ -200,6 +200,23 @@ export type GiftTransactionChannel =
   | 'MAYAR'
   | 'PAYMENT_LINK';
 
+export interface PlanCatalogConfig {
+  freeTrialDays: number;
+  freeMaxGuests: number;
+  freeMaxPhotos: number;
+  freeBasicThemes: number;
+  personalDailyPrice: number;
+  personalMinDays: number;
+  personalMonthlyPrice: number;
+  personalYearlyDiscountPct: number;
+  businessDailyPrice: number;
+  businessMinDays: number;
+  businessMonthlyPrice: number;
+  businessYearlyDiscountPct: number;
+  businessMaxEvents: number;
+  enterpriseLabel?: string;
+}
+
 export interface EnterpriseInquiryRecord {
   id: string;
   name: string;
@@ -593,6 +610,7 @@ export interface WeddingSettings {
   commercialPaymentChannels?: CommercialPaymentChannel[];
   commercialPayments?: CommercialPaymentTransaction[];
   commercialGatewayConfig?: CommercialGatewayConfig;
+  planCatalogConfig?: PlanCatalogConfig;
   autoHideFlaggedWishes?: boolean; // default true
   moderationBlockedKeywords?: string; // custom comma-separated negative keywords
   invitationAnalytics?: InvitationAnalyticsData;

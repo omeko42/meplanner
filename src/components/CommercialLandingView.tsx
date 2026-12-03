@@ -40,7 +40,13 @@ import {
   MapPin,
   Music,
   BookOpen,
+  Menu,
 } from 'lucide-react';
+import {
+  computeEffectiveMonthlyFromYearly,
+  computeYearlyTotal,
+  normalizePlanCatalogConfig,
+} from '@/lib/packageCatalog';
 import { WeddingRingsIcon } from '@/components/WeddingRingsIcon';
 import { InfoTooltip } from '@/components/InfoTooltip';
 import { FilterPopover } from '@/components/ui/FilterPopover';
@@ -1527,9 +1533,9 @@ const BLOG_ARTICLES: BlogArticleItem[] = [
       'Personalized Guest Invitation Code: Every MEPlanner invitation includes a unique personal link for each guest.',
     ],
     conclusionId:
-      'Fitur Layar Penerima Tamu (Guest Reception) sudah termasuk di semua paket berbayar MEPlanner mulai dari Rp 51.750!',
+      'Fitur Layar Penerima Tamu (Guest Reception) sudah termasuk di semua paket berbayar MEPlan (Personal, Business & Enterprise)!',
     conclusionEn:
-      'The Guest Reception screen is included in all paid MEPlanner tiers starting from just Rp 51,750!',
+      'The Guest Reception screen is included in all paid MEPlan tiers (Personal, Business & Enterprise)!',
   },
   {
     id: 'blog-11-vendor-dp',
@@ -1599,8 +1605,8 @@ const FAQ_ITEMS = [
   {
     qId: 'Apa bedanya paket Acara Pribadi (Gratis & Personal) dengan paket EO (Business & Enterprise)?',
     qEn: 'What is the difference between Personal event plans and EO Business / Enterprise plans?',
-    aId: 'Paket Gratis (14 hari, maks. 30 tamu) dan Personal (Rp 51.750, aktif 6 bulan, 1 acara) ditujukan untuk acara pribadi seperti pernikahan, ulang tahun, atau wisuda. Paket Business (Rp 149.000/bulan, hingga 5 acara aktif) dirancang untuk EO rintisan/startup, sedangkan Enterprise (Hubungi Kami) untuk EO/agensi skala besar yang mengelola puluhan klien sekaligus.',
-    aEn: 'Free (14 days, up to 30 guests) and Personal (Rp 51,750, active 6 months, 1 event) are built for personal celebrations. Business (Rp 149,000/month, up to 5 active events) is for growing EO/WO teams, while Enterprise (Custom) serves larger agencies managing many clients.',
+    aId: 'Semua akun baru mendapatkan 14 hari uji coba Gratis dulu (maks. 30 tamu). Untuk 1 acara pribadi dengan tamu & tema unlimited, pilih Personal (fleksibel Harian mulai Rp 2.000/hari, Bulanan Rp 49.000, atau Tahunan hemat 20%). Paket Business (mulai Rp 6.000/hari atau Rp 149.000/bulan, hingga 5 acara aktif) dirancang untuk EO rintisan/startup, sedangkan Enterprise (Hubungi Kami) untuk EO/agensi skala besar.',
+    aEn: 'Every new account starts with a 14-day Free trial (up to 30 guests). For 1 personal event with unlimited guests & themes, choose Personal (Daily from Rp 2,000/day, Monthly Rp 49,000, or Yearly 20% off). Business (up to 5 active events) is built for starter EO/WO teams, while Enterprise (Custom) serves established agencies.',
   },
   {
     qId: 'Apa yang terjadi pada data acara saya setelah masa aktif berakhir?',
@@ -2495,7 +2501,27 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
   )}`;
 
   const [pricingBillingCycle, setPricingBillingCycle] = useState<'daily' | 'monthly' | 'yearly'>('monthly');
+  const [pricingDailyExtraDays, setPricingDailyExtraDays] = useState<number>(0);
+  const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [isEnterpriseModalOpen, setIsEnterpriseModalOpen] = useState(false);
+
+  const planCfg = useMemo(
+    () => normalizePlanCatalogConfig(primarySettings?.planCatalogConfig),
+    [primarySettings?.planCatalogConfig]
+  );
+
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        if (isEnterpriseModalOpen) setIsEnterpriseModalOpen(false);
+        if (isMobileNavOpen) setIsMobileNavOpen(false);
+        if (activeBlogArticle) setActiveBlogArticle(null);
+        if (lightboxScreenshot) setLightboxScreenshot(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isEnterpriseModalOpen, isMobileNavOpen, activeBlogArticle, lightboxScreenshot]);
   const [entName, setEntName] = useState('');
   const [entContact, setEntContact] = useState('');
   const [entCompany, setEntCompany] = useState('');
@@ -2542,262 +2568,301 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
     }
   };
 
-  const commercialPackages = useMemo(
-    () =>
-      [
-        {
-          id: 'GRATIS' as WevPackageId,
-          tier: 'STARTER' as const,
-          simTier: 'STARTER' as const,
-          badge: lang === 'ID' ? 'UJI COBA • 14 HARI' : 'TRIAL • 14 DAYS',
-          name: lang === 'ID' ? 'Gratis' : 'Free',
-          subtitle:
-            lang === 'ID'
-              ? 'Coba fitur dasar untuk 1 acara pribadi.'
-              : 'Try core features for 1 personal event.',
-          normalPriceLabel: lang === 'ID' ? 'Uji Coba Gratis' : 'Free Trial',
-          discountBadge: lang === 'ID' ? '14 HARI' : '14 DAYS',
-          priceMain: lang === 'ID' ? 'Rp 0' : '$0',
-          priceCryptoDisplay: '0 USDT',
-          amountNumeric: 0,
-          priceStrike: '',
-          priceSubBadge:
-            lang === 'ID'
-              ? '1 Acara • Auto-arsip ke email setelah 14 hari'
-              : '1 Event • Auto-archived to email after 14 days',
-          styleVariant: 'starter' as const,
-          features:
-            lang === 'ID'
-              ? [
-                  '1 Acara (Aktif 14 Hari)',
-                  'Maks. 30 Tamu Undangan',
-                  'Maks. 4 Foto Galeri (50 MB)',
-                  '3 Tema Dasar & Musik NCS',
-                  'RSVP, Ucapan & Amplop Dasar',
-                ]
-              : [
-                  '1 Event (14 Days Active)',
-                  'Up to 30 Guests',
-                  'Up to 4 Gallery Photos (50 MB)',
-                  '3 Basic Themes & NCS Music',
-                  'Basic RSVP, Wishes & Envelope',
-                ],
-        },
-        {
-          id: 'PREMIUM' as WevPackageId,
-          tier: 'STARTER' as const,
-          simTier: 'EXCLUSIVE' as const,
-          badge: lang === 'ID' ? 'ACARA PRIBADI' : 'PERSONAL EVENT',
-          name: 'Personal',
-          subtitle:
-            lang === 'ID'
-              ? 'Untuk pernikahan, ulang tahun, atau wisuda pribadi.'
-              : 'Built for personal weddings, birthdays, or graduations.',
-          normalPriceLabel:
-            pricingBillingCycle === 'daily'
-              ? 'Rp 2.000/hari'
-              : pricingBillingCycle === 'yearly'
-                ? 'Rp 49.000/bln'
-                : 'Rp 60.000/bln',
-          discountBadge:
-            pricingBillingCycle === 'daily'
-              ? 'FLEKSIBEL'
-              : pricingBillingCycle === 'yearly'
-                ? 'HEMAT 20%'
-                : 'FAVORIT',
-          priceMain:
-            pricingBillingCycle === 'daily'
+  const commercialPackages = useMemo(() => {
+    const personalYearly = computeYearlyTotal(
+      planCfg.personalMonthlyPrice,
+      planCfg.personalYearlyDiscountPct
+    );
+    const personalYearlyMonthly = computeEffectiveMonthlyFromYearly(
+      planCfg.personalMonthlyPrice,
+      planCfg.personalYearlyDiscountPct
+    );
+    const businessYearly = computeYearlyTotal(
+      planCfg.businessMonthlyPrice,
+      planCfg.businessYearlyDiscountPct
+    );
+    const businessYearlyMonthly = computeEffectiveMonthlyFromYearly(
+      planCfg.businessMonthlyPrice,
+      planCfg.businessYearlyDiscountPct
+    );
+    const personalExtraDays =
+      pricingDailyExtraDays > 0
+        ? Math.max(planCfg.personalMinDays, pricingDailyExtraDays)
+        : 0;
+    const businessExtraDays =
+      pricingDailyExtraDays > 0
+        ? Math.max(planCfg.businessMinDays, pricingDailyExtraDays)
+        : 0;
+    const personalDailyTotal = personalExtraDays * planCfg.personalDailyPrice;
+    const businessDailyTotal = businessExtraDays * planCfg.businessDailyPrice;
+
+    return [
+      {
+        id: 'GRATIS' as WevPackageId,
+        tier: 'STARTER' as const,
+        simTier: 'STARTER' as const,
+        badge:
+          lang === 'ID'
+            ? `UJI COBA • ${planCfg.freeTrialDays} HARI`
+            : `TRIAL • ${planCfg.freeTrialDays} DAYS`,
+        name: lang === 'ID' ? 'Gratis' : 'Free',
+        subtitle:
+          lang === 'ID'
+            ? 'Mulai langsung tanpa bayar & tanpa kartu kredit.'
+            : 'Start free immediately with no credit card required.',
+        normalPriceLabel: lang === 'ID' ? 'Uji Coba Gratis' : 'Free Trial',
+        discountBadge:
+          lang === 'ID'
+            ? `${planCfg.freeTrialDays} HARI`
+            : `${planCfg.freeTrialDays} DAYS`,
+        priceMain: lang === 'ID' ? 'Rp 0' : '$0',
+        priceCryptoDisplay: '0 USDT',
+        amountNumeric: 0,
+        priceStrike: '',
+        priceSubBadge:
+          lang === 'ID'
+            ? `1 Acara • Auto-arsip ke email setelah ${planCfg.freeTrialDays} hari`
+            : `1 Event • Auto-archived to email after ${planCfg.freeTrialDays} days`,
+        styleVariant: 'starter' as const,
+        extraDaysToBill: 0,
+        features:
+          lang === 'ID'
+            ? [
+                `1 Acara (Aktif Gratis ${planCfg.freeTrialDays} Hari)`,
+                `Maks. ${planCfg.freeMaxGuests} Tamu Undangan`,
+                `Maks. ${planCfg.freeMaxPhotos} Foto Galeri (50 MB)`,
+                `${planCfg.freeBasicThemes} Tema Dasar & Musik NCS`,
+                'RSVP, Ucapan & Amplop Dasar',
+              ]
+            : [
+                `1 Event (${planCfg.freeTrialDays} Days Free)`,
+                `Up to ${planCfg.freeMaxGuests} Guests`,
+                `Up to ${planCfg.freeMaxPhotos} Gallery Photos (50 MB)`,
+                `${planCfg.freeBasicThemes} Basic Themes & NCS Music`,
+                'Basic RSVP, Wishes & Envelope',
+              ],
+      },
+      {
+        id: 'PREMIUM' as WevPackageId,
+        tier: 'STARTER' as const,
+        simTier: 'EXCLUSIVE' as const,
+        badge: lang === 'ID' ? 'ACARA PRIBADI' : 'PERSONAL EVENT',
+        name: 'Personal',
+        subtitle:
+          lang === 'ID'
+            ? `Untuk 1 acara pribadi. Termasuk ${planCfg.freeTrialDays} hari gratis pertama.`
+            : `For 1 personal event. Includes ${planCfg.freeTrialDays} free days first.`,
+        normalPriceLabel:
+          pricingBillingCycle === 'daily'
+            ? `Rp ${planCfg.personalDailyPrice.toLocaleString('id-ID')}/hari`
+            : `Rp ${planCfg.personalMonthlyPrice.toLocaleString('id-ID')}/bln`,
+        discountBadge:
+          pricingBillingCycle === 'daily'
+            ? personalExtraDays === 0
+              ? `GRATIS ${planCfg.freeTrialDays} HR`
+              : 'HARIAN'
+            : pricingBillingCycle === 'yearly'
+              ? `HEMAT ${planCfg.personalYearlyDiscountPct}%`
+              : 'FAVORIT',
+        priceMain:
+          pricingBillingCycle === 'daily'
+            ? personalExtraDays === 0
               ? lang === 'ID'
-                ? 'Rp 2.000/hari'
-                : '$0.20/day'
-              : pricingBillingCycle === 'yearly'
-                ? lang === 'ID'
-                  ? 'Rp 39.200/bln'
-                  : '$3/mo'
-                : lang === 'ID'
-                  ? 'Rp 49.000/bln'
-                  : '$4/mo',
-          priceCryptoDisplay:
-            pricingBillingCycle === 'daily'
-              ? '1 USDT'
-              : pricingBillingCycle === 'yearly'
-                ? '32 USDT/yr'
-                : '4 USDT/mo',
-          amountNumeric:
-            pricingBillingCycle === 'daily'
+                ? 'Rp 0'
+                : '$0'
+              : lang === 'ID'
+                ? `Rp ${planCfg.personalDailyPrice.toLocaleString('id-ID')}/hr`
+                : `Rp ${planCfg.personalDailyPrice.toLocaleString('id-ID')}/day`
+            : pricingBillingCycle === 'yearly'
               ? lang === 'ID'
-                ? 10000
-                : 1
-              : pricingBillingCycle === 'yearly'
-                ? lang === 'ID'
-                  ? 470400
-                  : 32
-                : lang === 'ID'
-                  ? 49000
-                  : 4,
-          priceStrike:
-            pricingBillingCycle === 'yearly'
-              ? 'Rp 49.000'
-              : pricingBillingCycle === 'monthly'
-                ? 'Rp 60.000'
-                : '',
-          priceSubBadge:
-            pricingBillingCycle === 'daily'
+                ? `Rp ${personalYearlyMonthly.toLocaleString('id-ID')}/bln`
+                : `Rp ${personalYearlyMonthly.toLocaleString('id-ID')}/mo`
+              : lang === 'ID'
+                ? `Rp ${planCfg.personalMonthlyPrice.toLocaleString('id-ID')}/bln`
+                : `Rp ${planCfg.personalMonthlyPrice.toLocaleString('id-ID')}/mo`,
+        priceCryptoDisplay:
+          pricingBillingCycle === 'daily'
+            ? `${Math.max(0, Math.round(personalDailyTotal / 15000))} USDT`
+            : pricingBillingCycle === 'yearly'
+              ? `${Math.max(1, Math.round(personalYearly / 15000))} USDT/yr`
+              : `${Math.max(1, Math.round(planCfg.personalMonthlyPrice / 15000))} USDT/mo`,
+        amountNumeric:
+          pricingBillingCycle === 'daily'
+            ? personalDailyTotal
+            : pricingBillingCycle === 'yearly'
+              ? personalYearly
+              : planCfg.personalMonthlyPrice,
+        priceStrike:
+          pricingBillingCycle === 'yearly'
+            ? `Rp ${planCfg.personalMonthlyPrice.toLocaleString('id-ID')}`
+            : '',
+        priceSubBadge:
+          pricingBillingCycle === 'daily'
+            ? personalExtraDays === 0
               ? lang === 'ID'
-                ? 'Min. 5 hari (Rp 10.000) • 1 Acara + Arsip Email'
-                : 'Min. 5 days (Rp 10,000) • 1 Event + Email Archive'
-              : pricingBillingCycle === 'yearly'
-                ? lang === 'ID'
-                  ? 'Ditagih Rp 470.400 / tahun • 1 Acara + Arsip Email'
-                  : 'Billed Rp 470,400 / year • 1 Event + Email Archive'
-                : lang === 'ID'
-                  ? 'Langganan bulanan • 1 Acara + Arsip Email'
-                  : 'Monthly plan • 1 Event + Email Archive',
-          styleVariant: 'exclusive' as const,
-          features:
-            lang === 'ID'
-              ? [
-                  '1 Acara Pribadi (Fleksibel Harian / Bulanan / Tahunan)',
-                  'Unlimited Tamu & Galeri Foto',
-                  'Semua 31+ Tema & Musik Kustom',
-                  'Live Streaming & Story Instagram',
-                  'Layar Check-In QR & Buku Kas Kado',
-                  'Arsip lengkap dikirim ke email saat selesai',
-                ]
-              : [
-                  '1 Personal Event (Daily / Monthly / Yearly)',
-                  'Unlimited Guests & Gallery',
-                  'All 31+ Themes & Custom Music',
-                  'Live Streaming & IG Story Card',
-                  'QR Check-In & Cloud Gift Ledger',
-                  'Complete archive emailed when finished',
-                ],
-        },
-        {
-          id: 'BUSINESS' as WevPackageId,
-          tier: 'EXCLUSIVE' as const,
-          simTier: 'EXCLUSIVE' as const,
-          badge: lang === 'ID' ? 'EO PEMULA / STARTUP' : 'STARTER EO / STARTUP',
-          name: 'Business',
-          subtitle:
-            lang === 'ID'
-              ? 'Untuk EO baru mulai, WO rintisan, atau tim acara.'
-              : 'For emerging EOs, starter WOs, and event teams.',
-          normalPriceLabel:
-            pricingBillingCycle === 'daily'
-              ? 'Rp 6.000/hari'
-              : pricingBillingCycle === 'yearly'
-                ? 'Rp 149.000/bln'
-                : 'Rp 180.000/bln',
-          discountBadge:
-            pricingBillingCycle === 'daily'
-              ? 'HARIAN'
-              : pricingBillingCycle === 'yearly'
-                ? 'HEMAT 20%'
-                : 'POPULER',
-          priceMain:
-            pricingBillingCycle === 'daily'
+                ? `Gratis ${planCfg.freeTrialDays} hari dulu • +Rp ${planCfg.personalDailyPrice.toLocaleString('id-ID')}/hr jika tambah`
+                : `${planCfg.freeTrialDays} free days first • +Rp ${planCfg.personalDailyPrice.toLocaleString('id-ID')}/day to extend`
+              : lang === 'ID'
+                ? `Gratis ${planCfg.freeTrialDays} hr + ${personalExtraDays} hr = ${planCfg.freeTrialDays + personalExtraDays} hr • Rp ${personalDailyTotal.toLocaleString('id-ID')}`
+                : `${planCfg.freeTrialDays} free + ${personalExtraDays} days = ${planCfg.freeTrialDays + personalExtraDays} days • Rp ${personalDailyTotal.toLocaleString('id-ID')}`
+            : pricingBillingCycle === 'yearly'
               ? lang === 'ID'
-                ? 'Rp 6.000/hari'
-                : '$0.50/day'
-              : pricingBillingCycle === 'yearly'
-                ? lang === 'ID'
-                  ? 'Rp 119.200/bln'
-                  : '$8/mo'
-                : lang === 'ID'
-                  ? 'Rp 149.000/bln'
-                  : '$10/mo',
-          priceCryptoDisplay:
-            pricingBillingCycle === 'daily'
-              ? '2 USDT'
-              : pricingBillingCycle === 'yearly'
-                ? '96 USDT/yr'
-                : '10 USDT/mo',
-          amountNumeric:
-            pricingBillingCycle === 'daily'
+                ? `Ditagih Rp ${personalYearly.toLocaleString('id-ID')} / tahun • 1 Acara + Arsip Email`
+                : `Billed Rp ${personalYearly.toLocaleString('id-ID')} / year • 1 Event + Email Archive`
+              : lang === 'ID'
+                ? `Langganan bulanan • Termasuk ${planCfg.freeTrialDays} hr gratis + Arsip Email`
+                : `Monthly plan • Includes ${planCfg.freeTrialDays} free days + Email Archive`,
+        styleVariant: 'exclusive' as const,
+        extraDaysToBill: personalExtraDays,
+        features:
+          lang === 'ID'
+            ? [
+                `Gratis ${planCfg.freeTrialDays} hari + fleksibel Harian/Bulanan/Tahunan`,
+                'Unlimited Tamu & Galeri Foto',
+                'Semua 31+ Tema & Musik Kustom',
+                'Live Streaming & Story Instagram',
+                'Layar Check-In QR & Buku Kas Kado',
+                'Arsip lengkap dikirim ke email saat selesai',
+              ]
+            : [
+                `${planCfg.freeTrialDays} free days + flexible Daily/Monthly/Yearly`,
+                'Unlimited Guests & Gallery',
+                'All 31+ Themes & Custom Music',
+                'Live Streaming & IG Story Card',
+                'QR Check-In & Cloud Gift Ledger',
+                'Complete archive emailed when finished',
+              ],
+      },
+      {
+        id: 'BUSINESS' as WevPackageId,
+        tier: 'EXCLUSIVE' as const,
+        simTier: 'EXCLUSIVE' as const,
+        badge: lang === 'ID' ? 'EO PEMULA / STARTUP' : 'STARTER EO / STARTUP',
+        name: 'Business',
+        subtitle:
+          lang === 'ID'
+            ? 'Untuk EO baru mulai, WO rintisan, atau tim acara.'
+            : 'For emerging EOs, starter WOs, and event teams.',
+        normalPriceLabel:
+          pricingBillingCycle === 'daily'
+            ? `Rp ${planCfg.businessDailyPrice.toLocaleString('id-ID')}/hari`
+            : `Rp ${planCfg.businessMonthlyPrice.toLocaleString('id-ID')}/bln`,
+        discountBadge:
+          pricingBillingCycle === 'daily'
+            ? businessExtraDays === 0
+              ? `GRATIS ${planCfg.freeTrialDays} HR`
+              : 'HARIAN'
+            : pricingBillingCycle === 'yearly'
+              ? `HEMAT ${planCfg.businessYearlyDiscountPct}%`
+              : 'POPULER',
+        priceMain:
+          pricingBillingCycle === 'daily'
+            ? businessExtraDays === 0
               ? lang === 'ID'
-                ? 30000
-                : 2
-              : pricingBillingCycle === 'yearly'
-                ? lang === 'ID'
-                  ? 1430400
-                  : 96
-                : lang === 'ID'
-                  ? 149000
-                  : 10,
-          priceStrike:
-            pricingBillingCycle === 'yearly' ? 'Rp 149.000' : '',
-          priceSubBadge:
-            pricingBillingCycle === 'daily'
+                ? 'Rp 0'
+                : '$0'
+              : lang === 'ID'
+                ? `Rp ${planCfg.businessDailyPrice.toLocaleString('id-ID')}/hr`
+                : `Rp ${planCfg.businessDailyPrice.toLocaleString('id-ID')}/day`
+            : pricingBillingCycle === 'yearly'
               ? lang === 'ID'
-                ? 'Min. 5 hari (Rp 30.000) • Hingga 5 Acara Aktif'
-                : 'Min. 5 days (Rp 30,000) • Up to 5 Active Events'
-              : pricingBillingCycle === 'yearly'
-                ? lang === 'ID'
-                  ? 'Ditagih Rp 1.430.400 / tahun • Hingga 5 Acara Aktif'
-                  : 'Billed Rp 1,430,400 / year • Up to 5 Active Events'
-                : lang === 'ID'
-                  ? 'Langganan bulanan • Hingga 5 Acara Klien Aktif'
-                  : 'Monthly subscription • Up to 5 Active Client Events',
-          styleVariant: 'exclusive' as const,
-          features:
-            lang === 'ID'
-              ? [
-                  'Hingga 5 Acara / Klien Aktif sekaligus',
-                  'Semua fitur Personal + Event Planner & Anggaran',
-                  'Manajemen Tim Panitia & Ekspor Excel/PDF',
-                  'White-Label Nama EO & Video HD',
-                  'Tutup acara & kirim arsip email untuk kosongkan slot',
-                ]
-              : [
-                  'Up to 5 Active Client Events at once',
-                  'All Personal features + Planner & Budget',
-                  'Committee Team Accounts & Excel/PDF Export',
-                  'EO Text White-Label & HD Video',
-                  'Archive & email client to free up slots',
-                ],
-        },
-        {
-          id: 'ENTERPRISE' as WevPackageId,
-          tier: 'ROYAL VIP' as const,
-          simTier: 'ROYAL VIP' as const,
-          badge: lang === 'ID' ? 'EO & AGENSI BESAR' : 'ESTABLISHED AGENCY',
-          name: 'Enterprise',
-          subtitle:
-            lang === 'ID'
-              ? 'Untuk EO/WO mapan yang mengelola banyak klien.'
-              : 'For established agencies managing many clients.',
-          normalPriceLabel: lang === 'ID' ? 'Penawaran Khusus' : 'Custom Quote',
-          discountBadge: lang === 'ID' ? 'CUSTOM' : 'CUSTOM',
-          priceMain: lang === 'ID' ? 'Hubungi Kami' : 'Ask Support',
-          priceCryptoDisplay: 'Custom',
-          amountNumeric: 0,
-          priceStrike: '',
-          priceSubBadge:
-            lang === 'ID'
-              ? '10+ s/d Unlimited Klien • Harga disesuaikan skala EO'
-              : '10+ to Unlimited Clients • Tailored to agency scale',
-          styleVariant: 'royal' as const,
-          features:
-            lang === 'ID'
-              ? [
-                  '10+ hingga Unlimited Klien & Acara Aktif',
-                  'Full White-Label: Nama & Logo EO Sendiri',
-                  'Custom Domain & Dedicated Storage',
-                  'Multi-Admin Tim EO & Integrasi Gateway Sendiri',
-                  'Dukungan prioritas & migrasi arsip khusus',
-                ]
-              : [
-                  '10+ to Unlimited Active Client Workspaces',
-                  'Full White-Label: Custom Agency Name & Logo',
-                  'Custom Domain & Dedicated Storage',
-                  'Multi-Admin EO Teams & Custom Gateway',
-                  'Priority support & custom archive retention',
-                ],
-        },
-      ] as const,
-    [lang, pricingBillingCycle]
-  );
+                ? `Rp ${businessYearlyMonthly.toLocaleString('id-ID')}/bln`
+                : `Rp ${businessYearlyMonthly.toLocaleString('id-ID')}/mo`
+              : lang === 'ID'
+                ? `Rp ${planCfg.businessMonthlyPrice.toLocaleString('id-ID')}/bln`
+                : `Rp ${planCfg.businessMonthlyPrice.toLocaleString('id-ID')}/mo`,
+        priceCryptoDisplay:
+          pricingBillingCycle === 'daily'
+            ? `${Math.max(0, Math.round(businessDailyTotal / 15000))} USDT`
+            : pricingBillingCycle === 'yearly'
+              ? `${Math.max(1, Math.round(businessYearly / 15000))} USDT/yr`
+              : `${Math.max(1, Math.round(planCfg.businessMonthlyPrice / 15000))} USDT/mo`,
+        amountNumeric:
+          pricingBillingCycle === 'daily'
+            ? businessDailyTotal
+            : pricingBillingCycle === 'yearly'
+              ? businessYearly
+              : planCfg.businessMonthlyPrice,
+        priceStrike:
+          pricingBillingCycle === 'yearly'
+            ? `Rp ${planCfg.businessMonthlyPrice.toLocaleString('id-ID')}`
+            : '',
+        priceSubBadge:
+          pricingBillingCycle === 'daily'
+            ? businessExtraDays === 0
+              ? lang === 'ID'
+                ? `Gratis ${planCfg.freeTrialDays} hari dulu • +Rp ${planCfg.businessDailyPrice.toLocaleString('id-ID')}/hr jika tambah`
+                : `${planCfg.freeTrialDays} free days first • +Rp ${planCfg.businessDailyPrice.toLocaleString('id-ID')}/day to extend`
+              : lang === 'ID'
+                ? `Gratis ${planCfg.freeTrialDays} hr + ${businessExtraDays} hr = ${planCfg.freeTrialDays + businessExtraDays} hr • Rp ${businessDailyTotal.toLocaleString('id-ID')}`
+                : `${planCfg.freeTrialDays} free + ${businessExtraDays} days = ${planCfg.freeTrialDays + businessExtraDays} days • Rp ${businessDailyTotal.toLocaleString('id-ID')}`
+            : pricingBillingCycle === 'yearly'
+              ? lang === 'ID'
+                ? `Ditagih Rp ${businessYearly.toLocaleString('id-ID')} / tahun • Hingga ${planCfg.businessMaxEvents} Acara Aktif`
+                : `Billed Rp ${businessYearly.toLocaleString('id-ID')} / year • Up to ${planCfg.businessMaxEvents} Active Events`
+              : lang === 'ID'
+                ? `Langganan bulanan • Hingga ${planCfg.businessMaxEvents} Acara Klien Aktif`
+                : `Monthly subscription • Up to ${planCfg.businessMaxEvents} Active Client Events`,
+        styleVariant: 'exclusive' as const,
+        extraDaysToBill: businessExtraDays,
+        features:
+          lang === 'ID'
+            ? [
+                `Hingga ${planCfg.businessMaxEvents} Acara / Klien Aktif sekaligus`,
+                'Semua fitur Personal + Event Planner & Anggaran',
+                'Manajemen Tim Panitia & Ekspor Excel/PDF',
+                'White-Label Nama EO & Video HD',
+                'Tutup acara & kirim arsip email untuk kosongkan slot',
+              ]
+            : [
+                `Up to ${planCfg.businessMaxEvents} Active Client Events at once`,
+                'All Personal features + Planner & Budget',
+                'Committee Team Accounts & Excel/PDF Export',
+                'EO Text White-Label & HD Video',
+                'Archive & email client to free up slots',
+              ],
+      },
+      {
+        id: 'ENTERPRISE' as WevPackageId,
+        tier: 'ROYAL VIP' as const,
+        simTier: 'ROYAL VIP' as const,
+        badge: lang === 'ID' ? 'EO & AGENSI BESAR' : 'ESTABLISHED AGENCY',
+        name: 'Enterprise',
+        subtitle:
+          lang === 'ID'
+            ? 'Untuk EO/WO mapan yang mengelola banyak klien.'
+            : 'For established agencies managing many clients.',
+        normalPriceLabel: lang === 'ID' ? 'Penawaran Khusus' : 'Custom Quote',
+        discountBadge: lang === 'ID' ? 'CUSTOM' : 'CUSTOM',
+        priceMain: lang === 'ID' ? planCfg.enterpriseLabel || 'Hubungi Kami' : 'Ask Support',
+        priceCryptoDisplay: 'Custom',
+        amountNumeric: 0,
+        priceStrike: '',
+        priceSubBadge:
+          lang === 'ID'
+            ? '10+ s/d Unlimited Klien • Harga disesuaikan skala EO'
+            : '10+ to Unlimited Clients • Tailored to agency scale',
+        styleVariant: 'royal' as const,
+        extraDaysToBill: 0,
+        features:
+          lang === 'ID'
+            ? [
+                '10+ hingga Unlimited Klien & Acara Aktif',
+                'Full White-Label: Nama & Logo EO Sendiri',
+                'Custom Domain & Dedicated Storage',
+                'Multi-Admin Tim EO & Integrasi Gateway Sendiri',
+                'Dukungan prioritas & migrasi arsip khusus',
+              ]
+            : [
+                '10+ to Unlimited Active Client Workspaces',
+                'Full White-Label: Custom Agency Name & Logo',
+                'Custom Domain & Dedicated Storage',
+                'Multi-Admin EO Teams & Custom Gateway',
+                'Priority support & custom archive retention',
+              ],
+      },
+    ] as const;
+  }, [lang, pricingBillingCycle, pricingDailyExtraDays, planCfg]);
 
   const activeSelectedPackage = useMemo(
     () =>
@@ -2894,6 +2959,14 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
     setSelectedWevPackageId(chosen.id);
     setSelectedCheckoutTier(chosen.tier);
     if (chosen.id === 'GRATIS') {
+      openGoogleOnboardingModal('GRATIS');
+      return;
+    }
+    if (
+      pricingBillingCycle === 'daily' &&
+      (chosen.id === 'PREMIUM' || chosen.id === 'BUSINESS') &&
+      chosen.extraDaysToBill === 0
+    ) {
       openGoogleOnboardingModal('GRATIS');
       return;
     }
@@ -5793,8 +5866,72 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => setIsMobileNavOpen((prev) => !prev)}
+              aria-label={isMobileNavOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
+              aria-expanded={isMobileNavOpen}
+              className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-xl border border-stone-200 bg-white text-stone-700 hover:bg-stone-100 cursor-pointer"
+            >
+              {isMobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
           </div>
         </div>
+
+        {/* Mobile Navigation Drawer (< md) */}
+        {isMobileNavOpen && (
+          <div className="md:hidden border-t border-stone-200 bg-white/95 backdrop-blur-xl px-4 py-3 space-y-1.5 shadow-lg">
+            {[
+              { href: '#tema', label: lang === 'ID' ? 'Tema Undangan' : 'Themes' },
+              { href: '#fitur', label: lang === 'ID' ? 'Fitur Utama' : 'Features' },
+              { href: '#paket', label: lang === 'ID' ? 'Harga & Paket' : 'Pricing' },
+              { href: '#faq', label: 'FAQ' },
+            ].map((navItem) => (
+              <a
+                key={navItem.href}
+                href={navItem.href}
+                onClick={() => {
+                  setIsCheckoutPageOpen(false);
+                  setIsMobileNavOpen(false);
+                }}
+                className="block px-3 py-2 rounded-xl text-xs font-semibold text-stone-700 hover:bg-stone-100 hover:text-stone-950"
+              >
+                {navItem.label}
+              </a>
+            ))}
+            <div className="pt-2 border-t border-stone-100 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileNavOpen(false);
+                  setLookupGateError(null);
+                  setGuestCodeInput('');
+                  setIsGuestLookupModalOpen(true);
+                }}
+                className="flex-1 px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-xs font-bold text-stone-800 cursor-pointer"
+              >
+                {lang === 'ID' ? 'Cek Undangan' : 'Check Invitation'}
+              </button>
+              {onOpenDemoManager && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileNavOpen(false);
+                    onOpenDemoManager(
+                      activeDummyMeta.id,
+                      'GRATIS',
+                      activeCatalogTheme?.id
+                    );
+                  }}
+                  className="flex-1 px-3 py-2 rounded-xl bg-[#FAF3E3] border border-[#D4AF37]/50 text-xs font-bold text-[#8B6914] cursor-pointer"
+                >
+                  {lang === 'ID' ? 'Coba Demo' : 'Try Demo'}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </header>
 
       {/* MAIN CONTENT: EITHER FULL-AUTO 3-STEP PAYMENT WIZARD OR MAIN LANDING PAGE */}
@@ -7394,7 +7531,7 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                           <button
                             type="button"
                             onClick={() => handleApplyCatalogThemeDemo(theme)}
-                            className="py-2.5 px-2 rounded-xl bg-[#FAF8F5] hover:bg-[#FAF3E3] text-stone-900 border border-stone-300 font-bold text-xs inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                            className="py-2.5 px-2 rounded-xl bg-[#FAF8F5] hover:bg-[#FAF3E3] text-stone-900 border border-stone-300 font-bold text-[11px] sm:text-xs whitespace-nowrap inline-flex items-center justify-center gap-1 transition-all cursor-pointer"
                           >
                             <Eye className="w-3.5 h-3.5 text-[#8B6914] shrink-0" />
                             <span>
@@ -7414,7 +7551,7 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                               setGoogleOnboardingThemeId(theme.id);
                               setIsGoogleOnboardingModalOpen(true);
                             }}
-                            className="py-2.5 px-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 shadow-2xs transition-all cursor-pointer"
+                            className="py-2.5 px-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-[11px] sm:text-xs whitespace-nowrap inline-flex items-center justify-center gap-1 shadow-2xs transition-all cursor-pointer"
                           >
                             <span>
                               {lang === 'ID' ? 'Pakai Tema Ini' : 'Use Theme'}
@@ -7460,8 +7597,8 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                 <div className="text-center max-w-2xl mx-auto">
                   <h2 className="font-editorial text-2xl sm:text-4xl font-bold text-stone-900">
                     {lang === 'ID'
-                      ? '4 Pilar Ekosistem MEPlanner'
-                      : '4 Core Pillars of MEPlanner'}
+                      ? '4 Pilar Ekosistem MEPlan'
+                      : '4 Core Pillars of MEPlan'}
                   </h2>
                   <p className="text-xs sm:text-sm text-stone-600 mt-3 leading-relaxed">
                     {lang === 'ID'
@@ -7765,10 +7902,61 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                   >
                     <span>{lang === 'ID' ? 'Tahunan' : 'Yearly'}</span>
                     <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 text-[10px] font-bold">
-                      -20%
+                      -{planCfg.personalYearlyDiscountPct}%
                     </span>
                   </button>
                 </div>
+
+                {/* Daily Extra Duration Selector (Free 14 Days First + Optional Extra Days) */}
+                {pricingBillingCycle === 'daily' && (
+                  <div className="mt-3 p-3 rounded-2xl bg-[#FAF8F5] border border-[#D4AF37]/40 text-left space-y-2">
+                    <p className="text-[11px] font-bold text-stone-800 text-center">
+                      {lang === 'ID'
+                        ? `Semua akun mulai dengan ${planCfg.freeTrialDays} hari gratis dulu — tambah durasi hanya jika diperlukan:`
+                        : `Every account starts with ${planCfg.freeTrialDays} free days first — add extra days only if needed:`}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                      {[0, Math.max(5, planCfg.personalMinDays), 7, 14, 30]
+                        .filter((v, idx, arr) => arr.indexOf(v) === idx)
+                        .map((daysOpt) => (
+                          <button
+                            key={daysOpt}
+                            type="button"
+                            onClick={() => setPricingDailyExtraDays(daysOpt)}
+                            className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                              pricingDailyExtraDays === daysOpt
+                                ? 'bg-stone-950 text-white border-stone-950'
+                                : 'bg-white text-stone-700 border-stone-200 hover:border-[#B68D40]'
+                            }`}
+                          >
+                            {daysOpt === 0
+                              ? lang === 'ID'
+                                ? `Gratis Saja (${planCfg.freeTrialDays} hr)`
+                                : `Free Only (${planCfg.freeTrialDays}d)`
+                              : `+${daysOpt} ${lang === 'ID' ? 'hari' : 'days'}`}
+                          </button>
+                        ))}
+                      <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-xl bg-white border border-stone-200">
+                        <span className="text-[10px] font-bold text-stone-500">+</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={365}
+                          value={pricingDailyExtraDays}
+                          onChange={(e) => {
+                            const val = Math.max(0, Math.min(365, Math.round(Number(e.target.value) || 0)));
+                            setPricingDailyExtraDays(val);
+                          }}
+                          aria-label={lang === 'ID' ? 'Jumlah hari tambahan' : 'Extra days'}
+                          className="w-11 text-[11px] font-bold text-stone-900 bg-transparent outline-none text-center"
+                        />
+                        <span className="text-[10px] font-bold text-stone-500">
+                          {lang === 'ID' ? 'hr' : 'd'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch min-w-0">
@@ -7875,15 +8063,21 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                           <span className="truncate">
                             {pkg.id === 'ENTERPRISE'
                               ? lang === 'ID'
-                                ? 'Hubungi Kami'
+                                ? planCfg.enterpriseLabel || 'Hubungi Kami'
                                 : 'Ask Support'
-                              : pkg.id === 'GRATIS'
+                              : pkg.id === 'GRATIS' ||
+                                  (pricingBillingCycle === 'daily' &&
+                                    pkg.extraDaysToBill === 0)
                                 ? lang === 'ID'
-                                  ? 'Mulai Gratis'
-                                  : 'Start Free'
-                                : lang === 'ID'
-                                  ? `Pilih ${pkg.name}`
-                                  : `Choose ${pkg.name}`}
+                                  ? `Mulai Gratis ${planCfg.freeTrialDays} Hari`
+                                  : `Start ${planCfg.freeTrialDays}-Day Free`
+                                : pricingBillingCycle === 'daily'
+                                  ? lang === 'ID'
+                                    ? `Tambah +${pkg.extraDaysToBill} Hari (${pkg.name})`
+                                    : `Add +${pkg.extraDaysToBill} Days (${pkg.name})`
+                                  : lang === 'ID'
+                                    ? `Pilih ${pkg.name}`
+                                    : `Choose ${pkg.name}`}
                           </span>
                         </button>
                       </div>
@@ -7892,18 +8086,22 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                 })}
               </div>
 
-              {/* StashinMe-Style Enterprise Custom Inquiry Modal */}
+              {/* Enterprise Custom Inquiry Modal */}
               {isEnterpriseModalOpen && (
                 <div
-                  className="fixed inset-0 z-50 bg-stone-950/70 backdrop-blur-sm flex items-center justify-center p-4"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="MEPlan Enterprise Inquiry"
+                  className="fixed inset-0 z-[100] bg-stone-950/70 backdrop-blur-sm flex items-center justify-center p-4"
                   onClick={() => setIsEnterpriseModalOpen(false)}
                 >
                   <div
-                    className="bg-white rounded-3xl max-w-md w-full p-6 text-left text-stone-900 relative shadow-2xl border border-stone-200 space-y-4"
+                    className="bg-white rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 text-left text-stone-900 relative shadow-2xl border border-stone-200 space-y-4"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <button
                       type="button"
+                      aria-label={lang === 'ID' ? 'Tutup' : 'Close'}
                       onClick={() => setIsEnterpriseModalOpen(false)}
                       className="absolute top-4 right-4 p-1.5 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 cursor-pointer"
                     >
@@ -8125,8 +8323,8 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                     </h2>
                     <p className="text-xs sm:text-sm text-stone-600 mt-1.5">
                       {lang === 'ID'
-                        ? 'Jawaban cepat seputar pembuatan undangan digital dan fitur MEPlanner.'
-                        : 'Quick answers about creating digital invitations and MEPlanner features.'}
+                        ? 'Jawaban cepat seputar pembuatan undangan digital dan fitur MEPlan.'
+                        : 'Quick answers about creating digital invitations and MEPlan features.'}
                     </p>
                   </div>
 
@@ -8174,14 +8372,14 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                       <Shield className="w-3.5 h-3.5 text-[#8B6914]" />
                       <span>
                         {lang === 'ID'
-                          ? 'Layanan Resmi MEPlanner'
-                          : 'Official MEPlanner Support'}
+                          ? 'Layanan Resmi MEPlan'
+                          : 'Official MEPlan Support'}
                       </span>
                     </span>
                     <h3 className="font-editorial text-xl font-bold text-stone-900">
                       {lang === 'ID'
-                        ? 'Pusat Bantuan & Konsultasi Resmi MEPlanner'
-                        : 'Official MEPlanner Support & Consultation Center'}
+                        ? 'Pusat Bantuan & Konsultasi Resmi MEPlan'
+                        : 'Official MEPlan Support & Consultation Center'}
                     </h3>
                     <p className="text-xs text-stone-600 mt-1.5 leading-relaxed">
                       {lang === 'ID'
@@ -8202,12 +8400,10 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                           'Create your invitation draft and open the event management workspace in 1 click with your Google account.',
                       },
                       {
-                        titleId: 'Garansi Aktif Selamanya Sekali Bayar',
-                        titleEn: 'One-Time Payment • Lifetime Active Guarantee',
-                        descId:
-                          'Seluruh paket berbayar (Premium Rp 51.750 s/d Mitra Gold Rp 750.000) aktif selamanya tanpa biaya bulanan.',
-                        descEn:
-                          'All paid packages (from Premium Rp 51,750 to Mitra Gold Rp 750,000) remain active forever with zero monthly fees.',
+                        titleId: `Gratis ${planCfg.freeTrialDays} Hari Pertama + Paket Fleksibel`,
+                        titleEn: `${planCfg.freeTrialDays} Free Days First + Flexible Plans`,
+                        descId: `Coba gratis ${planCfg.freeTrialDays} hari dulu tanpa bayar, lalu perpanjang harian, bulanan, atau tahunan sesuai kebutuhan acara — lengkap dengan auto-arsip ke email saat selesai.`,
+                        descEn: `Try free for ${planCfg.freeTrialDays} days with zero upfront payment, then extend daily, monthly, or yearly as needed — with automatic email archiving when finished.`,
                       },
                       {
                         titleId: 'Panduan Migrasi & Multi-Acara',
@@ -8543,8 +8739,8 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                   className="px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs cursor-pointer"
                 >
                   {lang === 'ID'
-                    ? 'Coba di Paket Premium (Rp 51.750)'
-                    : 'Unlock in Premium Plan (Rp 51,750)'}
+                    ? `Coba Gratis ${planCfg.freeTrialDays} Hari / Paket Personal`
+                    : `Try ${planCfg.freeTrialDays}-Day Free / Personal Plan`}
                 </button>
                 <button
                   type="button"

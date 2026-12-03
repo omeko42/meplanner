@@ -87,7 +87,13 @@ import {
   exportGuestsToExcel,
   exportGuestsToPdf,
 } from '@/lib/exportReports';
-import { resolvePackageCapabilities } from '@/lib/packageCatalog';
+import {
+  DEFAULT_PLAN_CATALOG_CONFIG,
+  computeEffectiveMonthlyFromYearly,
+  computeYearlyTotal,
+  normalizePlanCatalogConfig,
+  resolvePackageCapabilities,
+} from '@/lib/packageCatalog';
 import {
   cleanMojibake,
   extractCustomSubRole,
@@ -132,6 +138,7 @@ import {
   CommercialPaymentStatus,
   EventCategoryType,
   InvitationThemePresetId,
+  PlanCatalogConfig,
 } from '@/types';
 import {
   MEPLANNER_THEME_PRESETS,
@@ -2284,8 +2291,27 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [coSuperPassword, setCoSuperPassword] = useState('');
   const [isSavingCoSuperadmin, setIsSavingCoSuperadmin] = useState(false);
 
-  // 4-Tier Billing Cycle, Workspace Auto-Archive Offboarding & Enterprise Inquiry
+  // 4-Tier Billing Cycle, Daily Extra Days (after Free Trial), Superadmin Global Pricing Configurator, Auto-Archive & Enterprise Inquiry
   const [upgradeBillingCycle, setUpgradeBillingCycle] = useState<'daily' | 'monthly' | 'yearly'>('monthly');
+  const [upgradeDailyExtraDays, setUpgradeDailyExtraDays] = useState<number>(0);
+  const [planConfigDraft, setPlanConfigDraft] = useState<PlanCatalogConfig>(() =>
+    normalizePlanCatalogConfig(state.settings?.planCatalogConfig)
+  );
+  const [isSavingPlanConfig, setIsSavingPlanConfig] = useState(false);
+
+  useEffect(() => {
+    setPlanConfigDraft(normalizePlanCatalogConfig(state.settings?.planCatalogConfig));
+  }, [state.settings?.planCatalogConfig]);
+
+  const effectivePlanConfig = useMemo(
+    () =>
+      normalizePlanCatalogConfig(
+        isSuperadmin && !isDemoSandbox
+          ? planConfigDraft
+          : state.settings?.planCatalogConfig
+      ),
+    [isSuperadmin, isDemoSandbox, planConfigDraft, state.settings?.planCatalogConfig]
+  );
   const [archiveTargetEmail, setArchiveTargetEmail] = useState<string>(() => {
     const rawEmail = String(adminUser.email || '').trim();
     return rawEmail && !rawEmail.endsWith('@meplanner.local') ? rawEmail : '';
@@ -2916,8 +2942,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         (state.settings as any).packageTier ||
         'EXCLUSIVE'
     );
-    return resolvePackageCapabilities(rawTier);
-  }, [settingsForm, state.settings, activeClientGroup]);
+    return resolvePackageCapabilities(rawTier, effectivePlanConfig);
+  }, [settingsForm, state.settings, activeClientGroup, effectivePlanConfig]);
 
   const ownedClientWorkspaces = useMemo(() => {
     const nonDemo = effectiveClientGroups.filter((g) => g.id !== 'client-demo');
@@ -7544,7 +7570,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 <div className="flex items-center justify-between gap-2 pb-3 border-b border-stone-100 shrink-0">
                   <h3 className="font-bold text-sm sm:text-base text-stone-900 flex items-center">
                     <span>Progres Domain</span>
-                    <InfoTooltip text="Progres kesiapan administrasi Polri, Gereja, Kependudukan, Kesehatan & Acara." />
+                    <InfoTooltip text="Progres kesiapan persiapan acara berdasarkan setiap kategori tugas & divisi." />
                   </h3>
                   <button
                     type="button"
@@ -8001,7 +8027,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   Pengelolaan Anggaran &amp; Vendor
                 </h3>
                 <p className="text-xs sm:text-sm text-stone-600 leading-relaxed max-w-lg mx-auto">
-                  Kelola Target Pagu, perbandingan Estimasi vs Realisasi, status DP/Lunas tiap vendor, serta ekspor laporan keuangan PDF &amp; Excel (.xlsx) mulai dari <strong>Paket Business (Rp 74.250 • Aktif Selamanya)</strong>.
+                  Kelola Target Pagu, perbandingan Estimasi vs Realisasi, status DP/Lunas tiap vendor, serta ekspor laporan keuangan PDF &amp; Excel (.xlsx) mulai dari <strong>Paket Business (mulai Rp {effectivePlanConfig.businessMonthlyPrice.toLocaleString('id-ID')}/bulan)</strong>.
                 </p>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left text-xs">
@@ -8485,7 +8511,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     onClick={() => {
                       if (!isSuperadmin && !activePackageInfo.canUseGuestReception) {
                         showToast(
-                          'Buku Tamu Hari-H tersedia mulai Paket Premium. Silakan upgrade paket Anda.'
+                          'Buku Tamu Hari-H tersedia mulai Paket Personal. Silakan upgrade paket Anda.'
                         );
                         setActiveTab('settings');
                         setSettingsMenuTab('paket');
@@ -8499,53 +8525,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     className="col-span-2 sm:col-span-1 px-3 sm:px-3.5 py-2 sm:py-1.5 rounded-full text-xs font-bold border border-[#D4AF37]/55 bg-gradient-to-r from-[#FFFDF9] via-[#FAF6EE] to-[#F3E9D2] hover:from-[#FAF3E3] hover:to-[#EFE1C1] text-[#8B6914] shadow-2xs text-center transition-all cursor-pointer"
                   >
                     {!isSuperadmin && !activePackageInfo.canUseGuestReception
-                      ? 'Buku Tamu Hari-H (Premium)'
+                      ? 'Buku Tamu Hari-H (Personal+)'
                       : 'Buku Tamu Hari-H'}
                   </button>
-                  {state.guests.length > 0 && (
-                    <div className="col-span-2 sm:col-span-1 flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!isSuperadmin && !activePackageInfo.canExportReports) {
-                            showToast(
-                              '🔒 Ekspor Excel (.xlsx) tersedia mulai Paket Business. Silakan upgrade paket Anda!'
-                            );
-                            setActiveTab('settings');
-                            setSettingsMenuTab('paket');
-                            return;
-                          }
-                          exportGuestsToExcel(state.guests, state.settings);
-                          showToast('✓ Daftar Tamu Excel (.xlsx) berhasil diunduh!');
-                        }}
-                        className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold transition-colors cursor-pointer"
-                        title="Unduh Daftar Tamu format Excel (.xlsx)"
-                      >
-                        <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                        <span>{!isSuperadmin && !activePackageInfo.canExportReports ? '🔒 Excel' : 'Excel'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!isSuperadmin && !activePackageInfo.canExportReports) {
-                            showToast(
-                              '🔒 Ekspor Buku Tamu PDF tersedia mulai Paket Business. Silakan upgrade paket Anda!'
-                            );
-                            setActiveTab('settings');
-                            setSettingsMenuTab('paket');
-                            return;
-                          }
-                          exportGuestsToPdf(state.guests, state.settings);
-                          showToast('✓ Buku Tamu PDF berhasil diunduh!');
-                        }}
-                        className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-[11px] font-bold transition-colors cursor-pointer"
-                        title="Unduh Buku Tamu & Daftar RSVP format PDF"
-                      >
-                        <Download className="w-3.5 h-3.5 text-rose-700 shrink-0" />
-                        <span>{!isSuperadmin && !activePackageInfo.canExportReports ? '🔒 PDF' : 'PDF'}</span>
-                      </button>
-                    </div>
-                  )}
                 </div>
 
               </div>
@@ -8769,7 +8751,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     </span>
                     <InfoTooltip text="Klik Excel, Word, atau PDF untuk mengunduh daftar tamu rapi, pilih penanda undangan (Cetak Tebal, Cetak Biasa, Online), status RSVP, dan jumlah Pax langsung pada baris atau kartu tamu." />
                   </h2>
-                  <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                  <div className="flex items-center gap-1.5 min-w-0 max-w-full flex-wrap">
                     {filteredGuests.length > 0 && (
                       <>
                         <button
@@ -10122,20 +10104,21 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         </h3>
                         <InfoTooltip text="Pilih Mode 1 untuk tampilan Grid Studio 15 Modul, atau Mode 2 untuk tampilan Daftar Seksi berbaris." />
                       </div>
-                      <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#FAF8F5] border border-[#D4AF37]/40 shrink-0 self-start sm:self-auto">
+                      <div className="grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-[#FAF8F5] border border-[#D4AF37]/40 w-full sm:w-auto shrink-0">
                         <button
                           type="button"
                           onClick={() => {
                             setIsQuickStudioOpen(true);
                             setExpandedSectionKey(null);
                           }}
-                          className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition-all whitespace-nowrap cursor-pointer ${
+                          className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition-all whitespace-nowrap cursor-pointer text-center ${
                             isQuickStudioOpen
                               ? 'bg-gradient-to-r from-[#C5A059] to-[#B68D40] text-white shadow-2xs'
                               : 'text-stone-600 hover:text-[#8B6914]'
                           }`}
                         >
-                          ⊞ Mode 1: Grid Studio (15 Modul)
+                          ⊞ Mode 1: <span className="hidden sm:inline">Grid Studio (15)</span>
+                          <span className="sm:hidden">Visual</span>
                         </button>
                         <button
                           type="button"
@@ -10143,13 +10126,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             setIsQuickStudioOpen(false);
                             setQuickStudioModal(null);
                           }}
-                          className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition-all whitespace-nowrap cursor-pointer ${
+                          className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition-all whitespace-nowrap cursor-pointer text-center ${
                             !isQuickStudioOpen
                               ? 'bg-gradient-to-r from-[#C5A059] to-[#B68D40] text-white shadow-2xs'
                               : 'text-stone-600 hover:text-[#8B6914]'
                           }`}
                         >
-                          ☰ Mode 2: Daftar Seksi (Baris)
+                          ☰ Mode 2: <span className="hidden sm:inline">Daftar Seksi</span>
+                          <span className="sm:hidden">Daftar</span>
                         </button>
                       </div>
                     </div>
@@ -10623,10 +10607,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-100">
                                 <div>
                                   <span className="font-extrabold text-[#8B6914]">
-                                    👑 White-Label Branding WO / EO (Fitur Paket Mitra Silver &amp; Mitra Gold)
+                                    White-Label Branding WO / EO (Fitur Paket Business &amp; Enterprise)
                                   </span>
                                   <p className="text-[11px] text-stone-500 mt-0.5">
-                                    Tampilkan Nama Brand &amp; Link WO/EO Anda di footer undangan (Mitra Silver: Teks WO/EO • Mitra Gold: Teks + Logo Kustom WO/EO).
+                                    Tampilkan Nama Brand &amp; Link WO/EO Anda di footer undangan (Business: Teks WO/EO • Enterprise: Teks + Logo Kustom WO/EO).
                                   </p>
                                 </div>
                                 <button
@@ -10641,7 +10625,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                 <div>
                                   <label className="block font-bold text-stone-700 text-[11px] mb-1">
-                                    Nama Brand / Wedding &amp; Event Organizer (Mitra Silver &amp; Gold)
+                                    Nama Brand / Wedding &amp; Event Organizer (Business &amp; Enterprise)
                                   </label>
                                   <input
                                     type="text"
@@ -10669,7 +10653,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                 </div>
                                 <div className="sm:col-span-2">
                                   <label className="block font-bold text-stone-700 text-[11px] mb-1">
-                                    URL / Upload Logo Kustom WO / EO (Fitur Paket Mitra Gold)
+                                    URL / Upload Logo Kustom WO / EO (Fitur Paket Enterprise)
                                   </label>
                                   <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                                     <input
@@ -15636,7 +15620,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           className="flex items-center gap-1.5 min-w-0 text-left flex-1 group cursor-pointer"
                         >
                           <p className="font-bold text-xs sm:text-sm text-stone-800 group-hover:text-[#8B6914] truncate transition-colors">
-                            Katalog Tema MEPlanner ({MEPLANNER_THEME_PRESETS.length} Desain Sinkron Katalog)
+                            Katalog Tema MEPlan ({MEPLANNER_THEME_PRESETS.length} Desain Sinkron Katalog)
                           </p>
                           <ChevronDown
                             className={`w-4 h-4 text-stone-400 group-hover:text-[#8B6914] shrink-0 transition-transform duration-200 ${
@@ -16085,7 +16069,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                 )}
                               </button>
 
-                              <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                              <div className="flex items-center gap-1.5 min-w-0 max-w-full flex-wrap">
                                 {slides.length > 1 && (
                                   <button
                                     type="button"
@@ -17927,7 +17911,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       <div className="flex items-center gap-2 min-w-0">
                         <Award className="w-4 h-4 text-[#B68D40] shrink-0" />
                         <h3 className="text-sm sm:text-base font-extrabold text-stone-900 truncate">
-                          Langganan &amp; Paket MEPlan
+                          {isSuperadmin && !isDemoSandbox
+                            ? 'Set Plan • Pengaturan Harga & Kuota Aplikasi'
+                            : 'Langganan & Upgrade Paket MEPlan'}
                         </h3>
                       </div>
                       <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-extrabold text-[11px]">
@@ -17935,6 +17921,367 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         {activePackageInfo.activePeriodLabel}
                       </span>
                     </div>
+
+                    {/* SUPERADMIN GLOBAL PRICING & QUOTA CONFIGURATOR */}
+                    {isSuperadmin && !isDemoSandbox && (
+                      <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-[#FFFDF9] via-[#FAF6EE] to-[#F4EBD7] border-2 border-[#C5A059]/60 space-y-4 shadow-xs">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="space-y-0.5 min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <ShieldCheck className="w-4 h-4 text-[#8B6914] shrink-0" />
+                              <p className="text-xs sm:text-sm font-extrabold text-stone-900">
+                                Konfigurasi Harga, Durasi &amp; Kuota Global MEPlan
+                              </p>
+                            </div>
+                            <p className="text-[11px] text-stone-600 leading-relaxed">
+                              Atur tarif resmi, durasi uji coba gratis, diskon tahunan, dan batas kuota aplikasi. Perubahan langsung berlaku di halaman publik, dashboard klien, dan checkout Mayar.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPlanConfigDraft({ ...DEFAULT_PLAN_CATALOG_CONFIG });
+                              showToast('Form dikembalikan ke tarif standar. Klik Simpan untuk menerapkan.');
+                            }}
+                            className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-stone-50 border border-stone-200 text-stone-600 font-bold text-[11px] cursor-pointer shrink-0"
+                          >
+                            Reset Default
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                          {/* Gratis / Trial Config */}
+                          <div className="p-3.5 rounded-xl bg-white border border-stone-200 space-y-2.5">
+                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-stone-800 border-b border-stone-100 pb-1.5">
+                              1. Paket Gratis (Uji Coba)
+                            </p>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                                  Gratis (Hari)
+                                </label>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={90}
+                                  value={planConfigDraft.freeTrialDays}
+                                  onChange={(e) =>
+                                    setPlanConfigDraft((prev) => ({
+                                      ...prev,
+                                      freeTrialDays: Math.max(1, Number(e.target.value) || 1),
+                                    }))
+                                  }
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                                  Maks. Tamu
+                                </label>
+                                <input
+                                  type="number"
+                                  min={5}
+                                  max={500}
+                                  value={planConfigDraft.freeMaxGuests}
+                                  onChange={(e) =>
+                                    setPlanConfigDraft((prev) => ({
+                                      ...prev,
+                                      freeMaxGuests: Math.max(5, Number(e.target.value) || 5),
+                                    }))
+                                  }
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                                  Maks. Foto Galeri
+                                </label>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={50}
+                                  value={planConfigDraft.freeMaxPhotos}
+                                  onChange={(e) =>
+                                    setPlanConfigDraft((prev) => ({
+                                      ...prev,
+                                      freeMaxPhotos: Math.max(1, Number(e.target.value) || 1),
+                                    }))
+                                  }
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                                  Tema Dasar
+                                </label>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={31}
+                                  value={planConfigDraft.freeBasicThemes}
+                                  onChange={(e) =>
+                                    setPlanConfigDraft((prev) => ({
+                                      ...prev,
+                                      freeBasicThemes: Math.max(1, Number(e.target.value) || 1),
+                                    }))
+                                  }
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
+                                />
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Personal Pricing Config */}
+                          <div className="p-3.5 rounded-xl bg-white border border-stone-200 space-y-2.5">
+                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#8B6914] border-b border-stone-100 pb-1.5">
+                              2. Paket Personal (1 Acara)
+                            </p>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                                  Tarif Harian (Rp)
+                                </label>
+                                <input
+                                  type="number"
+                                  min={500}
+                                  step={500}
+                                  value={planConfigDraft.personalDailyPrice}
+                                  onChange={(e) =>
+                                    setPlanConfigDraft((prev) => ({
+                                      ...prev,
+                                      personalDailyPrice: Math.max(500, Number(e.target.value) || 500),
+                                    }))
+                                  }
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                                  Min. Tambah Hari
+                                </label>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={90}
+                                  value={planConfigDraft.personalMinDays}
+                                  onChange={(e) =>
+                                    setPlanConfigDraft((prev) => ({
+                                      ...prev,
+                                      personalMinDays: Math.max(1, Number(e.target.value) || 1),
+                                    }))
+                                  }
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                                  Bulanan (Rp)
+                                </label>
+                                <input
+                                  type="number"
+                                  min={10000}
+                                  step={1000}
+                                  value={planConfigDraft.personalMonthlyPrice}
+                                  onChange={(e) =>
+                                    setPlanConfigDraft((prev) => ({
+                                      ...prev,
+                                      personalMonthlyPrice: Math.max(10000, Number(e.target.value) || 10000),
+                                    }))
+                                  }
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                                  Diskon Tahunan (%)
+                                </label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={60}
+                                  value={planConfigDraft.personalYearlyDiscountPct}
+                                  onChange={(e) =>
+                                    setPlanConfigDraft((prev) => ({
+                                      ...prev,
+                                      personalYearlyDiscountPct: Math.min(60, Math.max(0, Number(e.target.value) || 0)),
+                                    }))
+                                  }
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
+                                />
+                              </div>
+                            </div>
+                            <p className="text-[10px] text-stone-500 pt-0.5">
+                              Tahunan: <strong className="text-stone-800">Rp {computeYearlyTotal(planConfigDraft.personalMonthlyPrice, planConfigDraft.personalYearlyDiscountPct).toLocaleString('id-ID')}</strong>/thn (Rp {computeEffectiveMonthlyFromYearly(planConfigDraft.personalMonthlyPrice, planConfigDraft.personalYearlyDiscountPct).toLocaleString('id-ID')}/bln)
+                            </p>
+                          </div>
+
+                          {/* Business Pricing Config */}
+                          <div className="p-3.5 rounded-xl bg-white border border-stone-200 space-y-2.5">
+                            <p className="text-[11px] font-extrabold uppercase tracking-wider text-stone-900 border-b border-stone-100 pb-1.5">
+                              3. Paket Business (EO / Startup)
+                            </p>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                                  Tarif Harian (Rp)
+                                </label>
+                                <input
+                                  type="number"
+                                  min={1000}
+                                  step={1000}
+                                  value={planConfigDraft.businessDailyPrice}
+                                  onChange={(e) =>
+                                    setPlanConfigDraft((prev) => ({
+                                      ...prev,
+                                      businessDailyPrice: Math.max(1000, Number(e.target.value) || 1000),
+                                    }))
+                                  }
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                                  Maks. Acara Aktif
+                                </label>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={100}
+                                  value={planConfigDraft.businessMaxEvents}
+                                  onChange={(e) =>
+                                    setPlanConfigDraft((prev) => ({
+                                      ...prev,
+                                      businessMaxEvents: Math.max(1, Number(e.target.value) || 1),
+                                    }))
+                                  }
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                                  Bulanan (Rp)
+                                </label>
+                                <input
+                                  type="number"
+                                  min={20000}
+                                  step={1000}
+                                  value={planConfigDraft.businessMonthlyPrice}
+                                  onChange={(e) =>
+                                    setPlanConfigDraft((prev) => ({
+                                      ...prev,
+                                      businessMonthlyPrice: Math.max(20000, Number(e.target.value) || 20000),
+                                    }))
+                                  }
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] font-bold text-stone-600 mb-1">
+                                  Diskon Tahunan (%)
+                                </label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={60}
+                                  value={planConfigDraft.businessYearlyDiscountPct}
+                                  onChange={(e) =>
+                                    setPlanConfigDraft((prev) => ({
+                                      ...prev,
+                                      businessYearlyDiscountPct: Math.min(60, Math.max(0, Number(e.target.value) || 0)),
+                                    }))
+                                  }
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs font-bold"
+                                />
+                              </div>
+                            </div>
+                            <p className="text-[10px] text-stone-500 pt-0.5">
+                              Tahunan: <strong className="text-stone-800">Rp {computeYearlyTotal(planConfigDraft.businessMonthlyPrice, planConfigDraft.businessYearlyDiscountPct).toLocaleString('id-ID')}</strong>/thn (Rp {computeEffectiveMonthlyFromYearly(planConfigDraft.businessMonthlyPrice, planConfigDraft.businessYearlyDiscountPct).toLocaleString('id-ID')}/bln)
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#D4AF37]/30">
+                          <p className="text-[11px] text-stone-600">
+                            Setiap akun baru otomatis mendapat <strong className="text-stone-900">{effectivePlanConfig.freeTrialDays} hari gratis</strong> terlebih dahulu sebelum memilih tambah durasi harian/bulanan/tahunan.
+                          </p>
+                          <button
+                            type="button"
+                            disabled={isSavingPlanConfig}
+                            onClick={async () => {
+                              setIsSavingPlanConfig(true);
+                              try {
+                                const normalized = normalizePlanCatalogConfig(planConfigDraft);
+                                const nextSettings: WeddingSettings = {
+                                  ...state.settings,
+                                  ...settingsForm,
+                                  planCatalogConfig: normalized,
+                                  updatedBy: adminUser.username,
+                                };
+                                setPlanConfigDraft(normalized);
+                                setSettingsFormInternal(nextSettings);
+                                await commitImmediateSettings(nextSettings);
+                                showToast('Konfigurasi harga & kuota paket MEPlan berhasil disimpan ke Cloud.');
+                              } finally {
+                                setIsSavingPlanConfig(false);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white font-extrabold text-xs shadow-xs cursor-pointer transition-colors"
+                          >
+                            <Save className="w-3.5 h-3.5" />
+                            <span>{isSavingPlanConfig ? 'Menyimpan...' : 'Simpan Konfigurasi Harga Global'}</span>
+                          </button>
+                        </div>
+
+                        {/* Secondary compact override for current workspace */}
+                        <div className="pt-3 border-t border-[#D4AF37]/25 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold text-stone-700">
+                            Override Paket Workspace Aktif ({state.settings.groomNickname} &amp; {state.settings.brideNickname}):
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {(['GRATIS', 'PERSONAL', 'BUSINESS', 'ENTERPRISE'] as const).map((tierOption) => {
+                              const isActiveOpt = activePackageInfo.tierKey === tierOption;
+                              return (
+                                <button
+                                  key={tierOption}
+                                  type="button"
+                                  onClick={async () => {
+                                    const nextSettings: WeddingSettings = {
+                                      ...state.settings,
+                                      ...settingsForm,
+                                      subscriptionPackageId: tierOption,
+                                      subscriptionBillingCycle:
+                                        tierOption === 'PERSONAL' || tierOption === 'BUSINESS'
+                                          ? upgradeBillingCycle
+                                          : tierOption === 'ENTERPRISE'
+                                            ? 'custom'
+                                            : 'one_time',
+                                      updatedBy: adminUser.username,
+                                    };
+                                    (nextSettings as any).wevPackageId = tierOption;
+                                    setSettingsFormInternal(nextSettings);
+                                    await commitImmediateSettings(nextSettings);
+                                    showToast(`Override workspace diubah ke paket ${tierOption}.`);
+                                  }}
+                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition-all cursor-pointer ${
+                                    isActiveOpt
+                                      ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                      : 'bg-white hover:bg-stone-50 text-stone-700 border-stone-200'
+                                  }`}
+                                >
+                                  {tierOption === 'GRATIS'
+                                    ? 'Gratis'
+                                    : tierOption === 'PERSONAL'
+                                      ? 'Personal'
+                                      : tierOption === 'BUSINESS'
+                                        ? 'Business'
+                                        : 'Enterprise'}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Pemisahan Transaksi: Lisensi Aplikasi vs Amplop Digital Tamu */}
                     <div className="p-3.5 rounded-2xl bg-stone-900 text-zinc-200 border border-stone-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -17966,11 +18313,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           </p>
                           <p className="text-[11px] text-stone-500">
                             {activePackageInfo.tierKey === 'GRATIS'
-                              ? `Kuota Gratis (14 hari): ${state.guests.length}/${activePackageInfo.maxGuests} Tamu • ${effectiveGalleryPhotos.length}/${activePackageInfo.maxGalleryPhotos} Foto • ${activePackageInfo.maxBasicThemes} Tema Dasar`
+                              ? `Kuota Gratis (${effectivePlanConfig.freeTrialDays} hari): ${state.guests.length}/${activePackageInfo.maxGuests} Tamu • ${effectiveGalleryPhotos.length}/${activePackageInfo.maxGalleryPhotos} Foto • ${activePackageInfo.maxBasicThemes} Tema Dasar`
                               : activePackageInfo.tierKey === 'PERSONAL'
-                                ? '1 Acara Pribadi (6 Bulan) • Unlimited Tamu & Galeri • 31+ Tema'
+                                ? `1 Acara Pribadi (Gratis ${effectivePlanConfig.freeTrialDays} hari + Harian/Bulanan/Tahunan) • Unlimited Tamu & Galeri • 31+ Tema`
                                 : activePackageInfo.tierKey === 'BUSINESS'
-                                  ? 'EO Rintisan / Startup • Hingga 5 Acara Aktif • Full Event Planner & White-Label Nama EO'
+                                  ? `EO Rintisan / Startup • Hingga ${effectivePlanConfig.businessMaxEvents} Acara Aktif • Full Event Planner & White-Label Nama EO`
                                   : 'EO / Agensi Skala Besar • Multi-Klien Custom • Full White-Label Nama & Logo'}
                           </p>
                         </div>
@@ -18119,150 +18466,250 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     </div>
 
                     {/* Toggle Harian / Bulanan / Tahunan */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <p className="text-xs font-extrabold text-stone-900">
-                        Pilih Paket Sesuai Skala Acara
-                      </p>
-                      <div className="inline-flex items-center p-0.5 rounded-full bg-stone-100 border border-stone-200">
-                        <button
-                          type="button"
-                          onClick={() => setUpgradeBillingCycle('daily')}
-                          className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
-                            upgradeBillingCycle === 'daily'
-                              ? 'bg-stone-900 text-white shadow-2xs'
-                              : 'text-stone-600 hover:text-stone-900'
-                          }`}
-                        >
-                          Harian
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setUpgradeBillingCycle('monthly')}
-                          className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
-                            upgradeBillingCycle === 'monthly'
-                              ? 'bg-stone-900 text-white shadow-2xs'
-                              : 'text-stone-600 hover:text-stone-900'
-                          }`}
-                        >
-                          Bulanan
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setUpgradeBillingCycle('yearly')}
-                          className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer inline-flex items-center gap-1 ${
-                            upgradeBillingCycle === 'yearly'
-                              ? 'bg-stone-900 text-white shadow-2xs'
-                              : 'text-stone-600 hover:text-stone-900'
-                          }`}
-                        >
-                          <span>Tahunan</span>
-                          <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-700 text-[9px] font-extrabold">
-                            -20%
-                          </span>
-                        </button>
+                    <div className="space-y-3 pt-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs font-extrabold text-stone-900">
+                          {isSuperadmin && !isDemoSandbox
+                            ? 'Pratinjau Katalog Paket (Tampilan Klien)'
+                            : 'Pilih Paket Sesuai Skala Acara'}
+                        </p>
+                        <div className="inline-flex items-center p-0.5 rounded-full bg-stone-100 border border-stone-200">
+                          <button
+                            type="button"
+                            onClick={() => setUpgradeBillingCycle('daily')}
+                            className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
+                              upgradeBillingCycle === 'daily'
+                                ? 'bg-stone-900 text-white shadow-2xs'
+                                : 'text-stone-600 hover:text-stone-900'
+                            }`}
+                          >
+                            Harian
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setUpgradeBillingCycle('monthly')}
+                            className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
+                              upgradeBillingCycle === 'monthly'
+                                ? 'bg-stone-900 text-white shadow-2xs'
+                                : 'text-stone-600 hover:text-stone-900'
+                            }`}
+                          >
+                            Bulanan
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setUpgradeBillingCycle('yearly')}
+                            className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer inline-flex items-center gap-1 ${
+                              upgradeBillingCycle === 'yearly'
+                                ? 'bg-stone-900 text-white shadow-2xs'
+                                : 'text-stone-600 hover:text-stone-900'
+                            }`}
+                          >
+                            <span>Tahunan</span>
+                            <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-700 text-[9px] font-extrabold">
+                              -{effectivePlanConfig.personalYearlyDiscountPct}%
+                            </span>
+                          </button>
+                        </div>
                       </div>
+
+                      {/* Bar Pilihan Tambah Durasi Harian (14 Hari Gratis Pertama + Opsional Tambah Hari) */}
+                      {upgradeBillingCycle === 'daily' && (
+                        <div className="p-3 rounded-2xl bg-[#FAF8F5] border border-[#D4AF37]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                          <div className="space-y-0.5 min-w-0">
+                            <p className="text-[11px] font-extrabold text-stone-900">
+                              Sudah termasuk <span className="text-[#8B6914]">{effectivePlanConfig.freeTrialDays} hari gratis pertama</span> — tambah durasi hanya jika perlu
+                            </p>
+                            <p className="text-[11px] text-stone-500">
+                              {upgradeDailyExtraDays === 0
+                                ? `Tidak menambah hari berbayar. Cukup pakai masa gratis ${effectivePlanConfig.freeTrialDays} hari dulu (Rp 0).`
+                                : `Total masa aktif: ${effectivePlanConfig.freeTrialDays} hari gratis + ${upgradeDailyExtraDays} hari tambahan = ${effectivePlanConfig.freeTrialDays + upgradeDailyExtraDays} hari.`}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            {[0, Math.max(5, effectivePlanConfig.personalMinDays), 7, 14, 30]
+                              .filter((v, idx, arr) => arr.indexOf(v) === idx)
+                              .map((daysOpt) => (
+                                <button
+                                  key={daysOpt}
+                                  type="button"
+                                  onClick={() => setUpgradeDailyExtraDays(daysOpt)}
+                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                                    upgradeDailyExtraDays === daysOpt
+                                      ? 'bg-stone-900 text-white border-stone-900'
+                                      : 'bg-white text-stone-700 border-stone-200 hover:border-[#B68D40]'
+                                  }`}
+                                >
+                                  {daysOpt === 0 ? `Gratis Saja (${effectivePlanConfig.freeTrialDays} hr)` : `+${daysOpt} hr`}
+                                </button>
+                              ))}
+                            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-stone-200">
+                              <span className="text-[10px] font-bold text-stone-500">+</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={365}
+                                value={upgradeDailyExtraDays}
+                                onChange={(e) => {
+                                  const val = Math.max(0, Math.min(365, Math.round(Number(e.target.value) || 0)));
+                                  setUpgradeDailyExtraDays(val);
+                                }}
+                                aria-label="Jumlah hari tambahan"
+                                className="w-11 text-[11px] font-bold text-stone-900 bg-transparent outline-none text-center"
+                              />
+                              <span className="text-[10px] font-bold text-stone-500">hr</span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     {/* 4-Tier Streamlined Package Grid */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                      {[
-                        {
-                          tierKey: 'GRATIS' as const,
-                          name: 'Gratis',
-                          strikePrice: '',
-                          price: 'Rp 0',
-                          periodNote: 'Aktif 14 hari',
-                          badge: 'UJI COBA',
-                          subtitle: 'Coba langsung alur undangan tanpa kartu kredit',
-                          features: [
-                            '1 acara aktif selama 14 hari',
-                            'Maks. 30 tamu undangan & 4 foto galeri (50 MB)',
-                            '3 tema dasar & musik latar bawaan',
-                            'RSVP, ucapan & amplop digital dasar',
-                          ],
-                          popular: false,
-                          dark: false,
-                        },
-                        {
-                          tierKey: 'PERSONAL' as const,
-                          name: 'Personal',
-                          strikePrice:
-                            upgradeBillingCycle === 'yearly'
-                              ? 'Rp 588.000'
-                              : upgradeBillingCycle === 'monthly'
-                                ? 'Rp 60.000'
+                      {(() => {
+                        const cfg = effectivePlanConfig;
+                        const personalYearly = computeYearlyTotal(
+                          cfg.personalMonthlyPrice,
+                          cfg.personalYearlyDiscountPct
+                        );
+                        const personalYearlyMonthly = computeEffectiveMonthlyFromYearly(
+                          cfg.personalMonthlyPrice,
+                          cfg.personalYearlyDiscountPct
+                        );
+                        const businessYearly = computeYearlyTotal(
+                          cfg.businessMonthlyPrice,
+                          cfg.businessYearlyDiscountPct
+                        );
+                        const businessYearlyMonthly = computeEffectiveMonthlyFromYearly(
+                          cfg.businessMonthlyPrice,
+                          cfg.businessYearlyDiscountPct
+                        );
+                        const personalEffectiveDays =
+                          upgradeDailyExtraDays > 0
+                            ? Math.max(cfg.personalMinDays, upgradeDailyExtraDays)
+                            : 0;
+                        const businessEffectiveDays =
+                          upgradeDailyExtraDays > 0
+                            ? Math.max(cfg.businessMinDays, upgradeDailyExtraDays)
+                            : 0;
+                        const personalDailyTotal = personalEffectiveDays * cfg.personalDailyPrice;
+                        const businessDailyTotal = businessEffectiveDays * cfg.businessDailyPrice;
+
+                        return [
+                          {
+                            tierKey: 'GRATIS' as const,
+                            name: 'Gratis',
+                            strikePrice: '',
+                            price: 'Rp 0',
+                            periodNote: `Aktif ${cfg.freeTrialDays} hari pertama`,
+                            badge: 'UJI COBA',
+                            subtitle: 'Mulai langsung tanpa bayar & tanpa kartu kredit',
+                            features: [
+                              `1 acara aktif gratis selama ${cfg.freeTrialDays} hari`,
+                              `Maks. ${cfg.freeMaxGuests} tamu undangan & ${cfg.freeMaxPhotos} foto galeri (50 MB)`,
+                              `${cfg.freeBasicThemes} tema dasar & musik latar bawaan`,
+                              'RSVP, ucapan & amplop digital dasar',
+                            ],
+                            popular: false,
+                            dark: false,
+                            extraDaysToBill: 0,
+                          },
+                          {
+                            tierKey: 'PERSONAL' as const,
+                            name: 'Personal',
+                            strikePrice:
+                              upgradeBillingCycle === 'yearly'
+                                ? `Rp ${(cfg.personalMonthlyPrice * 12).toLocaleString('id-ID')}`
                                 : '',
-                          price:
-                            upgradeBillingCycle === 'daily'
-                              ? 'Rp 2.000'
-                              : upgradeBillingCycle === 'yearly'
-                                ? 'Rp 470.400'
-                                : 'Rp 49.000',
-                          periodNote:
-                            upgradeBillingCycle === 'daily'
-                              ? '/ hari (min. 5 hari • Rp 10.000)'
-                              : upgradeBillingCycle === 'yearly'
-                                ? '/ tahun (Rp 39.200/bln)'
-                                : '/ bulan',
-                          badge: 'ACARA PRIBADI',
-                          subtitle: 'Untuk 1 acara pribadi (fleksibel harian, bulanan, atau tahunan)',
-                          features: [
-                            '1 acara pribadi aktif sesuai durasi pilihan',
-                            'Unlimited tamu, broadcast WA & galeri foto (250 MB)',
-                            'Buka 31+ tema, musik kustom & live streaming',
-                            'Buku Kas Kado + arsip lengkap ke email saat selesai',
-                          ],
-                          popular: false,
-                          dark: false,
-                        },
-                        {
-                          tierKey: 'BUSINESS' as const,
-                          name: 'Business',
-                          strikePrice:
-                            upgradeBillingCycle === 'yearly' ? 'Rp 1.788.000' : '',
-                          price:
-                            upgradeBillingCycle === 'daily'
-                              ? 'Rp 6.000'
-                              : upgradeBillingCycle === 'yearly'
-                                ? 'Rp 1.430.400'
-                                : 'Rp 149.000',
-                          periodNote:
-                            upgradeBillingCycle === 'daily'
-                              ? '/ hari (min. 5 hari • Rp 30.000)'
-                              : upgradeBillingCycle === 'yearly'
-                                ? '/ tahun (Rp 119.200/bln)'
-                                : '/ bulan',
-                          badge: 'EO RINTISAN • POPULER',
-                          subtitle: 'Untuk EO baru & startup yang mulai kelola banyak klien',
-                          features: [
-                            'Hingga 5 acara klien aktif bersamaan (2 GB)',
-                            'Full Event Planner (Checklist, Anggaran & Panitia)',
-                            'White-Label nama EO di undangan + ekspor Excel/PDF',
-                            'Tutup acara & kirim arsip email untuk kosongkan slot',
-                          ],
-                          popular: true,
-                          dark: false,
-                        },
-                        {
-                          tierKey: 'ENTERPRISE' as const,
-                          name: 'Enterprise',
-                          strikePrice: '',
-                          price: 'Hubungi Kami',
-                          periodNote: 'Harga custom / Ask Support',
-                          badge: 'EO & AGENSI',
-                          subtitle: 'Untuk EO mapan dengan 10+ klien aktif & multi-admin',
-                          features: [
-                            '10+ hingga unlimited acara klien aktif (10 GB+)',
-                            'Full White-Label Nama & Logo EO + Custom Domain',
-                            'Multi-admin, video HD & amplop global (PayPal/USDT)',
-                            'Retensi data kustom, auto-arsip & prioritas SLA',
-                          ],
-                          popular: false,
-                          dark: true,
-                        },
-                      ].map((pkg) => {
+                            price:
+                              upgradeBillingCycle === 'daily'
+                                ? personalEffectiveDays === 0
+                                  ? 'Rp 0'
+                                  : `Rp ${cfg.personalDailyPrice.toLocaleString('id-ID')}`
+                                : upgradeBillingCycle === 'yearly'
+                                  ? `Rp ${personalYearly.toLocaleString('id-ID')}`
+                                  : `Rp ${cfg.personalMonthlyPrice.toLocaleString('id-ID')}`,
+                            periodNote:
+                              upgradeBillingCycle === 'daily'
+                                ? personalEffectiveDays === 0
+                                  ? `(${cfg.freeTrialDays} hr gratis dulu • +Rp ${cfg.personalDailyPrice.toLocaleString('id-ID')}/hr jika tambah)`
+                                  : `/ hr • +${personalEffectiveDays} hr = Rp ${personalDailyTotal.toLocaleString('id-ID')} (total ${cfg.freeTrialDays + personalEffectiveDays} hr)`
+                                : upgradeBillingCycle === 'yearly'
+                                  ? `/ tahun (Rp ${personalYearlyMonthly.toLocaleString('id-ID')}/bln)`
+                                  : `/ bulan (termasuk ${cfg.freeTrialDays} hr gratis)`,
+                            badge: 'ACARA PRIBADI',
+                            subtitle: `Untuk 1 acara pribadi • Gratis ${cfg.freeTrialDays} hr dulu, lanjut harian/bulanan/tahunan`,
+                            features: [
+                              `Gratis ${cfg.freeTrialDays} hari + fleksibel tambah durasi`,
+                              'Unlimited tamu, broadcast WA & galeri foto (250 MB)',
+                              'Buka 31+ tema, musik kustom & live streaming',
+                              'Buku Kas Kado + arsip lengkap ke email saat selesai',
+                            ],
+                            popular: false,
+                            dark: false,
+                            extraDaysToBill: personalEffectiveDays,
+                          },
+                          {
+                            tierKey: 'BUSINESS' as const,
+                            name: 'Business',
+                            strikePrice:
+                              upgradeBillingCycle === 'yearly'
+                                ? `Rp ${(cfg.businessMonthlyPrice * 12).toLocaleString('id-ID')}`
+                                : '',
+                            price:
+                              upgradeBillingCycle === 'daily'
+                                ? businessEffectiveDays === 0
+                                  ? 'Rp 0'
+                                  : `Rp ${cfg.businessDailyPrice.toLocaleString('id-ID')}`
+                                : upgradeBillingCycle === 'yearly'
+                                  ? `Rp ${businessYearly.toLocaleString('id-ID')}`
+                                  : `Rp ${cfg.businessMonthlyPrice.toLocaleString('id-ID')}`,
+                            periodNote:
+                              upgradeBillingCycle === 'daily'
+                                ? businessEffectiveDays === 0
+                                  ? `(${cfg.freeTrialDays} hr gratis dulu • +Rp ${cfg.businessDailyPrice.toLocaleString('id-ID')}/hr jika tambah)`
+                                  : `/ hr • +${businessEffectiveDays} hr = Rp ${businessDailyTotal.toLocaleString('id-ID')} (total ${cfg.freeTrialDays + businessEffectiveDays} hr)`
+                                : upgradeBillingCycle === 'yearly'
+                                  ? `/ tahun (Rp ${businessYearlyMonthly.toLocaleString('id-ID')}/bln)`
+                                  : `/ bulan (termasuk ${cfg.freeTrialDays} hr gratis)`,
+                            badge: 'EO RINTISAN • POPULER',
+                            subtitle: 'Untuk EO baru & startup yang mulai kelola banyak klien',
+                            features: [
+                              `Hingga ${cfg.businessMaxEvents} acara klien aktif bersamaan (2 GB)`,
+                              'Full Event Planner (Checklist, Anggaran & Panitia)',
+                              'White-Label nama EO di undangan + ekspor Excel/PDF',
+                              'Tutup acara & kirim arsip email untuk kosongkan slot',
+                            ],
+                            popular: true,
+                            dark: false,
+                            extraDaysToBill: businessEffectiveDays,
+                          },
+                          {
+                            tierKey: 'ENTERPRISE' as const,
+                            name: 'Enterprise',
+                            strikePrice: '',
+                            price: cfg.enterpriseLabel || 'Hubungi Kami',
+                            periodNote: 'Harga custom / Ask Support',
+                            badge: 'EO & AGENSI',
+                            subtitle: 'Untuk EO mapan dengan 10+ klien aktif & multi-admin',
+                            features: [
+                              '10+ hingga unlimited acara klien aktif (10 GB+)',
+                              'Full White-Label Nama & Logo EO + Custom Domain',
+                              'Multi-admin, video HD & amplop global (PayPal/USDT)',
+                              'Retensi data kustom, auto-arsip & prioritas SLA',
+                            ],
+                            popular: false,
+                            dark: true,
+                            extraDaysToBill: 0,
+                          },
+                        ];
+                      })().map((pkg) => {
                         const isCurrentTier =
                           activePackageInfo.tierKey === pkg.tierKey;
+                        const isDailyFreeOnly =
+                          upgradeBillingCycle === 'daily' &&
+                          (pkg.tierKey === 'PERSONAL' || pkg.tierKey === 'BUSINESS') &&
+                          pkg.extraDaysToBill === 0;
                         return (
                           <div
                             key={pkg.tierKey}
@@ -18356,7 +18803,17 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             </div>
 
                             <div className="pt-2 flex flex-wrap items-center gap-2">
-                              {isSuperadmin || isDemoSandbox ? (
+                              {isSuperadmin && !isDemoSandbox ? (
+                                <div
+                                  className={`flex-1 py-2 px-3 rounded-xl font-bold text-[11px] text-center border ${
+                                    pkg.dark
+                                      ? 'bg-white/5 text-stone-300 border-white/15'
+                                      : 'bg-stone-50 text-stone-600 border-stone-200'
+                                  }`}
+                                >
+                                  Pratinjau Klien • Edit tarif di form atas
+                                </div>
+                              ) : isDemoSandbox ? (
                                 <button
                                   type="button"
                                   onClick={async () => {
@@ -18377,9 +18834,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                     setSettingsFormInternal(nextSettings);
                                     await commitImmediateSettings(nextSettings);
                                     showToast(
-                                      isDemoSandbox
-                                        ? `Simulasi Demo beralih ke Paket "${pkg.name}".`
-                                        : `Paket "${pkg.name}" berhasil diterapkan ke workspace ini.`
+                                      `Simulasi Demo beralih ke Paket "${pkg.name}".`
                                     );
                                   }}
                                   className={`flex-1 py-2 px-3 rounded-xl font-extrabold text-xs transition-all cursor-pointer ${
@@ -18394,9 +18849,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                 >
                                   {isCurrentTier
                                     ? `Aktif (${pkg.name})`
-                                    : isDemoSandbox
-                                      ? `Simulasikan ${pkg.name}`
-                                      : `Terapkan Paket ${pkg.name}`}
+                                    : `Simulasikan ${pkg.name}`}
                                 </button>
                               ) : isCurrentTier ? (
                                 <div className="flex-1 py-2 px-3 rounded-xl font-extrabold text-xs text-center bg-emerald-100 text-emerald-800 border border-emerald-300">
@@ -18404,7 +18857,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                 </div>
                               ) : pkg.tierKey === 'GRATIS' ? (
                                 <div className="flex-1 py-2 px-3 rounded-xl font-bold text-xs text-center bg-stone-100 text-stone-500 border border-stone-200">
-                                  Termasuk di Paket Anda
+                                  Termasuk {effectivePlanConfig.freeTrialDays} Hari Gratis
                                 </div>
                               ) : pkg.tierKey === 'ENTERPRISE' ? (
                                 <button
@@ -18417,6 +18870,18 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                 >
                                   Hubungi Kami (Ask Support) &rarr;
                                 </button>
+                              ) : isDailyFreeOnly ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    showToast(
+                                      `Anda tetap di masa gratis ${effectivePlanConfig.freeTrialDays} hari (Rp 0). Pilih +5 / +7 / +14 hari di atas jika ingin memperpanjang durasi.`
+                                    );
+                                  }}
+                                  className="flex-1 py-2 px-3 rounded-xl font-extrabold text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition-all cursor-pointer"
+                                >
+                                  Pakai {effectivePlanConfig.freeTrialDays} Hari Gratis Dulu (Rp 0)
+                                </button>
                               ) : (
                                 <button
                                   type="button"
@@ -18427,10 +18892,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                         headers: { 'Content-Type': 'application/json' },
                                         body: JSON.stringify({
                                           packageId: pkg.tierKey,
-                                          billingCycle:
-                                            pkg.tierKey === 'PERSONAL' ||
-                                            pkg.tierKey === 'BUSINESS'
-                                              ? upgradeBillingCycle
+                                          billingCycle: upgradeBillingCycle,
+                                          extraDays:
+                                            upgradeBillingCycle === 'daily'
+                                              ? pkg.extraDaysToBill
                                               : undefined,
                                           channelCategory: 'MAYAR',
                                           provider: 'MAYAR',
@@ -18476,7 +18941,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                       : 'bg-[#FAF3E3] hover:bg-[#F3E5C8] text-[#8B6914] border border-[#D4AF37]/50'
                                   }`}
                                 >
-                                  Upgrade ke {pkg.name} ({pkg.price}) &rarr;
+                                  {upgradeBillingCycle === 'daily'
+                                    ? `Tambah +${pkg.extraDaysToBill} Hari ${pkg.name} →`
+                                    : `Upgrade ke ${pkg.name} (${pkg.price}) →`}
                                 </button>
                               )}
                               {pkg.tierKey === 'ENTERPRISE' &&
@@ -18640,12 +19107,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       <div className="flex items-center gap-2 min-w-0">
                         <MessageSquareHeart className="w-4 h-4 text-[#B68D40] shrink-0" />
                         <h3 className="text-sm sm:text-base font-extrabold text-stone-900 truncate">
-                          Hubungi Kami &bull; Panduan Cepat Planner &amp; Customer Service
+                          Panduan &amp; Bantuan
                         </h3>
                       </div>
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-extrabold text-[11px]">
                         <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                        <span>Panduan Cepat Planner</span>
+                        <span>Panduan Cepat MEPlan</span>
                       </span>
                     </div>
 
@@ -18654,7 +19121,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       <div className="flex items-center justify-between gap-2">
                         <div>
                           <p className="font-extrabold text-xs sm:text-sm text-stone-900">
-                            📖 Panduan Cepat Planner — Pusat Bantuan Acara &amp; Undangan
+                            Panduan Cepat Planner — Pusat Bantuan Acara &amp; Undangan
                           </p>
                           <p className="text-[11px] text-stone-500">
                             Klik topik panduan cepat atau ketik kata kunci template WhatsApp &amp; teknis acara Anda:
@@ -18667,19 +19134,19 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         {[
                           {
                             q: 'Cara pakai Layar Penerima Tamu Hari-H?',
-                            a: `Untuk resepsi ${state.settings.groomNickname} & ${state.settings.brideNickname}, buka menu "Konten Undangan" lalu klik tombol "🖥️ Buka Layar Penerima Tamu (Hari-H)". Petugas buku tamu cukup mengetik Nama Tamu, Kode (mis. INV-0001), atau scan Key Hash unik tamu, lalu klik "✓ Check-In Tamu Hadir" untuk menampilkan layar sapaan VIP penuh!`,
+                            a: `Untuk acara ${state.settings.groomNickname} & ${state.settings.brideNickname}, buka menu "Tamu" lalu klik tombol "Buku Tamu Hari-H". Petugas buku tamu cukup mengetik Nama Tamu, Kode (mis. INV-0001), atau scan QR unik tamu, lalu klik "Check-In Tamu Hadir" untuk menampilkan layar sapaan VIP penuh.`,
                           },
                           {
                             q: 'Template teks pengantar WhatsApp VIP',
-                            a: `Yth. Bapak/Ibu/Sdr/i [Nama Tamu],\n\nTanpa mengurangi rasa hormat, perkenankan kami mengundang Bapak/Ibu untuk menghadiri acara ${state.settings.groomFullName} & ${state.settings.brideFullName}.\n\nInfo lengkap & konfirmasi kehadiran (RSVP) dapat diakses melalui tautan pribadi berikut:\nhttps://meplanner.vercel.app\n\nMerupakan suatu kehormatan bagi kami apabila Bapak/Ibu berkenan hadir.`,
+                            a: `Yth. Bapak/Ibu/Sdr/i [Nama Tamu],\n\nTanpa mengurangi rasa hormat, perkenankan kami mengundang Bapak/Ibu untuk menghadiri acara ${state.settings.groomFullName} & ${state.settings.brideFullName}.\n\nInfo lengkap & konfirmasi kehadiran (RSVP) dapat diakses melalui tautan pribadi berikut:\nhttps://meplan.biz.id\n\nMerupakan suatu kehormatan bagi kami apabila Bapak/Ibu berkenan hadir.`,
                           },
                           {
                             q: 'Panduan pembagian budget acara ideal?',
-                            a: `Rekomendasi alokasi anggaran MEPlanner: Katering & Jamuan (40%), Gedung & Dekorasi (25%), Dokumentasi & Hiburan (12%), Busana & MUA (10%), Souvenir & Operasional Panitia (8%), serta Dana Cadangan (5%). Pantau realisasi pembayaran secara akurat di tab "Moneter".`,
+                            a: `Rekomendasi alokasi anggaran MEPlan: Katering & Jamuan (40%), Gedung & Dekorasi (25%), Dokumentasi & Hiburan (12%), Busana & MUA (10%), Souvenir & Operasional Panitia (8%), serta Dana Cadangan (5%). Pantau realisasi pembayaran secara akurat di tab "Anggaran".`,
                           },
                           {
-                            q: 'Rincian Kuota Paket Resmi MEPlanner?',
-                            a: `Seluruh paket berbayar MEPlanner (mulai Premium Rp 51.750 hingga Mitra Gold Rp 750.000) berlaku AKTIF SELAMANYA tanpa biaya langganan bulanan, mendukung Unlimited Tamu, 12 Tema Eksklusif, Event Planner lengkap, dan Layar Penerima Tamu Hari-H.`,
+                            q: 'Rincian Kuota Paket Resmi MEPlan?',
+                            a: `Semua akun mulai dengan ${effectivePlanConfig.freeTrialDays} hari Gratis dulu (maks. ${effectivePlanConfig.freeMaxGuests} tamu, ${effectivePlanConfig.freeMaxPhotos} foto). Paket Personal mulai Rp ${effectivePlanConfig.personalDailyPrice.toLocaleString('id-ID')}/hari atau Rp ${effectivePlanConfig.personalMonthlyPrice.toLocaleString('id-ID')}/bulan (unlimited tamu & 31+ tema), Business mulai Rp ${effectivePlanConfig.businessMonthlyPrice.toLocaleString('id-ID')}/bulan (hingga ${effectivePlanConfig.businessMaxEvents} acara EO + Anggaran & Ekspor), dan Enterprise (Hubungi Kami) untuk agensi besar.`,
                           },
                         ].map((item) => (
                           <button
@@ -19924,7 +20391,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                   accountOrWalletAddress: 'Atur Nomor E-Wallet di Menu Superadmin',
                                   accountHolder: 'Eko Agung Krisdianto',
                                   networkOrBranch: 'Dompet Digital Indonesia (IDR)',
-                                  minAmountNote: 'Mulai Rp 51.750',
+                                  minAmountNote: 'Sesuai Paket Aktif',
                                   instructions:
                                     'Kirim ke nomor E-Wallet resmi di atas dan simpan nomor referensi transaksi.',
                                 },
@@ -22769,7 +23236,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       <div className="p-3.5 rounded-xl bg-white border border-[#D4AF37]/35 space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
                           <label className="text-[11px] font-extrabold text-stone-800 flex items-center gap-1.5">
-                            <span>Logo Aplikasi (MEPlanner)</span>
+                            <span>Logo Aplikasi (MEPlan)</span>
                             <InfoTooltip text="Logo resmi Konsep 1 (3D Ribbon M + Sparkle) tampil di Katalog Komersial, Halaman Login Admin, Header Dasbor, dan Footer." />
                           </label>
                         </div>
@@ -28357,7 +28824,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
          ======================================================================= */}
       {isGuestReceptionModalOpen && (
         <div
-          className="fixed inset-0 z-[70] bg-stone-900/40 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Layar Penerima Tamu Hari-H"
+          className="fixed inset-0 z-[80] bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
           onClick={() => setIsGuestReceptionModalOpen(false)}
         >
           <div
@@ -28365,11 +28835,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             {/* Top Bar */}
-            <div className="flex items-start justify-between gap-3 border-b border-[#D4AF37]/30 pb-4">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-11 h-11 rounded-2xl bg-white border border-[#D4AF37]/60 flex items-center justify-center shrink-0 shadow-2xs">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#D4AF37]/30 pb-4">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-white border border-[#D4AF37]/60 flex items-center justify-center shrink-0 shadow-2xs">
                   <WeddingRingsIcon
-                    className="w-7 h-7"
+                    className="w-6 h-6 sm:w-7 sm:h-7"
                     logoUrl={
                       (settingsForm as any).brandLogoUrl ||
                       (state.settings as any).brandLogoUrl
@@ -28379,13 +28849,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-extrabold uppercase tracking-wider">
-                      🖥️ Layar Penerima Tamu Hari-H
+                      Layar Penerima Tamu Hari-H
                     </span>
                     <span className="text-[11px] text-[#8B6914] font-bold">
-                      MEPlanner Guest Reception
+                      MEPlan Guest Reception
                     </span>
                   </div>
-                  <h3 className="font-serif text-base sm:text-xl font-extrabold text-stone-900 truncate mt-0.5">
+                  <h3 className="font-serif text-base sm:text-xl font-extrabold text-stone-900 break-words mt-0.5">
                     {state.settings.showSecondProfile === false
                       ? state.settings.groomFullName
                       : `${state.settings.groomNickname} & ${state.settings.brideNickname}`}
@@ -28404,10 +28874,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   }`}
                 >
                   <QrCode className="w-3.5 h-3.5" />
-                  <span>{showVenueQrStandee ? 'Tutup QR Meja Tamu' : 'QR Meja Tamu'}</span>
+                  <span>{showVenueQrStandee ? 'Tutup QR Meja' : 'QR Meja Tamu'}</span>
                 </button>
                 <button
                   type="button"
+                  aria-label="Tutup"
                   onClick={() => setIsGuestReceptionModalOpen(false)}
                   className="p-2 rounded-full bg-white hover:bg-[#FAF3E3] text-stone-600 border border-stone-200/90 transition-colors shrink-0 cursor-pointer shadow-2xs"
                   title="Tutup Layar Penerima Tamu"
@@ -28422,7 +28893,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               const baseOrigin =
                 typeof window !== 'undefined' && window.location.origin
                   ? window.location.origin
-                  : 'https://meplanner.vercel.app';
+                  : 'https://meplan.biz.id';
               const activeClientObj = effectiveClientGroups.find(
                 (c: ClientGroupItem) => c.id === state.settings.activeClientId
               );
