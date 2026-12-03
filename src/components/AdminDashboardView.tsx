@@ -1920,6 +1920,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [receptionSearchInput, setReceptionSearchInput] = useState<string>('');
   const [checkedInGuest, setCheckedInGuest] = useState<WeddingGuest | null>(null);
   const [qrModalGuest, setQrModalGuest] = useState<WeddingGuest | null>(null);
+  const [qrModalMode, setQrModalMode] = useState<'INVITATION' | 'CHECKIN'>('INVITATION');
   const [showVenueQrStandee, setShowVenueQrStandee] = useState<boolean>(false);
   const [aiAssistantQuestion, setAiAssistantQuestion] = useState<string>('');
   const [aiAssistantChat, setAiAssistantChat] = useState<
@@ -28552,7 +28553,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           typeof window !== 'undefined' && window.location.origin
             ? window.location.origin
             : 'https://meplan.biz.id';
+        const invitationQrUrl = `${baseOrigin}/${guestHash}`;
         const checkInQrUrl = `${baseOrigin}/${guestHash}?checkin=1`;
+        const activeQrUrl =
+          qrModalMode === 'CHECKIN' ? checkInQrUrl : invitationQrUrl;
+        const isCheckInMode = qrModalMode === 'CHECKIN';
         const isPresent = liveGuest.attendanceStatus === 'Hadir di Lokasi';
 
         return (
@@ -28567,7 +28572,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               <div className="flex items-start justify-between gap-3 border-b border-[#D4AF37]/30 pb-3">
                 <div className="text-left min-w-0 flex-1 space-y-0.5">
                   <span className="block text-[10px] font-extrabold uppercase tracking-widest text-[#8B6914]">
-                    E-Ticket &amp; QR Check-In Tamu
+                    {isCheckInMode
+                      ? 'QR Check-In Hari-H'
+                      : 'QR Undangan Online'}
                   </span>
                   <h3 className="font-serif text-base sm:text-lg font-extrabold text-stone-900 leading-snug break-words">
                     {liveGuest.guestName}
@@ -28576,21 +28583,48 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setQrModalGuest(null)}
-                  aria-label="Tutup modal E-Ticket"
+                  aria-label="Tutup modal QR"
                   className="p-2 rounded-full bg-white hover:bg-[#FAF3E3] text-stone-600 border border-stone-200 cursor-pointer shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
+              {/* 2-Mode Switcher: Undangan Online vs Check-In Hari-H */}
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-stone-100 border border-stone-200">
+                <button
+                  type="button"
+                  onClick={() => setQrModalMode('INVITATION')}
+                  className={`py-2 px-3 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+                    !isCheckInMode
+                      ? 'bg-stone-900 text-white shadow-xs'
+                      : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  Undangan Online
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQrModalMode('CHECKIN')}
+                  className={`py-2 px-3 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+                    isCheckInMode
+                      ? 'bg-stone-900 text-white shadow-xs'
+                      : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  Check-In Hari-H
+                </button>
+              </div>
+
               <div className="flex justify-center">
                 <QrCodeCanvas
-                  text={checkInQrUrl}
+                  key={`${liveGuest.id}-${qrModalMode}`}
+                  text={activeQrUrl}
                   size={210}
                   colorDark="#1c1917"
                   colorLight="#ffffff"
                   correctLevel="H"
-                  centerBadgeText="VIP PASS"
+                  centerBadgeText={isCheckInMode ? 'CHECK-IN' : 'UNDANGAN'}
                 />
               </div>
 
@@ -28620,7 +28654,18 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </div>
 
               <p className="text-[11px] text-stone-600 leading-relaxed bg-white/80 p-2.5 rounded-xl border border-[#D4AF37]/30">
-                Saat QR Code ini di-scan dengan kamera HP atau scanner meja tamu, status kehadiran <strong>{liveGuest.guestName}</strong> otomatis menjadi <strong>Hadir di Lokasi</strong>.
+                {isCheckInMode ? (
+                  <>
+                    Scan di meja penerima tamu pada <strong>Hari-H</strong> agar status kehadiran{' '}
+                    <strong>{liveGuest.guestName}</strong> otomatis tercatat{' '}
+                    <strong>Hadir di Lokasi</strong>.
+                  </>
+                ) : (
+                  <>
+                    Scan untuk langsung membuka <strong>undangan online personal</strong>{' '}
+                    <strong>{liveGuest.guestName}</strong> (tidak otomatis check-in). Cocok dicetak di undangan fisik atau dibagikan.
+                  </>
+                )}
               </p>
 
               <div className="grid grid-cols-2 gap-2 pt-1">
@@ -28628,7 +28673,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   type="button"
                   onClick={() => {
                     const dataUrl = renderQRCodeToDataUrl({
-                      text: checkInQrUrl,
+                      text: activeQrUrl,
                       size: 640,
                       colorDark: '#1c1917',
                       colorLight: '#ffffff',
@@ -28640,51 +28685,67 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     const safeName = liveGuest.guestName
                       .replace(/[^a-zA-Z0-9_-]/g, '-')
                       .replace(/-+/g, '-');
-                    link.download = `QR-CheckIn-${safeName}.png`;
+                    const prefix = isCheckInMode ? 'QR-CheckIn' : 'QR-Undangan';
+                    link.download = `${prefix}-${safeName}.png`;
                     link.click();
-                    showToast(`✓ QR E-Ticket ${liveGuest.guestName} berhasil diunduh!`);
+                    showToast(
+                      `${isCheckInMode ? 'QR Check-In' : 'QR Undangan'} ${liveGuest.guestName} berhasil diunduh.`
+                    );
                   }}
                   className="px-3 py-2.5 rounded-xl bg-white hover:bg-[#FAF3E3] text-[#8B6914] border border-[#D4AF37]/60 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Unduh QR (PNG)</span>
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isCheckInMode ? 'Unduh QR Check-In' : 'Unduh QR Undangan'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     if (typeof navigator !== 'undefined' && navigator.clipboard) {
-                      void navigator.clipboard.writeText(checkInQrUrl);
-                      showToast(`✓ Link QR Check-In ${liveGuest.guestName} disalin!`);
+                      void navigator.clipboard.writeText(activeQrUrl);
+                      showToast(
+                        `${isCheckInMode ? 'Link Check-In' : 'Link Undangan'} ${liveGuest.guestName} disalin.`
+                      );
                     }
                   }}
                   className="px-3 py-2.5 rounded-xl bg-white hover:bg-[#FAF3E3] text-stone-700 border border-stone-200 font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
                 >
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>Salin Link QR</span>
+                  <Copy className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isCheckInMode ? 'Salin Link Check-In' : 'Salin Link Undangan'}</span>
                 </button>
               </div>
 
               <button
                 type="button"
                 onClick={async () => {
+                  const nextAttendance: WeddingGuest['attendanceStatus'] = isPresent
+                    ? 'Belum Dicek'
+                    : 'Hadir di Lokasi';
                   const updatedGuest: WeddingGuest = {
                     ...liveGuest,
-                    rsvpStatus: 'Hadir',
-                    attendanceStatus: 'Hadir di Lokasi',
+                    rsvpStatus: isPresent ? liveGuest.rsvpStatus : 'Hadir',
+                    attendanceStatus: nextAttendance,
                     confirmedPax: liveGuest.confirmedPax || liveGuest.pax || 2,
                   };
                   await onUpsertGuest(updatedGuest);
                   setQrModalGuest(updatedGuest);
-                  setCheckedInGuest(updatedGuest);
+                  if (!isPresent) setCheckedInGuest(updatedGuest);
                   showToast(
-                    `✓ ${liveGuest.guestName} berhasil ditandai Hadir di Lokasi!`
+                    isPresent
+                      ? `Status Check-In ${liveGuest.guestName} dikembalikan ke Belum Check-In.`
+                      : `${liveGuest.guestName} berhasil ditandai Hadir di Lokasi.`
                   );
                 }}
-                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#C5A059] to-[#B68D40] text-white font-extrabold text-xs inline-flex items-center justify-center gap-1.5 shadow-sm hover:opacity-95 cursor-pointer"
+                className={`w-full py-2.5 rounded-xl font-extrabold text-xs inline-flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer ${
+                  isPresent
+                    ? 'bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-300'
+                    : 'bg-gradient-to-r from-[#C5A059] to-[#B68D40] text-white hover:opacity-95'
+                }`}
               >
-                <CheckCircle2 className="w-4 h-4" />
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>
-                  {isPresent ? '✓ Sudah Tercatat Hadir di Lokasi' : 'Tandai Check-In Hadir Sekarang'}
+                  {isPresent
+                    ? 'Batalkan Check-In (Reset ke Belum Check-In)'
+                    : 'Tandai Check-In Hadir Sekarang'}
                 </span>
               </button>
             </div>
