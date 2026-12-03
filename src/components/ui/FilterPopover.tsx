@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   ChevronLeft,
@@ -66,36 +67,81 @@ export function FilterPopover({
   const [activeSubParentValue, setActiveSubParentValue] = useState<string | null>(
     null
   );
+  const [menuPos, setMenuPos] = useState<{
+    top: number;
+    left?: number;
+    right?: number;
+    isMobile: boolean;
+    openUpward: boolean;
+  } | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const triggerBtnRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const updateMenuPosition = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const anchor = triggerBtnRef.current || rootRef.current;
+    if (!anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const isMobile = vw < 640;
+    const gutter = 12;
+    const spaceRight = vw - rect.left;
+    const spaceLeft = rect.right;
+    const shouldOpenLeft =
+      !isMobile && (align === 'right' || (spaceRight < 560 && spaceLeft > spaceRight));
+    setOpenLeft(shouldOpenLeft);
+
+    const spaceBelow = vh - rect.bottom - gutter;
+    const spaceAbove = rect.top - gutter;
+    const openUpward = spaceBelow < 240 && spaceAbove > spaceBelow;
+    const top = openUpward ? rect.top - 6 : rect.bottom + 6;
+
+    if (isMobile) {
+      setMenuPos({ top, left: gutter, right: gutter, isMobile: true, openUpward });
+    } else if (shouldOpenLeft) {
+      const right = Math.max(gutter, vw - rect.right);
+      setMenuPos({ top, right, isMobile: false, openUpward });
+    } else {
+      const left = Math.max(gutter, Math.min(rect.left, vw - 240 - gutter));
+      setMenuPos({ top, left, isMobile: false, openUpward });
+    }
+  }, [align]);
 
   useEffect(() => {
     if (!isOpen) {
       setActiveGroupId(null);
       setActiveSubParentValue(null);
+      setMenuPos(null);
       return;
     }
-    if (typeof window !== 'undefined' && rootRef.current) {
-      const rect = rootRef.current.getBoundingClientRect();
-      const spaceRight = window.innerWidth - rect.left;
-      const spaceLeft = rect.right;
-      // Auto-flip cascade to the left whenever expanding right would clip sub-popovers
-      setOpenLeft(align === 'right' || (spaceRight < 620 && spaceLeft > spaceRight));
-    }
+    updateMenuPosition();
     const handleOutside = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        rootRef.current &&
+        !rootRef.current.contains(target) &&
+        (!menuRef.current || !menuRef.current.contains(target))
+      ) {
         setIsOpen(false);
       }
     };
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setIsOpen(false);
     };
+    const handleReposition = () => updateMenuPosition();
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEsc);
+    window.addEventListener('resize', handleReposition, { passive: true });
+    window.addEventListener('scroll', handleReposition, { capture: true, passive: true });
     return () => {
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleEsc);
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, { capture: true });
     };
-  }, [isOpen, align]);
+  }, [isOpen, updateMenuPosition]);
 
   const activeFilters = groups
     .map((g) => {
@@ -133,6 +179,7 @@ export function FilterPopover({
       className={`relative inline-flex items-center flex-wrap gap-1.5 ${className}`}
     >
       <button
+        ref={triggerBtnRef}
         type="button"
         onClick={() => setIsOpen((v) => !v)}
         aria-expanded={isOpen}
@@ -185,15 +232,26 @@ export function FilterPopover({
         </>
       )}
 
-      {isOpen && (
-        <div
-          role="menu"
-          className={`absolute top-full mt-1.5 z-50 ${
-            openLeft ? 'right-0 flex-row-reverse' : 'left-0 flex-row'
-          } flex items-start`}
-        >
-          {/* Level 1: Category List */}
-          <div className="w-56 rounded-2xl bg-white border border-stone-200/90 shadow-lg py-1.5 text-xs">
+      {isOpen &&
+        menuPos &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            style={{
+              position: 'fixed',
+              top: `${menuPos.top}px`,
+              ...(menuPos.left !== undefined ? { left: `${menuPos.left}px` } : {}),
+              ...(menuPos.right !== undefined ? { right: `${menuPos.right}px` } : {}),
+              transform: menuPos.openUpward ? 'translateY(-100%)' : 'none',
+            }}
+            className={`z-[9990] ${
+              openLeft ? 'flex-row-reverse' : 'flex-row'
+            } flex items-start max-w-[calc(100vw-24px)]`}
+          >
+            {/* Level 1: Category List */}
+            <div className="w-full sm:w-56 rounded-2xl bg-white border border-stone-200/90 shadow-2xl py-1.5 text-xs max-h-[min(70vh,380px)] overflow-y-auto">
             <div className="px-3 py-1.5 flex items-center justify-between border-b border-stone-100 mb-1">
               <span className="text-[11px] font-bold text-stone-500">
                 Pilih Kategori
@@ -421,8 +479,9 @@ export function FilterPopover({
               })}
             </div>
           )}
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 }
