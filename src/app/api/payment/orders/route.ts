@@ -70,10 +70,13 @@ export async function POST(req: NextRequest) {
       );
     }
     const packageId = String(body?.packageId || '').trim().toUpperCase();
-    const billingCycle =
-      String(body?.billingCycle || 'monthly').trim().toLowerCase() === 'yearly'
+    const rawCycle = String(body?.billingCycle || 'monthly').trim().toLowerCase();
+    const billingCycle: 'daily' | 'monthly' | 'yearly' =
+      rawCycle === 'yearly'
         ? 'yearly'
-        : 'monthly';
+        : rawCycle === 'daily'
+          ? 'daily'
+          : 'monthly';
     const buyerEmail = String(body?.buyerEmail || '').trim().toLowerCase();
     const buyerCoupleName = String(body?.buyerCoupleName || '').trim();
     const channelCategory = String(body?.channelCategory || '').trim().toUpperCase();
@@ -91,7 +94,11 @@ export async function POST(req: NextRequest) {
     }
 
     const effectiveAmount =
-      billingCycle === 'yearly' && pkg.yearlyAmount ? pkg.yearlyAmount : pkg.amount;
+      billingCycle === 'yearly' && pkg.yearlyAmount
+        ? pkg.yearlyAmount
+        : billingCycle === 'daily' && pkg.dailyAmount
+          ? pkg.dailyAmount * (pkg.dailyMinDays || 5)
+          : pkg.amount;
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail)) {
       return apiError('Email pembeli tidak valid.', 400, {

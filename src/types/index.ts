@@ -520,7 +520,7 @@ export interface WeddingSettings {
     | 'MITRA_GOLD';
   subscriptionStartedAt?: string;
   subscriptionExpiresAt?: string;
-  subscriptionBillingCycle?: 'one_time' | 'monthly' | 'yearly' | 'custom';
+  subscriptionBillingCycle?: 'daily' | 'one_time' | 'monthly' | 'yearly' | 'custom';
   archiveExportedAt?: string;
   archiveExportedToEmail?: string;
   lifecycleStatus?: WorkspaceLifecycleStatus;
