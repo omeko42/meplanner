@@ -6621,7 +6621,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                       <div
                         role="tablist"
                         aria-label={lang === 'ID' ? 'Pilih Platform Siaran Langsung' : 'Select Live Stream Platform'}
-                        className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1"
+                        className="flex flex-wrap items-center gap-2"
                       >
                         {effectiveLiveStreams.map((ch) => {
                           const isSelected = ch.id === activeLiveStream.id;
@@ -6686,10 +6686,10 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                                 ? `Siaran Resmi ${streamPlatform}${activeLiveStream.label ? ` • ${activeLiveStream.label}` : ''}`
                                 : `${streamPlatform} Official Broadcast${activeLiveStream.label ? ` • ${activeLiveStream.label}` : ''}`}
                             </p>
-                            <p className="text-[11px] text-stone-300 mt-0.5 break-all">
+                            <p className="text-[11px] text-stone-300 mt-0.5 break-words">
                               {lang === 'ID'
-                                ? `Ketuk tombol di samping untuk langsung menonton melalui aplikasi ${streamPlatform}.`
-                                : `Tap the button to watch directly in the ${streamPlatform} app.`}
+                                ? `Buka aplikasi ${streamPlatform} untuk menonton siaran langsung.`
+                                : `Open the ${streamPlatform} app to watch the live broadcast.`}
                             </p>
                           </div>
                         </div>
