@@ -70,6 +70,8 @@ import {
   QrCode,
   ArrowUpRight,
   Mail,
+  Radio,
+  Star,
 } from 'lucide-react';
 import { WeddingRingsIcon } from '@/components/WeddingRingsIcon';
 import { InfoTooltip } from '@/components/InfoTooltip';
@@ -94,6 +96,14 @@ import {
   normalizePlanCatalogConfig,
   resolvePackageCapabilities,
 } from '@/lib/packageCatalog';
+import {
+  LIVE_STREAM_PLATFORMS,
+  buildLiveStreamSettingsPatch,
+  getEffectiveLiveStreamChannels,
+  getPlatformStyleMeta,
+  validateLiveStreamUrl,
+} from '@/lib/liveStreaming';
+import type { LiveStreamChannel } from '@/types';
 import {
   GOOGLE_DRIVE_APPS_SCRIPT_TEMPLATE,
   normalizeAutoArchiveConfig,
@@ -1948,6 +1958,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [streamingUrlInput, setStreamingUrlInput] = useState<string>(
     () => (state.settings as any).liveStreamingUrl || ''
   );
+  const [editingStreamChannel, setEditingStreamChannel] = useState<{
+    id: string;
+    isNew: boolean;
+    platform: string;
+    url: string;
+    label: string;
+    isPrimary: boolean;
+  } | null>(null);
+  const [streamUrlValidationError, setStreamUrlValidationError] = useState<string | null>(null);
   const [igFilterUrlInput, setIgFilterUrlInput] = useState<string>(
     () => (state.settings as any).igFilterUrl || ''
   );
@@ -10680,83 +10699,349 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             ))}
                           </div>
 
-                          {/* Quick Studio Inline Drawer: Streaming */}
-                          {quickStudioModal === 'streaming' && (
-                            <div className="p-3.5 rounded-xl bg-white border-2 border-[#B68D40] space-y-3 text-xs shadow-sm">
-                              <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-100">
-                                <span className="font-extrabold text-[#8B6914]">
-                                  📺 Pengaturan Live Streaming Acara (Sinkron ke Undangan)
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => setQuickStudioModal(null)}
-                                  className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-[11px] cursor-pointer"
-                                >
-                                  ✕ Tutup
-                                </button>
-                              </div>
-                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                                <div>
-                                  <label className="block font-bold text-stone-700 text-[11px] mb-1">
-                                    Platform Streaming
-                                  </label>
-                                  <select
-                                    value={streamingPlatform}
-                                    onChange={(e) => setStreamingPlatform(e.target.value)}
-                                    className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-[#FAF8F5] text-xs font-semibold"
-                                  >
-                                    <option value="YouTube Live">YouTube Live</option>
-                                    <option value="Instagram Live">Instagram Live</option>
-                                    <option value="Zoom Meeting">Zoom Meeting</option>
-                                    <option value="TikTok Live">TikTok Live</option>
-                                  </select>
-                                </div>
-                                <div className="sm:col-span-2">
-                                  <label className="block font-bold text-stone-700 text-[11px] mb-1">
-                                    Link / URL Siaran Langsung (Kosongkan untuk menonaktifkan)
-                                  </label>
-                                  <input
-                                    type="url"
-                                    value={streamingUrlInput}
-                                    onChange={(e) => setStreamingUrlInput(e.target.value)}
-                                    placeholder="https://youtube.com/live/... atau https://zoom.us/j/..."
-                                    className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-[#FAF8F5] text-xs font-mono"
-                                  />
-                                </div>
-                              </div>
-                              <div className="flex justify-end gap-2">
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    const cleanUrl = streamingUrlInput.trim();
-                                    const nextSettings: WeddingSettings = {
-                                      ...state.settings,
-                                      ...settingsForm,
-                                      updatedBy: adminUser.username,
-                                    };
-                                    (nextSettings as any).showLiveStreaming =
-                                      Boolean(cleanUrl);
-                                    (nextSettings as any).liveStreamingPlatform =
-                                      streamingPlatform;
-                                    (nextSettings as any).liveStreamingUrl =
-                                      cleanUrl;
-                                    setSettingsFormInternal(nextSettings);
-                                    await commitImmediateSettings(nextSettings);
-                                    setQuickStudioModal(null);
-                                    showToast(
-                                      cleanUrl
-                                        ? `✓ Live Streaming (${streamingPlatform}) diaktifkan di undangan!`
-                                        : '✓ Live Streaming dinonaktifkan dari undangan.'
-                                    );
-                                  }}
-                                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#C5A059] to-[#B68D40] text-white font-extrabold text-xs cursor-pointer"
-                                >
-                                  Simpan Live Streaming
-                                </button>
-                              </div>
-                            </div>
-                          )}
+                          {/* Quick Studio Inline Drawer: Multi-Platform Live Streaming (Compact Read-Only + Pop-Up Edit + Approval) */}
+                          {quickStudioModal === 'streaming' && (() => {
+                            const liveChannels = getEffectiveLiveStreamChannels(state.settings);
+                            const isStreamActive = state.settings.showLiveStreaming !== false && liveChannels.length > 0;
 
+                            const commitStreamChannels = async (nextChannels: LiveStreamChannel[], toastMsg: string) => {
+                              const patch = buildLiveStreamSettingsPatch(nextChannels);
+                              const nextSettings: WeddingSettings = {
+                                ...state.settings,
+                                ...settingsForm,
+                                ...patch,
+                                updatedBy: adminUser.username,
+                              };
+                              setSettingsFormInternal(nextSettings);
+                              await commitImmediateSettings(nextSettings);
+                              showToast(toastMsg);
+                            };
+
+                            return (
+                              <div className="p-3.5 rounded-2xl bg-white border border-[#D4AF37]/60 space-y-3 text-xs shadow-sm">
+                                {/* Compact Header Bar */}
+                                <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-100">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <Radio className="w-4 h-4 text-[#8B6914] shrink-0" />
+                                    <span className="font-extrabold text-stone-900 truncate">
+                                      Live Streaming
+                                    </span>
+                                    <InfoTooltip text="Tambahkan multi-platform siaran langsung (YouTube Live, Instagram, TikTok, Facebook, Zoom). YouTube tampil embed di undangan; tamu dapat pindah platform via tab." />
+                                    <span
+                                      title={isStreamActive ? `Aktif (${liveChannels.length} kanal siaran)` : 'Belum ada kanal siaran aktif'}
+                                      className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border shrink-0 ${
+                                        isStreamActive
+                                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                          : 'bg-stone-100 text-stone-500 border-stone-200'
+                                      }`}
+                                    >
+                                      <span>{isStreamActive ? 'Aktif' : 'Off'}</span>
+                                      {isStreamActive && (
+                                        <span className="hidden sm:inline"> &bull; {liveChannels.length} Kanal</span>
+                                      )}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      title="Tambah Kanal Live Streaming"
+                                      onClick={() => {
+                                        setStreamUrlValidationError(null);
+                                        setEditingStreamChannel({
+                                          id: `stream_${Date.now()}`,
+                                          isNew: true,
+                                          platform: liveChannels.some((c) => /youtube/i.test(c.platform))
+                                            ? 'Instagram Live'
+                                            : 'YouTube Live',
+                                          url: '',
+                                          label: '',
+                                          isPrimary: liveChannels.length === 0,
+                                        });
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-white font-bold text-[11px] cursor-pointer"
+                                    >
+                                      <Plus className="w-3.5 h-3.5" />
+                                      <span className="hidden sm:inline">Tambah</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      title="Tutup Panel Streaming"
+                                      aria-label="Tutup"
+                                      onClick={() => setQuickStudioModal(null)}
+                                      className="p-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 cursor-pointer"
+                                    >
+                                      <X className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {/* Read-Only Running Channels List */}
+                                {liveChannels.length === 0 ? (
+                                  <div className="py-4 px-3 rounded-xl bg-[#FAF8F5] border border-dashed border-stone-300 text-center space-y-1">
+                                    <p className="text-xs font-bold text-stone-700">Belum ada kanal siaran</p>
+                                    <p className="text-[11px] text-stone-500">
+                                      Klik <strong>+ Tambah</strong> untuk menambahkan YouTube Live, Instagram, TikTok, atau Facebook.
+                                    </p>
+                                  </div>
+                                ) : (
+                                  <div className="space-y-1.5">
+                                    {liveChannels.map((ch) => {
+                                      const meta = getPlatformStyleMeta(ch.platform);
+                                      return (
+                                        <div
+                                          key={ch.id}
+                                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#FAF8F5] border border-stone-200/80"
+                                        >
+                                          <div className="min-w-0 flex-1 space-y-0.5">
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${meta.badgeClass}`}>
+                                                <span className={`w-1.5 h-1.5 rounded-full ${meta.dotClass}`} />
+                                                <span className="sm:hidden">{meta.shortLabel}</span>
+                                                <span className="hidden sm:inline">{ch.platform}</span>
+                                              </span>
+                                              {ch.label && (
+                                                <span className="px-1.5 py-0.5 rounded-md bg-white border border-stone-200 text-[10px] font-bold text-stone-700">
+                                                  {ch.label}
+                                                </span>
+                                              )}
+                                              {ch.isPrimary && (
+                                                <span
+                                                  title="Kanal default yang tampil pertama di undangan"
+                                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#FAF3E3] text-[#8B6914] border border-[#D4AF37]/40 text-[10px] font-extrabold"
+                                                >
+                                                  <Star className="w-2.5 h-2.5 fill-current" />
+                                                  <span className="hidden sm:inline">Utama</span>
+                                                </span>
+                                              )}
+                                            </div>
+                                            <a
+                                              href={ch.url}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              title={ch.url}
+                                              className="block text-[11px] font-mono text-stone-500 hover:text-[#8B6914] truncate"
+                                            >
+                                              {ch.url}
+                                            </a>
+                                          </div>
+                                          <div className="flex items-center gap-1 shrink-0">
+                                            <button
+                                              type="button"
+                                              title={`Ubah ${ch.platform}`}
+                                              onClick={() => {
+                                                setStreamUrlValidationError(null);
+                                                setEditingStreamChannel({
+                                                  id: ch.id,
+                                                  isNew: false,
+                                                  platform: ch.platform,
+                                                  url: ch.url,
+                                                  label: ch.label || '',
+                                                  isPrimary: Boolean(ch.isPrimary),
+                                                });
+                                              }}
+                                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-stone-100 text-stone-700 border border-stone-200 font-bold text-[11px] cursor-pointer"
+                                            >
+                                              <Edit3 className="w-3 h-3" />
+                                              <span className="hidden sm:inline">Ubah</span>
+                                            </button>
+                                            <button
+                                              type="button"
+                                              title={`Hapus ${ch.platform}`}
+                                              onClick={() =>
+                                                setConfirmDialog({
+                                                  title: `Hapus Kanal ${ch.platform}?`,
+                                                  message: `Link ${ch.url} akan dihapus dari tampilan siaran langsung undangan.`,
+                                                  confirmLabel: 'Setujui & Hapus',
+                                                  variant: 'danger',
+                                                  onConfirm: async () => {
+                                                    const remaining = liveChannels.filter((c) => c.id !== ch.id);
+                                                    await commitStreamChannels(
+                                                      remaining,
+                                                      remaining.length > 0
+                                                        ? `Kanal ${ch.platform} dihapus.`
+                                                        : 'Live Streaming dinonaktifkan dari undangan.'
+                                                    );
+                                                  },
+                                                })
+                                              }
+                                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] cursor-pointer"
+                                            >
+                                              <Trash2 className="w-3 h-3" />
+                                              <span className="hidden sm:inline">Hapus</span>
+                                            </button>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+
+                                {/* POP-UP MODAL: TAMBAH / UBAH KANAL STREAMING -> APPROVAL SAAT SIMPAN */}
+                                {editingStreamChannel && (
+                                  <div
+                                    role="dialog"
+                                    aria-modal="true"
+                                    className="fixed inset-0 z-[90] bg-stone-950/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+                                    onClick={() => setEditingStreamChannel(null)}
+                                  >
+                                    <div
+                                      className="bg-white rounded-2xl border border-stone-200 shadow-2xl w-full max-w-md p-4 sm:p-5 space-y-3.5"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-stone-100">
+                                        <div className="flex items-center gap-1.5">
+                                          <Radio className="w-4 h-4 text-[#8B6914]" />
+                                          <h4 className="font-extrabold text-sm text-stone-900">
+                                            {editingStreamChannel.isNew ? 'Tambah Kanal Live' : 'Ubah Kanal Live'}
+                                          </h4>
+                                          <InfoTooltip text="Gunakan link tontonan/share (https://...), bukan link server OBS (rtmp://)." />
+                                        </div>
+                                        <button
+                                          type="button"
+                                          aria-label="Tutup"
+                                          onClick={() => setEditingStreamChannel(null)}
+                                          className="p-1.5 rounded-lg text-stone-500 hover:bg-stone-100 cursor-pointer"
+                                        >
+                                          <X className="w-4 h-4" />
+                                        </button>
+                                      </div>
+
+                                      <div className="space-y-3">
+                                        <div className="grid grid-cols-2 gap-2.5">
+                                          <div>
+                                            <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                                              Platform
+                                            </label>
+                                            <select
+                                              value={editingStreamChannel.platform}
+                                              onChange={(e) =>
+                                                setEditingStreamChannel((p) => (p ? { ...p, platform: e.target.value } : p))
+                                              }
+                                              className="w-full px-2.5 py-2 rounded-xl border border-stone-300 bg-[#FAF8F5] text-xs font-bold"
+                                            >
+                                              {LIVE_STREAM_PLATFORMS.map((plat) => (
+                                                <option key={plat} value={plat}>
+                                                  {plat}
+                                                </option>
+                                              ))}
+                                            </select>
+                                          </div>
+                                          <div>
+                                            <label className="flex items-center gap-1 text-[11px] font-bold text-stone-700 mb-1">
+                                              <span>Label Sesi</span>
+                                              <InfoTooltip text="Opsional. Contoh: Pemberkatan, Resepsi, atau Akun Resmi." />
+                                            </label>
+                                            <input
+                                              type="text"
+                                              value={editingStreamChannel.label}
+                                              onChange={(e) =>
+                                                setEditingStreamChannel((p) => (p ? { ...p, label: e.target.value } : p))
+                                              }
+                                              placeholder="Opsional (Resepsi)"
+                                              className="w-full px-2.5 py-2 rounded-xl border border-stone-300 bg-white text-xs"
+                                            />
+                                          </div>
+                                        </div>
+
+                                        <div>
+                                          <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                                            Link Tontonan (URL Share)
+                                          </label>
+                                          <input
+                                            type="url"
+                                            value={editingStreamChannel.url}
+                                            onChange={(e) => {
+                                              const val = e.target.value;
+                                              setEditingStreamChannel((p) => (p ? { ...p, url: val } : p));
+                                              if (streamUrlValidationError) setStreamUrlValidationError(null);
+                                            }}
+                                            placeholder="https://youtube.com/live/... atau https://instagram.com/..."
+                                            className="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs font-mono"
+                                          />
+                                          {streamUrlValidationError && (
+                                            <p className="mt-1.5 text-[11px] font-semibold text-rose-600">
+                                              {streamUrlValidationError}
+                                            </p>
+                                          )}
+                                        </div>
+
+                                        <label className="flex items-center gap-2 text-xs font-semibold text-stone-700 cursor-pointer">
+                                          <input
+                                            type="checkbox"
+                                            checked={editingStreamChannel.isPrimary}
+                                            onChange={(e) =>
+                                              setEditingStreamChannel((p) =>
+                                                p ? { ...p, isPrimary: e.target.checked } : p
+                                              )
+                                            }
+                                            className="accent-[#8B6914]"
+                                          />
+                                          <span>Jadikan kanal utama (tampil pertama di undangan)</span>
+                                        </label>
+                                      </div>
+
+                                      <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
+                                        <button
+                                          type="button"
+                                          onClick={() => setEditingStreamChannel(null)}
+                                          className="px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs cursor-pointer"
+                                        >
+                                          Batal
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const check = validateLiveStreamUrl(editingStreamChannel.url);
+                                            if (!check.ok) {
+                                              setStreamUrlValidationError(check.error || 'URL tidak valid.');
+                                              return;
+                                            }
+                                            const draftItem: LiveStreamChannel = {
+                                              id: editingStreamChannel.id,
+                                              platform: editingStreamChannel.platform,
+                                              url: check.normalized,
+                                              label: editingStreamChannel.label.trim(),
+                                              isPrimary: editingStreamChannel.isPrimary,
+                                            };
+                                            const isNewItem = editingStreamChannel.isNew;
+                                            setConfirmDialog({
+                                              title: isNewItem
+                                                ? `Tambahkan ${draftItem.platform}?`
+                                                : `Setujui Perubahan ${draftItem.platform}?`,
+                                              message: `Kanal ${draftItem.platform}${draftItem.label ? ` (${draftItem.label})` : ''} dengan link ${draftItem.url} akan langsung tampil di halaman undangan.`,
+                                              confirmLabel: 'Setujui & Simpan',
+                                              onConfirm: async () => {
+                                                let merged = isNewItem
+                                                  ? [...liveChannels, draftItem]
+                                                  : liveChannels.map((c) => (c.id === draftItem.id ? draftItem : c));
+                                                if (draftItem.isPrimary) {
+                                                  merged = merged.map((c) => ({
+                                                    ...c,
+                                                    isPrimary: c.id === draftItem.id,
+                                                  }));
+                                                }
+                                                await commitStreamChannels(
+                                                  merged,
+                                                  isNewItem
+                                                    ? `Kanal ${draftItem.platform} ditambahkan ke undangan.`
+                                                    : `Kanal ${draftItem.platform} berhasil diperbarui.`
+                                                );
+                                                setEditingStreamChannel(null);
+                                              },
+                                            });
+                                          }}
+                                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-extrabold text-xs cursor-pointer"
+                                        >
+                                          <Save className="w-3.5 h-3.5" />
+                                          <span>Simpan</span>
+                                        </button>
+                                      </div>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
                           {/* Quick Studio Inline Drawer: Filter & Story IG + 1-Click 1080x1920 PNG Generator */}
                           {quickStudioModal === 'ig_story' && (
                             <div className="p-3.5 rounded-xl bg-white border-2 border-[#B68D40] space-y-3 text-xs shadow-sm">

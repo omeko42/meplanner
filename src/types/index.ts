@@ -386,6 +386,14 @@ export type InvitationThemePresetId =
   | 'sage-garden'
   | 'royal-navy';
 
+export interface LiveStreamChannel {
+  id: string;
+  platform: string;
+  url: string;
+  label?: string;
+  isPrimary?: boolean;
+}
+
 export interface WeddingSettings {
   // Core Settings
   siteTitle: string;
@@ -575,6 +583,7 @@ export interface WeddingSettings {
   liveStreamingPlatform?: string;
   liveStreamingUrl?: string;
   liveStreamingLabel?: string;
+  liveStreamingChannels?: LiveStreamChannel[];
   giftWishlistItems?: Array<{
     id: string;
     itemName: string;
