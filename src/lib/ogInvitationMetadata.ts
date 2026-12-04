@@ -638,7 +638,7 @@ export async function resolveWhatsAppRedirectUrlByHash(
   const messageText = templateNormalizedInstansi
     .replace(/\{nama_tamu\}/g, guest.guestName || 'Tamu Kehormatan')
     .replace(/\{instansi\}/g, instansiFormatted)
-    .replace(/\s*\{link_undangan\}\s*/g, `\n\n${inviteUrl}\n\n`)
+    .replace(/\{link_undangan\}/g, inviteUrl)
     .replace(/\{mempelai_pria\}/g, settings.groomFullName || 'Mempelai Pria')
     .replace(/\{mempelai_wanita\}/g, settings.brideFullName || 'Mempelai Wanita')
     .replace(/\{panggilan_pria\}/g, settings.groomNickname || 'Mempelai Pria')
