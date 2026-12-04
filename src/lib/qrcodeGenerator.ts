@@ -907,7 +907,7 @@ export function renderQRCodeToDataUrl(options: {
         }
       }
 
-      // Draw MEPlanner "M" Ribbon Logo badge in the center of the QR canvas
+      // Draw exact 1:1 MEPlan 3D Origami Ribbon "M" + Sparkle Logo badge (identical to WeddingRingsIcon.tsx)
       const boxSize = Math.round(size * 0.22);
       const boxX = Math.round((size - boxSize) / 2);
       const boxY = Math.round((size - boxSize) / 2);
@@ -918,31 +918,78 @@ export function renderQRCodeToDataUrl(options: {
       ctx.roundRect(boxX, boxY, boxSize, boxSize, radius);
       ctx.fillStyle = '#ffffff';
       ctx.fill();
-      ctx.lineWidth = Math.max(1.5, size * 0.008);
-      ctx.strokeStyle = '#D4AF37';
+      ctx.lineWidth = Math.max(1.2, size * 0.006);
+      ctx.strokeStyle = 'rgba(212, 175, 55, 0.85)';
       ctx.stroke();
 
-      // Draw stylized M ribbon in violet-blue-coral gradient inside the center badge
-      const mGrad = ctx.createLinearGradient(
-        boxX + boxSize * 0.18,
-        boxY + boxSize * 0.22,
-        boxX + boxSize * 0.82,
-        boxY + boxSize * 0.78
-      );
-      mGrad.addColorStop(0, '#8B5CF6');
-      mGrad.addColorStop(0.5, '#3B82F6');
-      mGrad.addColorStop(1, '#FB7185');
-      ctx.strokeStyle = mGrad;
-      ctx.lineWidth = Math.max(2, boxSize * 0.13);
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
+      // Scale & center exact SVG viewBox="16 8 94 88" inside logoBox (matching QrCodeCanvas 0.16 / 0.22 ratio)
+      const iconBoxSize = boxSize * (16 / 22);
+      const scale = Math.min(iconBoxSize / 94, iconBoxSize / 88);
+      const tx = boxX + (boxSize - 94 * scale) / 2 - 16 * scale;
+      const ty = boxY + (boxSize - 88 * scale) / 2 - 8 * scale;
+
+      ctx.translate(tx, ty);
+      ctx.scale(scale, scale);
+
+      // Subtle drop shadow matching SVG <feDropShadow>
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
+      ctx.shadowBlur = 4 * scale;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 3 * scale;
+
+      // 1. Back Layer: Left-to-Center Diagonal Fold
+      const foldLeftGrad = ctx.createLinearGradient(34, 34, 62, 78);
+      foldLeftGrad.addColorStop(0, '#3730A3');
+      foldLeftGrad.addColorStop(1, '#6D28D9');
+      ctx.fillStyle = foldLeftGrad;
+      ctx.fill(new Path2D('M28 32L63 73L51 81L22 44L28 32Z'));
+
+      // 2. Right Vertical Pillar (Blue Top to Coral Bottom)
+      const pillarRightGrad = ctx.createLinearGradient(84, 34, 84, 94);
+      pillarRightGrad.addColorStop(0, '#3B82F6');
+      pillarRightGrad.addColorStop(0.45, '#8B5CF6');
+      pillarRightGrad.addColorStop(1, '#FB7185');
       ctx.beginPath();
-      ctx.moveTo(boxX + boxSize * 0.24, boxY + boxSize * 0.74);
-      ctx.lineTo(boxX + boxSize * 0.24, boxY + boxSize * 0.28);
-      ctx.lineTo(boxX + boxSize * 0.5, boxY + boxSize * 0.58);
-      ctx.lineTo(boxX + boxSize * 0.76, boxY + boxSize * 0.28);
-      ctx.lineTo(boxX + boxSize * 0.76, boxY + boxSize * 0.74);
-      ctx.stroke();
+      ctx.roundRect(74, 32, 18, 60, 7);
+      ctx.fillStyle = pillarRightGrad;
+      ctx.fill();
+
+      // 3. Left Vertical Pillar (Violet Top to Indigo Bottom)
+      const pillarLeftGrad = ctx.createLinearGradient(28, 30, 28, 94);
+      pillarLeftGrad.addColorStop(0, '#A855F7');
+      pillarLeftGrad.addColorStop(0.5, '#6366F1');
+      pillarLeftGrad.addColorStop(1, '#312E81');
+      ctx.beginPath();
+      ctx.roundRect(20, 32, 18, 60, 7);
+      ctx.fillStyle = pillarLeftGrad;
+      ctx.fill();
+
+      // 4. Front Hero Layer: Ascending Cyan Checkmark Ribbon
+      const foldRightGrad = ctx.createLinearGradient(48, 78, 90, 30);
+      foldRightGrad.addColorStop(0, '#7C3AED');
+      foldRightGrad.addColorStop(0.45, '#3B82F6');
+      foldRightGrad.addColorStop(1, '#00F0FF');
+      ctx.fillStyle = foldRightGrad;
+      ctx.fill(
+        new Path2D(
+          'M48.5 76.5L74.5 35.5C76.5 32.3 80 32 83.5 32H85C89.4 32 92 35.5 92 39.5C92 41.5 91.2 43.4 89.8 45.2L62.8 81.2C59.2 86 52 86 48.5 81.2C46.5 78.5 46.8 75.2 48.5 76.5Z'
+        )
+      );
+      ctx.restore();
+
+      // 5. Iconic 4-Point Celebration Sparkle (Top Right)
+      const sparkleGrad = ctx.createLinearGradient(82, 12, 106, 36);
+      sparkleGrad.addColorStop(0, '#8B5CF6');
+      sparkleGrad.addColorStop(0.5, '#EC4899');
+      sparkleGrad.addColorStop(1, '#FDA4AF');
+      ctx.fillStyle = sparkleGrad;
+      ctx.fill(
+        new Path2D(
+          'M94 12C94 20.5 97.5 24 106 24C97.5 24 94 27.5 94 36C94 27.5 90.5 24 82 24C90.5 24 94 20.5 94 12Z'
+        )
+      );
+
       ctx.restore();
 
       return canvas.toDataURL('image/png');

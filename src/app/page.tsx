@@ -2594,7 +2594,7 @@ function WeddingAppContent() {
       computeGuestInvitationHash(activeWorkspaceClientId, {
         id: targetId,
         invitationCode: resolvedInvitationCode,
-        guestName: guest.guestName,
+        guestName: existingGuest?.guestName || guest.guestName,
       });
 
     const nowIso = new Date().toISOString();

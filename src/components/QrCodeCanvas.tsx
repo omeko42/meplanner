@@ -31,7 +31,7 @@ export const QrCodeCanvas: React.FC<QrCodeCanvasProps> = ({
   showBrandLogo = true,
 }) => {
   const matrix = useMemo(
-    () => createQRCodeMatrix(text || 'https://meplanner.vercel.app', correctLevel),
+    () => createQRCodeMatrix(text || 'https://meplan.biz.id', correctLevel),
     [text, correctLevel]
   );
 
