@@ -59,6 +59,11 @@ import {
   analyzeWishModeration,
   formatForensicUserAgent,
 } from '@/lib/clientSync';
+import {
+  extractYouTubeStreamId,
+  getEffectiveLiveStreamChannels,
+  getPlatformStyleMeta,
+} from '@/lib/liveStreaming';
 import { WeddingRingsIcon } from '@/components/WeddingRingsIcon';
 import { InfoTooltip } from '@/components/InfoTooltip';
 import {
@@ -3557,14 +3562,19 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     }
   };
 
-  const extractYouTubeStreamId = (url: string): string | null => {
-    const clean = (url || '').trim();
-    if (!clean) return null;
-    const match = clean.match(
-      /(?:youtube\.com\/(?:watch\?v=|embed\/|live\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/i
-    );
-    return match ? match[1] : null;
-  };
+  const effectiveLiveStreams = useMemo(
+    () => getEffectiveLiveStreamChannels(settings),
+    [settings]
+  );
+  const [selectedLiveStreamId, setSelectedLiveStreamId] = useState<string>('');
+  const activeLiveStream = useMemo(() => {
+    if (effectiveLiveStreams.length === 0) return null;
+    if (selectedLiveStreamId) {
+      const found = effectiveLiveStreams.find((c) => c.id === selectedLiveStreamId);
+      if (found) return found;
+    }
+    return effectiveLiveStreams.find((c) => c.isPrimary) || effectiveLiveStreams[0];
+  }, [effectiveLiveStreams, selectedLiveStreamId]);
 
   const handleDownloadIgStoryPng = () => {
     if (typeof document === 'undefined') return;
@@ -6532,14 +6542,13 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
             })}
           </div>
 
-          {/* LIVE STREAMING ACARA CARD (WHEN ENABLED IN SETTINGS) */}
+          {/* LIVE STREAMING ACARA CARD (MULTI-PLATFORM TAB SWITCHER WHEN ENABLED IN SETTINGS) */}
           {(settings as any).showLiveStreaming !== false &&
-            Boolean((settings as any).liveStreamingUrl?.trim()) &&
+            activeLiveStream &&
             (() => {
-              const streamUrl = ((settings as any).liveStreamingUrl || '').trim();
-              const streamPlatform =
-                ((settings as any).liveStreamingPlatform || '').trim() ||
-                'YouTube Live';
+              const streamUrl = activeLiveStream.url;
+              const streamPlatform = activeLiveStream.platform || 'YouTube Live';
+              const streamMeta = getPlatformStyleMeta(streamPlatform);
               const rawYtId = extractYouTubeStreamId(streamUrl);
               const ytVideoId =
                 rawYtId === 'jfKfPfyJRdk' ? 'LXb3EKWsInQ' : rawYtId;
@@ -6550,7 +6559,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                   }`}
                 >
                   <div
-                    className={`inv-reveal inv-reveal-up relative overflow-hidden rounded-3xl p-5 sm:p-7 flex flex-col gap-5 backdrop-blur-xl ${
+                    className={`inv-reveal inv-reveal-up relative overflow-hidden rounded-3xl p-5 sm:p-7 flex flex-col gap-4 sm:gap-5 backdrop-blur-xl ${
                       layoutArchetype === 'NUSANTARA_HERITAGE'
                         ? 'bg-[#FFFDF9]/95 border-2 border-[#C5A059]/60 outline outline-1 outline-offset-4 outline-[#C5A059]/30 shadow-[0_18px_50px_rgba(175,145,95,0.16)]'
                         : 'bg-gradient-to-r from-white/95 via-[#FFFDF9]/95 to-[#FAF3E3]/85 border border-[#D4AF37]/50 shadow-[0_16px_45px_rgba(175,145,95,0.14)]'
@@ -6567,6 +6576,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                                 : `LIVE • ${streamPlatform}`}
                             </span>
                           </span>
+                          {activeLiveStream.label && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#FAF3E3] border border-[#D4AF37]/40 text-[#8B6914] text-[10px] font-bold">
+                              {activeLiveStream.label}
+                            </span>
+                          )}
                         </div>
                         <h3 className="font-editorial text-lg sm:text-xl font-bold text-stone-900">
                           {lang === 'EN'
@@ -6592,21 +6606,68 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                         <span>
                           {ytVideoId
                             ? lang === 'ID'
-                              ? `Buka di ${streamPlatform}`
-                              : `Open in ${streamPlatform}`
+                              ? `Buka di ${streamMeta.shortLabel}`
+                              : `Open in ${streamMeta.shortLabel}`
                             : lang === 'ID'
-                            ? `Gabung Siaran Langsung (${streamPlatform})`
-                            : `Join Live Broadcast (${streamPlatform})`}
+                            ? `Tonton di ${streamPlatform}`
+                            : `Watch on ${streamPlatform}`}
                         </span>
                         <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                       </a>
                     </div>
 
+                    {/* MULTI-PLATFORM TAB / PILL SWITCHER (SHOWN WHEN > 1 STREAM CHANNEL CONFIGURED) */}
+                    {effectiveLiveStreams.length > 1 && (
+                      <div
+                        role="tablist"
+                        aria-label={lang === 'ID' ? 'Pilih Platform Siaran Langsung' : 'Select Live Stream Platform'}
+                        className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1"
+                      >
+                        {effectiveLiveStreams.map((ch) => {
+                          const isSelected = ch.id === activeLiveStream.id;
+                          const tabMeta = getPlatformStyleMeta(ch.platform);
+                          return (
+                            <button
+                              key={ch.id}
+                              type="button"
+                              role="tab"
+                              aria-selected={isSelected}
+                              onClick={() => setSelectedLiveStreamId(ch.id)}
+                              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-extrabold border whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                                isSelected
+                                  ? tabMeta.activeTabClass
+                                  : 'bg-white/90 hover:bg-[#FAF3E3] text-stone-700 border-stone-200'
+                              }`}
+                            >
+                              <span
+                                className={`w-2 h-2 rounded-full shrink-0 ${
+                                  isSelected ? 'bg-white' : tabMeta.dotClass
+                                }`}
+                              />
+                              <span>{tabMeta.shortLabel}</span>
+                              {ch.label && (
+                                <span
+                                  className={`text-[10px] font-semibold ${
+                                    isSelected ? 'text-white/85' : 'text-stone-500'
+                                  }`}
+                                >
+                                  &bull; {ch.label}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
                     {ytVideoId ? (
-                      <div className="relative z-10 isolate w-full aspect-video rounded-2xl overflow-hidden border border-[#D4AF37]/45 bg-stone-950 shadow-md">
+                      <div
+                        key={activeLiveStream.id}
+                        className="relative z-10 isolate w-full aspect-video rounded-2xl overflow-hidden border border-[#D4AF37]/45 bg-stone-950 shadow-md"
+                      >
                         <iframe
                           src={`https://www.youtube.com/embed/${ytVideoId}?rel=0`}
-                          title={`Live Streaming — ${displayTitleShort}`}
+                          title={`Live Streaming — ${displayTitleShort} (${streamPlatform})`}
                           className="w-full h-full"
                           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                           allowFullScreen
@@ -6615,18 +6676,20 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                       </div>
                     ) : (
                       <div className="rounded-2xl bg-stone-900 text-white p-4 sm:p-5 border border-[#D4AF37]/40 flex flex-col sm:flex-row items-center justify-between gap-4">
-                        <div className="flex items-center gap-3 text-center sm:text-left">
+                        <div className="flex items-center gap-3 text-center sm:text-left min-w-0">
                           <span className="w-10 h-10 rounded-full bg-rose-600/20 border border-rose-500/40 flex items-center justify-center shrink-0">
                             <span className="w-3 h-3 rounded-full bg-rose-500 animate-ping" />
                           </span>
-                          <div>
+                          <div className="min-w-0">
                             <p className="text-xs font-extrabold uppercase tracking-wider text-[#D4AF37]">
                               {lang === 'ID'
-                                ? `Siaran Resmi ${streamPlatform}`
-                                : `${streamPlatform} Official Broadcast`}
+                                ? `Siaran Resmi ${streamPlatform}${activeLiveStream.label ? ` • ${activeLiveStream.label}` : ''}`
+                                : `${streamPlatform} Official Broadcast${activeLiveStream.label ? ` • ${activeLiveStream.label}` : ''}`}
                             </p>
-                            <p className="text-xs text-stone-300 mt-0.5 break-all">
-                              {streamUrl}
+                            <p className="text-[11px] text-stone-300 mt-0.5 break-all">
+                              {lang === 'ID'
+                                ? `Ketuk tombol di samping untuk langsung menonton melalui aplikasi ${streamPlatform}.`
+                                : `Tap the button to watch directly in the ${streamPlatform} app.`}
                             </p>
                           </div>
                         </div>
@@ -6634,12 +6697,12 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                           href={streamUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 shrink-0 transition-all"
+                          className={`w-full sm:w-auto px-4 py-2.5 rounded-xl font-bold text-xs inline-flex items-center justify-center gap-1.5 shrink-0 transition-all shadow-sm ${streamMeta.ctaClass}`}
                         >
                           <span>
                             {lang === 'ID'
-                              ? `Gabung Siaran Langsung (${streamPlatform})`
-                              : `Join Live Stream (${streamPlatform})`}
+                              ? `Tonton di ${streamPlatform}`
+                              : `Watch on ${streamPlatform}`}
                           </span>
                           <ExternalLink className="w-3.5 h-3.5" />
                         </a>
