@@ -610,9 +610,13 @@ export async function resolveWhatsAppRedirectUrlByHash(
           `• *${settings.event3Title}:* ${settings.event3DateLabel} (${settings.event3TimeLabel})`,
         ].join('\n');
 
-  const lastEvent = activeEvents[activeEvents.length - 1];
-  const lokasiUtamaText = lastEvent
-    ? `${lastEvent.venue}${lastEvent.address ? ` — ${lastEvent.address}` : ''}`
+  const primaryEvent =
+    activeEvents.find((ev) => ev.isMainEvent) || activeEvents[activeEvents.length - 1];
+  const acaraUtamaText = primaryEvent
+    ? `• *${primaryEvent.title}:* ${primaryEvent.dateLabel} (${primaryEvent.timeLabel})`
+    : `• *${settings.event3Title}:* ${settings.event3DateLabel} (${settings.event3TimeLabel})`;
+  const lokasiUtamaText = primaryEvent
+    ? `${primaryEvent.venue}${primaryEvent.address ? ` — ${primaryEvent.address}` : ''}`
     : `${settings.event3Venue}${settings.event3Address ? ` — ${settings.event3Address}` : ''}`;
 
   const rawTemplate = isVipPolri
@@ -643,6 +647,7 @@ export async function resolveWhatsAppRedirectUrlByHash(
     .replace(/\{mempelai_wanita\}/g, settings.brideFullName || 'Mempelai Wanita')
     .replace(/\{panggilan_pria\}/g, settings.groomNickname || 'Mempelai Pria')
     .replace(/\{panggilan_wanita\}/g, settings.brideNickname || 'Mempelai Wanita')
+    .replace(/\{acara[_ ]utama\}/gi, acaraUtamaText)
     .replace(/\{jadwal_acara\}/g, jadwalAcaraText)
     .replace(/\{lokasi_utama\}/g, lokasiUtamaText)
     .replace(/\{kode_undangan\}/g, guestHashToken)
