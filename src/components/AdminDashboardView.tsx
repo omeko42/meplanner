@@ -5886,8 +5886,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     });
   };
 
-  const handleUpdateDefaultUserForm = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeUpdateDefaultUser = async () => {
     setIsUpdatingSecurity(true);
     try {
       const targetGroup = effectiveClientGroups.find(
@@ -5905,11 +5904,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           newJabatan: secJabatan.trim(),
           newEmail: secEmail.trim(),
           newPassword: secNewPassword,
-          clientId: secClientId || 'client-utama',
-          clientName:
-            targetGroup?.clientName || 'Client Utama • Eko & Selo',
-          superadminConfirmation: secSuperadminConfirm,
-          superadminPassword: secSuperadminPassword,
+          ...(isSuperadmin
+            ? {
+                clientId: secClientId || 'client-utama',
+                clientName: targetGroup?.clientName || 'Client Utama • Agung & Selo',
+              }
+            : {}),
+          currentPassword: secSuperadminPassword,
         }),
       });
       const json = await res.json();
@@ -5919,10 +5920,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           module: 'KEAMANAN_AKUN',
           action: 'ERROR',
           status: 'ERROR',
-          summary: `Gagal memperbarui akun utama (@${secUsername})`,
+          summary: `Gagal memperbarui akun inti (@${secUsername})`,
           detail: json.error || `HTTP ${res.status}`,
         });
-        showToast(json.error || 'Gagal memperbarui akun utama.');
+        showToast(json.error || 'Gagal memperbarui akun inti.');
         return;
       }
       setSecNewPassword('');
@@ -5937,9 +5938,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         module: 'KEAMANAN_AKUN',
         action: 'EDIT',
         status: 'SUCCESS',
-        summary: `Memperbarui kredensial akun utama (@${secUsername})`,
+        summary: `Memperbarui kredensial akun inti (@${secUsername})`,
       });
-      showToast(json.message || '✓ Tersimpan: Akun utama berhasil diperbarui!');
+      showToast(json.message || '✓ Tersimpan: Akun inti berhasil diperbarui!');
     } catch (err) {
       appendAuditLog({
         actor: adminUser.username,
@@ -5953,6 +5954,22 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     } finally {
       setIsUpdatingSecurity(false);
     }
+  };
+
+  const handleUpdateDefaultUserForm = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (secNewPassword.trim() && secNewPassword.trim().length < 6) {
+      showToast('Password baru minimal 6 karakter.');
+      return;
+    }
+    setConfirmDialog({
+      title: `Setujui Perubahan Akun @${secUsername.trim()}?`,
+      message: secNewPassword.trim()
+        ? `Username/profil dan password baru untuk akun @${secUsername.trim()} akan segera diterapkan.`
+        : `Perubahan profil & tautan email untuk akun @${secUsername.trim()} akan disimpan.`,
+      confirmLabel: 'Setujui & Simpan',
+      onConfirm: executeUpdateDefaultUser,
+    });
   };
 
   const handleUpsertPanitiaForm = async (e: React.FormEvent) => {
@@ -26536,7 +26553,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 {activeSettingsModal === 'default_user' && (
                   <>
                     <span>Akun Inti</span>
-                    <InfoTooltip text="Perubahan username/password akun utama wajib verifikasi email & password Superadmin." />
+                    <InfoTooltip text="Ubah username, nama, email Google, atau password akun inti ruang kerja ini. Klien cukup konfirmasi dengan password akun sendiri saat ini." />
                   </>
                 )}
                 {activeSettingsModal === 'panitia_user' && (
@@ -28004,17 +28021,19 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block font-medium text-stone-700 mb-1 truncate">
-                      Ruang Kerja Klien
-                    </label>
-                    <WorkspaceSwitcherPopover
-                      clients={effectiveClientGroups}
-                      activeClientId={secClientId}
-                      variant="field"
-                      onSelectClient={setSecClientId}
-                    />
-                  </div>
+                  {isSuperadmin && (
+                    <div>
+                      <label className="block font-medium text-stone-700 mb-1 truncate">
+                        Ruang Kerja Klien
+                      </label>
+                      <WorkspaceSwitcherPopover
+                        clients={effectiveClientGroups}
+                        activeClientId={secClientId}
+                        variant="field"
+                        onSelectClient={setSecClientId}
+                      />
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
@@ -28116,38 +28135,25 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
                   {isSuperadmin ? (
                     <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
-                      Otorisasi Superadmin aktif — perubahan akun dan tautan Gmail langsung disimpan tanpa konfirmasi ulang.
+                      Otorisasi Superadmin aktif — perubahan akun langsung diterapkan setelah konfirmasi.
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-[#D4AF37]/25">
-                      <div>
-                        <label className="block font-medium text-[#8B6914] mb-1 truncate">
-                          Email Superadmin*
+                    <div className="pt-2 border-t border-[#D4AF37]/25">
+                      <div className="flex items-center gap-1 mb-1">
+                        <label className="block font-bold text-[#8B6914] text-xs truncate">
+                          Password Anda Saat Ini*
                         </label>
-                        <input
-                          type="text"
-                          required
-                          autoComplete="off"
-                          value={secSuperadminConfirm}
-                          onChange={(e) => setSecSuperadminConfirm(e.target.value)}
-                          placeholder="Email superadmin"
-                          className="w-full px-3.5 py-2 rounded-lg border border-[#D4AF37] bg-[#FAF3E3]/50 font-mono"
-                        />
+                        <InfoTooltip text={`Masukkan password akun Anda yang sedang login (@${adminUser.username}) untuk konfirmasi keamanan.`} />
                       </div>
-                      <div>
-                        <label className="block font-medium text-[#8B6914] mb-1 truncate">
-                          Password Superadmin*
-                        </label>
-                        <input
-                          type="password"
-                          required
-                          autoComplete="off"
-                          value={secSuperadminPassword}
-                          onChange={(e) => setSecSuperadminPassword(e.target.value)}
-                          placeholder="Password superadmin"
-                          className="w-full px-3.5 py-2 rounded-lg border border-[#D4AF37] bg-[#FAF3E3]/50 font-mono"
-                        />
-                      </div>
+                      <input
+                        type="password"
+                        required
+                        autoComplete="current-password"
+                        value={secSuperadminPassword}
+                        onChange={(e) => setSecSuperadminPassword(e.target.value)}
+                        placeholder={`Masukkan password @${adminUser.username} saat ini`}
+                        className="w-full px-3.5 py-2 rounded-lg border border-[#D4AF37] bg-[#FAF3E3]/50 font-mono"
+                      />
                     </div>
                   )}
                 </div>

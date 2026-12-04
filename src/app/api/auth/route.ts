@@ -1134,27 +1134,20 @@ export async function PUT(request: NextRequest) {
       });
     }
 
-    // 3. Ubah Username / Password Akun Default (WAJIB Konfirmasi Email & Password Superadmin kecuali sudah login sebagai SUPERADMIN)
+    // 3. Ubah Username / Password Akun Inti
+    // - SUPERADMIN: otomatis terotorisasi lintas workspace
+    // - Klien / Mempelai / Keluarga: cukup verifikasi dengan Password Akun Sendiri Saat Ini (isolasi tenant ketat)
     const superadminConfirmation = String(body.superadminConfirmation || '').trim();
     const superadminPassword = String(body.superadminPassword || '').trim();
+    const currentPassword = String(body.currentPassword || '').trim();
     const isAlreadySuperadminSession = sessionUser.role === 'SUPERADMIN';
-    if (
-      !isAlreadySuperadminSession &&
-      (!verifySuperadminIdentity(superadminConfirmation) ||
-        !verifySuperadminPassword(superadminPassword))
-    ) {
-      return NextResponse.json(
-        {
-          success: false,
-          error:
-            'Email atau Password Superadmin (Pemilik Aplikasi) tidak valid. Perubahan username/password akun utama wajib diotorisasi oleh Superadmin.',
-        },
-        { status: 403 }
-      );
-    }
+    const isValidSuperadminOverride =
+      Boolean(superadminConfirmation && superadminPassword) &&
+      verifySuperadminIdentity(superadminConfirmation) &&
+      verifySuperadminPassword(superadminPassword);
 
-    const targetUserId = String(body.targetUserId || sessionUser.id).trim();
     const dbAdmins = serverStore.getAdminUsers();
+    const targetUserId = String(body.targetUserId || sessionUser.id).trim();
     const targetAdmin =
       dbAdmins.find(
         (u) =>
@@ -1172,6 +1165,64 @@ export async function PUT(request: NextRequest) {
         { success: false, error: 'Akun target tidak ditemukan.' },
         { status: 404 }
       );
+    }
+
+    if (!isAlreadySuperadminSession && !isValidSuperadminOverride) {
+      const actorClientId = (sessionUser.clientId || 'client-utama').trim();
+      const targetClientId = (targetAdmin.clientId || 'client-utama').trim();
+
+      // Strict tenant isolation & role boundary
+      if (targetAdmin.role === 'SUPERADMIN' || targetClientId !== actorClientId) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Anda tidak memiliki izin mengubah akun pada ruang kerja lain.',
+          },
+          { status: 403 }
+        );
+      }
+      if (
+        sessionUser.role === 'PANITIA' &&
+        targetAdmin.id !== sessionUser.id &&
+        targetAdmin.username.toLowerCase() !== sessionUser.username.toLowerCase()
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Akun Panitia hanya dapat mengubah kredensial akunnya sendiri.',
+          },
+          { status: 403 }
+        );
+      }
+
+      const actorRecord = dbAdmins.find(
+        (u) =>
+          u.id === sessionUser.id ||
+          u.username.toLowerCase() === sessionUser.username.toLowerCase()
+      );
+      const actorHasPassword = Boolean(
+        actorRecord && (actorRecord.passwordHash || actorRecord.password)
+      );
+
+      if (actorHasPassword) {
+        const verifiedSelf =
+          Boolean(currentPassword) &&
+          Boolean(
+            authenticateAdminCredentials(sessionUser.username, currentPassword) ||
+              (sessionUser.email &&
+                authenticateAdminCredentials(sessionUser.email, currentPassword))
+          );
+        if (!verifiedSelf) {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                'Password akun Anda saat ini tidak cocok. Masukkan password akun yang sedang login untuk menyimpan perubahan.',
+            },
+            { status: 403 }
+          );
+        }
+      }
     }
 
     const newUsername = String(body.newUsername || targetAdmin.username)
@@ -1230,8 +1281,12 @@ export async function PUT(request: NextRequest) {
       ...(newEmail !== undefined
         ? { email: newEmail || `${newUsername}@wedding.local` }
         : {}),
-      ...(body.clientId ? { clientId: String(body.clientId).trim() } : {}),
-      ...(body.clientName ? { clientName: String(body.clientName).trim() } : {}),
+      ...(isAlreadySuperadminSession && body.clientId
+        ? { clientId: String(body.clientId).trim() }
+        : {}),
+      ...(isAlreadySuperadminSession && body.clientName
+        ? { clientName: String(body.clientName).trim() }
+        : {}),
       ...(newPassword
         ? {
             passwordHash: hashPassword(newPassword),
