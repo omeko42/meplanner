@@ -2586,9 +2586,9 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       : settings.rsvpSectionTitle?.trim() || eventMeta.rsvpTitle;
   const rsvpSubtitle =
     lang === 'EN'
-      ? 'Your attendance confirmation and warm wishes will be saved automatically in real-time'
+      ? 'Your presence and warm wishes mean the world to us.'
       : settings.rsvpSectionSubtitle?.trim() ||
-        'Konfirmasi kehadiran dan ucapan Anda akan tersimpan otomatis secara real-time';
+        'Kehadiran dan doa restu Anda sangat berarti bagi kami.';
   const rsvpMessageLabel =
     lang === 'EN'
       ? isWeddingEvent
@@ -4169,8 +4169,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     if (TURNSTILE_PUBLIC_SITE_KEY && !rsvpTurnstileToken) {
       setRsvpTurnstileError(
         lang === 'ID'
-          ? 'Mohon selesaikan verifikasi keamanan Cloudflare Turnstile terlebih dahulu.'
-          : 'Please complete the Cloudflare Turnstile security check first.'
+          ? 'Mohon centang kotak verifikasi di atas terlebih dahulu.'
+          : 'Please complete the verification check above first.'
       );
       return;
     }
@@ -4223,8 +4223,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
         err instanceof Error && err.message
           ? err.message
           : lang === 'ID'
-            ? 'Gagal menyimpan konfirmasi RSVP. Mohon ulangi verifikasi keamanan dan kirim kembali.'
-            : 'Failed to save RSVP confirmation. Please verify security check and try again.'
+            ? 'Maaf, pesan belum terkirim. Silakan centang ulang verifikasi dan coba lagi.'
+            : 'Sorry, we could not send your message. Please verify again and retry.'
       );
       setRsvpTurnstileToken('');
       setRsvpTurnstileResetKey((k) => k + 1);
@@ -7231,7 +7231,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     </h3>
                   </div>
                   <span className="text-[11px] text-[#9A742B] font-semibold shrink-0">
-                    {lang === 'ID' ? 'Konfirmasi Online' : 'Online RSVP'}
+                    {lang === 'ID' ? 'RSVP' : 'RSVP'}
                   </span>
                 </div>
 
@@ -7399,8 +7399,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                       <span
                         title={
                           lang === 'ID'
-                            ? 'Opsi sesi otomatis menampilkan acara utama (UTAMA) di Jadwal Acara'
-                            : 'Session options automatically show the primary event from the schedule'
+                            ? 'Sesi acara utama yang dihadiri'
+                            : 'Primary event session'
                         }
                         className="text-[10px] font-semibold text-[#9A742B] whitespace-nowrap truncate shrink-0"
                       >
@@ -7409,8 +7409,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                       <InfoTooltip
                         text={
                           lang === 'ID'
-                            ? 'Pilihan sesi kehadiran otomatis menampilkan acara utama (UTAMA) yang aktif pada Jadwal Acara.'
-                            : 'Attendance session options automatically show the active primary event from the schedule.'
+                            ? 'Sesi kehadiran mengikuti jadwal acara utama.'
+                            : 'Attendance session follows the main event schedule.'
                         }
                       />
                     </span>
@@ -7483,18 +7483,18 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                   <span className="truncate">
                     {settings.disableRsvpSubmission
                       ? lang === 'ID'
-                        ? 'Konfirmasi RSVP Telah Ditutup'
-                        : 'RSVP Submission Closed'
+                        ? 'Konfirmasi Ditutup'
+                        : 'RSVP Closed'
                       : isSubmittingRsvp
                       ? lang === 'ID'
-                        ? 'Menyimpan Konfirmasi...'
-                        : 'Submitting RSVP...'
+                        ? 'Mengirim...'
+                        : 'Sending...'
                       : !rsvpStatus
                       ? lang === 'ID'
-                        ? 'Pilih Status Kehadiran Dulu'
-                        : 'Select Attendance Status First'
+                        ? 'Pilih Kehadiran Dulu'
+                        : 'Select Attendance First'
                       : lang === 'ID'
-                      ? 'Kirim Konfirmasi & Ucapan'
+                      ? 'Kirim RSVP & Ucapan'
                       : 'Send RSVP & Wishes'}
                   </span>
                 </button>
@@ -7517,7 +7517,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                   </h3>
                 </div>
                 <span className="text-[11px] text-[#9A742B] font-semibold shrink-0">
-                  {lang === 'ID' ? 'Pembaruan Langsung' : 'Real-Time Feed'}
+                  {lang === 'ID' ? 'Doa Restu' : 'Wishes'}
                 </span>
               </div>
 
@@ -7574,8 +7574,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                           ? `Tidak ada ucapan untuk pencarian "${coverGuestSearch}". Silakan pilih nama Anda dari daftar untuk mengisi form RSVP.`
                           : `No wishes matched "${coverGuestSearch}". Select your name from the suggestions to fill the RSVP form.`
                         : lang === 'ID'
-                        ? 'Jadilah yang pertama menuliskan ucapan selamat dan doa restu untuk kedua mempelai melalui formulir ucapan.'
-                        : 'Be the first to share your warm wishes and blessings for the couple using the form.'}
+                        ? 'Jadilah yang pertama menuliskan doa dan ucapan hangat untuk kedua mempelai.'
+                        : 'Be the first to share your warm wishes and prayers for the couple.'}
                     </p>
                   </div>
                 ) : (
@@ -7654,8 +7654,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
               <div className="pt-3 mt-4 border-t border-stone-200/80 flex items-center justify-between gap-2 text-[11px] text-stone-500 shrink-0">
                 <span className="truncate">
                   {lang === 'ID'
-                    ? 'Tersinkronisasi otomatis ke Dashboard'
-                    : 'Automatically synced to Dashboard'}
+                    ? 'Terima kasih atas doa restunya'
+                    : 'Thank you for your warm wishes'}
                 </span>
                 <span className="font-semibold text-[#9A742B] shrink-0">
                   {filteredPublicWishes.length}{' '}
@@ -7698,8 +7698,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>
                         {lang === 'ID'
-                          ? '✓ Sudah Check-In (Hadir di Lokasi)'
-                          : '✓ Checked-In at Venue'}
+                          ? 'Sudah Check-In'
+                          : 'Checked-In'}
                       </span>
                     </span>
                   ) : (
@@ -7707,8 +7707,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                       <QrCode className="w-3 h-3" />
                       <span>
                         {lang === 'ID'
-                          ? 'E-Ticket & QR Check-In Lokasi'
-                          : 'Venue Check-In QR Pass'}
+                          ? 'QR Kehadiran'
+                          : 'Check-In QR'}
                       </span>
                     </span>
                   )}
@@ -7719,8 +7719,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                 </h4>
                 <p className="text-xs text-stone-600 leading-relaxed max-w-xl">
                   {lang === 'ID'
-                    ? 'Scan QR Code ini di Meja Penerima Tamu saat tiba di lokasi acara, atau klik tombol Check-In yang tersedia agar kehadiran Anda langsung tercatat otomatis.'
-                    : 'Scan this QR Code at the Reception Desk upon arrival, or click the Check-In button to record your attendance automatically.'}
+                    ? 'Tunjukkan QR ini di meja penerima tamu saat tiba di lokasi acara.'
+                    : 'Please show this QR code at the reception desk upon arrival.'}
                 </p>
               </div>
             </div>
@@ -7803,8 +7803,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
             <p className="text-xs sm:text-sm text-stone-600 max-w-2xl mx-auto mb-5 leading-relaxed relative z-10">
               {lang === 'ID'
                 ? settings.giftSectionSubtitle?.trim() ||
-                  'Doa restu Anda merupakan karunia terindah bagi kami. Namun apabila Bapak/Ibu/Saudara/i berkenan memberikan tanda kasih secara digital, kripto, atau pengiriman kado, dapat melalui informasi resmi berikut:'
-                : 'Your prayers and blessings are the greatest gift to us. However, if you wish to send a digital gift, crypto transfer, or wedding present, you may use the official channels below:'}
+                  'Doa restu Anda merupakan karunia terindah bagi kami. Apabila berkenan memberikan tanda kasih, dapat melalui pilihan berikut:'
+                : 'Your prayers and blessings are our greatest gift. If you wish to share a token of love, you may use the options below:'}
             </p>
 
             {/* Segmented Gift Category Filter Tabs (hidden when Mayar/Gateway Exclusive Mode is active) */}
@@ -8917,8 +8917,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                 <QrCode className="w-3.5 h-3.5" />
                 <span>
                   {lang === 'ID'
-                    ? 'E-Ticket & Check-In Kehadiran'
-                    : 'Guest Check-In QR Pass'}
+                    ? 'QR Kehadiran'
+                    : 'Guest Check-In QR'}
                 </span>
               </span>
               <h3 className="font-serif text-lg sm:text-xl font-extrabold text-stone-900">
@@ -8933,25 +8933,21 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span>
                     {lang === 'ID'
-                      ? '✓ CHECK-IN BERHASIL • HADIR DI LOKASI'
-                      : '✓ CHECKED-IN AT VENUE'}
+                      ? 'Kehadiran Tercatat'
+                      : 'Checked-In at Venue'}
                   </span>
                 </div>
                 <p className="text-[11px] text-emerald-700 font-medium">
                   {lang === 'ID'
-                    ? `Selamat datang, ${effectiveMatchedGuest.guestName}! Kehadiran Anda (${
-                        effectiveMatchedGuest.confirmedPax ||
-                        effectiveMatchedGuest.pax ||
-                        2
-                      } Pax) telah tercatat di Buku Tamu.`
-                    : `Welcome, ${effectiveMatchedGuest.guestName}! Your attendance has been recorded.`}
+                    ? `Selamat datang, ${effectiveMatchedGuest.guestName}! Terima kasih sudah hadir.`
+                    : `Welcome, ${effectiveMatchedGuest.guestName}! Thank you for joining us.`}
                 </p>
               </div>
             ) : (
               <div className="p-3 rounded-2xl bg-[#FAF8F5] border border-[#D4AF37]/40 text-stone-700 text-xs">
                 {lang === 'ID'
-                  ? 'Tunjukkan QR Code ini di Meja Penerima Tamu atau klik tombol Konfirmasi Check-In di bawah saat Anda tiba di lokasi.'
-                  : 'Show this QR Code at the Reception Desk or tap Confirm Check-In below upon arrival.'}
+                  ? 'Tunjukkan QR ini kepada penerima tamu saat tiba di lokasi acara.'
+                  : 'Show this QR code to our reception host upon arrival.'}
               </div>
             )}
 
@@ -9057,11 +9053,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     <span>
                       {isCheckingInGuest
                         ? lang === 'ID'
-                          ? 'Mencatat Kehadiran...'
+                          ? 'Menyimpan...'
                           : 'Checking In...'
                         : lang === 'ID'
-                        ? 'Konfirmasi Check-In Hadir'
-                        : 'Confirm Check-In Now'}
+                        ? 'Tandai Hadir di Lokasi'
+                        : 'Confirm Arrival'}
                     </span>
                   </button>
                 )}
@@ -9103,7 +9099,13 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                   className="w-full py-2.5 px-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
                 >
                   <span>
-                    {lang === 'ID' ? 'Buka Undangan →' : 'Open Invitation →'}
+                    {isOpened
+                      ? lang === 'ID'
+                        ? 'Tutup'
+                        : 'Close'
+                      : lang === 'ID'
+                        ? 'Buka Undangan →'
+                        : 'Open Invitation →'}
                   </span>
                 </button>
               </div>
@@ -9157,11 +9159,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                 <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
                   {giftProceedStep === 'FORM'
                     ? lang === 'ID'
-                      ? 'Langkah 1/2 • Catat Nominal'
-                      : 'Step 1/2 • Record Amount'
+                      ? 'Langkah 1/2 • Isi Nominal'
+                      : 'Step 1/2 • Enter Amount'
                     : lang === 'ID'
-                      ? 'Langkah 2/2 • Selesaikan Pembayaran'
-                      : 'Step 2/2 • Complete Payment'}
+                      ? 'Langkah 2/2 • Info Transfer'
+                      : 'Step 2/2 • Transfer Details'}
                 </span>
               </div>
               <h3 className="font-editorial text-lg font-extrabold text-stone-900">
@@ -9187,8 +9189,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                         <span>
                           {lang === 'ID'
-                            ? 'Pengirim Terdeteksi dari Undangan Anda'
-                            : 'Sender Identified from Your Invitation'}
+                            ? 'Nama Pengirim'
+                            : 'Sender Name'}
                         </span>
                       </span>
                     </div>
@@ -9339,19 +9341,19 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                   <span>
                     {isSubmittingGiftRecord
                       ? lang === 'ID'
-                        ? 'Mencatat ke Buku Kado...'
-                        : 'Recording to Gift Ledger...'
+                        ? 'Menyimpan...'
+                        : 'Saving...'
                       : activeGiftProceedModal.kind === 'QRIS'
                         ? lang === 'ID'
-                          ? 'Catat & Tampilkan Barcode QRIS →'
-                          : 'Record & Show QRIS Barcode →'
+                          ? 'Lanjut Lihat QRIS →'
+                          : 'Continue to QRIS →'
                         : activeGiftProceedModal.kind === 'PHYSICAL_GIFT'
                           ? lang === 'ID'
-                            ? 'Catat & Salin Alamat Kado →'
-                            : 'Record & Copy Gift Address →'
+                            ? 'Lanjut Salin Alamat →'
+                            : 'Continue & Copy Address →'
                           : lang === 'ID'
-                            ? 'Catat & Salin Nomor Rekening →'
-                            : 'Record & Copy Account Number →'}
+                            ? 'Lanjut Salin Rekening →'
+                            : 'Continue & Copy Account →'}
                   </span>
                 </button>
               </form>
@@ -9364,11 +9366,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                       <span>
                         {giftCloudSaved
                           ? lang === 'ID'
-                            ? 'Tercatat di Buku Kado Mempelai'
-                            : 'Recorded in Couple Gift Ledger'
+                            ? 'Siap untuk Transfer'
+                            : 'Ready to Transfer'
                           : lang === 'ID'
-                            ? 'Data Pengirim & Nominal Tercatat'
-                            : 'Sender & Amount Recorded'}
+                            ? 'Detail Pengirim Siap'
+                            : 'Sender Details Ready'}
                       </span>
                     </div>
                     {activeGiftOrderRef && (
@@ -9418,8 +9420,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                             />
                             <span className="text-[10px] text-stone-500">
                               {lang === 'ID'
-                                ? 'Nominal otomatis terisi saat dipindai di m-Banking / E-Wallet'
-                                : 'Amount fills automatically in Banking / E-Wallet apps'}
+                                ? 'Nominal langsung terisi saat dipindai.'
+                                : 'Amount fills automatically when scanned.'}
                             </span>
                           </div>
                         );
@@ -9596,8 +9598,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                                   ? 'Sudah kirim bingkisan? Masukkan nomor resi (opsional):'
                                   : 'Shipped your gift? Enter tracking number (optional):'
                                 : lang === 'ID'
-                                  ? 'Sudah selesai transfer? Konfirmasi agar status tercatat:'
-                                  : 'Completed transfer? Confirm so the couple can verify:'}
+                                  ? 'Sudah transfer? Klik konfirmasi di bawah:'
+                                  : 'Completed transfer? Confirm below:'}
                             </p>
                             <div className="flex gap-2">
                               <input
