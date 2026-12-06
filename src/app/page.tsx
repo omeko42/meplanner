@@ -2851,6 +2851,29 @@ function WeddingAppContent() {
       return;
     }
 
+    const rsvpRes = await fetch('/api/wedding', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'SUBMIT_RSVP',
+        payload: {
+          ...payload,
+          clientId: activePublicClientId,
+          invitationToken: payload.originalUrlCodeParam || undefined,
+        },
+      }),
+    });
+    const rsvpJson = (await rsvpRes.json().catch(() => null)) as
+      | { success?: boolean; error?: string; cloudSaved?: boolean }
+      | null;
+    if (!rsvpRes.ok || !rsvpJson?.success) {
+      throw new Error(
+        rsvpJson?.error ||
+          'Gagal menyimpan konfirmasi RSVP ke server. Silakan coba lagi.'
+      );
+    }
+
     updateClientScopedState(activePublicClientId, applyRsvpUpdate);
 
     appendAuditLog({
@@ -2867,10 +2890,6 @@ function WeddingAppContent() {
         payload.devicePlatform || '-'
       } • Pesan: ${(payload.message || '').slice(0, 120)}`,
     });
-
-    if (activePublicClientId === 'client-utama') {
-      await mutateServer('SUBMIT_RSVP', payload);
-    }
   };
 
   const handlePublicGuestCheckIn = async (payload: {

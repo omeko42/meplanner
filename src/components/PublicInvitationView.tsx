@@ -4230,6 +4230,16 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       setRsvpMessage('');
       setRsvpTurnstileToken('');
       setRsvpTurnstileResetKey((k) => k + 1);
+    } catch (err) {
+      setRsvpTurnstileError(
+        err instanceof Error && err.message
+          ? err.message
+          : lang === 'ID'
+            ? 'Gagal menyimpan konfirmasi RSVP. Mohon ulangi verifikasi keamanan dan kirim kembali.'
+            : 'Failed to save RSVP confirmation. Please verify security check and try again.'
+      );
+      setRsvpTurnstileToken('');
+      setRsvpTurnstileResetKey((k) => k + 1);
     } finally {
       setIsSubmittingRsvp(false);
     }

@@ -174,14 +174,21 @@ export async function POST(req: NextRequest) {
           ...payload,
           rsvpStatus: 'Hadir',
           attendanceStatus: 'Hadir di Lokasi',
+          deliveryStatus: 'Sudah Diterima',
           updatedBy: 'QR Scan Check-In',
         });
+        const cloudSaved = await serverStore.persistStateToSupabaseDirect();
+        await serverStore.syncPublicRsvpToStructuredTables(
+          String(payload?.clientId || 'client-utama'),
+          guest
+        );
         // Public endpoint: return only the affected record. Returning the whole
         // database would expose every guest (name, phone, address) and the
         // admin account list to an unauthenticated caller.
         return NextResponse.json({
           success: true,
           guest,
+          cloudSaved,
         });
       }
 
@@ -197,17 +204,27 @@ export async function POST(req: NextRequest) {
         const ipAddress = resolveClientIp(req.headers);
         const userAgent =
           req.headers.get('user-agent') || payload?.userAgent || '';
+        const targetClientId =
+          String(payload?.clientId || 'client-utama').trim() || 'client-utama';
         const result = serverStore.submitPublicRsvp({
           ...payload,
+          clientId: targetClientId,
           ipAddress,
           userAgent,
         });
+        const cloudSaved = await serverStore.persistStateToSupabaseDirect();
+        await serverStore.syncPublicRsvpToStructuredTables(
+          targetClientId,
+          result.guest,
+          result.wish
+        );
         // Public endpoint: minimal response only. The caller already updates
         // its local state; echoing the full database leaks PII and account data.
         return NextResponse.json({
           success: true,
           guest: result.guest,
           wish: result.wish,
+          cloudSaved,
         });
       }
 

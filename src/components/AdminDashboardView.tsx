@@ -8933,6 +8933,23 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       ? 'Buku Tamu Hari-H (Personal+)'
                       : 'Buku Tamu Hari-H'}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('settings');
+                      setSettingsMenuTab('visibilitas');
+                      setExpandedSectionKey('showGiftSection');
+                      setTimeout(() => {
+                        document
+                          .getElementById('buku-kas-kado-digital')
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }, 180);
+                    }}
+                    title="Lihat Buku Kas & Catatan Transfer Rekening / Amplop Digital Tamu"
+                    className="col-span-2 sm:col-span-1 px-3 sm:px-3.5 py-2 sm:py-1.5 rounded-full text-xs font-bold border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 shadow-2xs text-center transition-all cursor-pointer"
+                  >
+                    Buku Kado ({Array.isArray(state.settings.giftTransactions) ? state.settings.giftTransactions.length : 0})
+                  </button>
                 </div>
 
               </div>
@@ -15992,7 +16009,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                               };
 
                                               return (
-                                                <div className="p-3.5 rounded-xl bg-emerald-50/40 border border-emerald-200/80 space-y-3">
+                                                <div
+                                                  id="buku-kas-kado-digital"
+                                                  className="p-3.5 rounded-xl bg-emerald-50/40 border border-emerald-200/80 space-y-3 scroll-mt-24"
+                                                >
                                                   <div className="flex items-center justify-between gap-2 flex-wrap">
                                                     <div>
                                                       <p className="font-bold text-stone-900 text-xs">

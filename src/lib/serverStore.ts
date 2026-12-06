@@ -519,6 +519,69 @@ export const serverStore = {
     }
   },
 
+  syncPublicRsvpToStructuredTables: async (
+    clientId: string,
+    guest: WeddingGuest,
+    wish?: GuestWish
+  ): Promise<void> => {
+    if (clientId && clientId !== 'client-utama') return;
+    const key = SUPABASE_SERVICE_ROLE_KEY || SUPABASE_ANON_KEY;
+    if (!key || !SUPABASE_URL) return;
+    const nowIso = new Date().toISOString();
+    const headers = {
+      apikey: key,
+      Authorization: `Bearer ${key}`,
+      'Content-Type': 'application/json',
+      Prefer: 'resolution=merge-duplicates,return=minimal',
+    };
+    const ops: Promise<unknown>[] = [
+      fetch(`${SUPABASE_URL}/rest/v1/wedding_guests?on_conflict=id`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          id: guest.id,
+          setting_id: 'main',
+          invitation_code: guest.invitationCode || '',
+          guest_name: guest.guestName,
+          guest_type: guest.guestType,
+          side: guest.side,
+          institution: guest.institution || '',
+          invitation_format: guest.invitationFormat || 'Online',
+          priority: guest.priority || 'P2 - Utama',
+          pax: Number(guest.pax) || 1,
+          rsvp_status: guest.rsvpStatus,
+          delivery_status: guest.deliveryStatus || 'Sudah Diterima',
+          data: guest,
+          updated_at: nowIso,
+        }),
+      }).catch(() => undefined),
+    ];
+    if (wish) {
+      ops.push(
+        fetch(`${SUPABASE_URL}/rest/v1/wedding_wishes?on_conflict=id`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            id: wish.id,
+            setting_id: 'main',
+            guest_name: wish.guestName,
+            institution: wish.institution || '',
+            relation: wish.relation || 'Tamu Kehormatan',
+            rsvp_status: wish.rsvpStatus,
+            pax: Number(wish.pax) || 0,
+            message: wish.message || '',
+            is_pinned: Boolean(wish.isPinned),
+            reply_from_couple: wish.replyFromCouple || null,
+            created_at: wish.createdAt,
+            data: wish,
+            updated_at: nowIso,
+          }),
+        }).catch(() => undefined)
+      );
+    }
+    await Promise.all(ops);
+  },
+
   ensureCleanClientWorkspace: (input: {
     clientId: string;
     clientCode: string;
@@ -1192,8 +1255,10 @@ export const serverStore = {
   },
 
   submitPublicRsvp: (payload: {
+    clientId?: string;
     guestName: string;
     invitationCode?: string;
+    invitationToken?: string;
     institution?: string;
     relation?: string;
     phone?: string;
@@ -1212,20 +1277,36 @@ export const serverStore = {
     const nowSlash = formatDateSlash();
     const cleanName = payload.guestName.trim();
     const submittedPax = Math.max(0, Number(payload.pax) || 1);
+    const targetClientId = (payload.clientId || 'client-utama').trim() || 'client-utama';
+    const targetWorkspace =
+      targetClientId !== 'client-utama'
+        ? store.settings.clientWorkspaces?.[targetClientId]
+        : undefined;
+    const guestList = targetWorkspace ? targetWorkspace.guests : store.guests;
+    const wishList = targetWorkspace ? targetWorkspace.wishes : store.wishes;
+    const targetSettings = targetWorkspace ? targetWorkspace.settings : store.settings;
 
-    const matchIdx = store.guests.findIndex(
+    const cleanCode = (payload.invitationCode || '').trim().toLowerCase();
+    const cleanToken = (payload.invitationToken || payload.originalUrlCodeParam || '')
+      .trim()
+      .toLowerCase();
+
+    const matchIdx = guestList.findIndex(
       (g) =>
-        (payload.invitationCode &&
-          g.invitationCode.toLowerCase() === payload.invitationCode.trim().toLowerCase()) ||
+        (cleanToken &&
+          ((g.invitationToken || '').toLowerCase() === cleanToken ||
+            g.invitationCode.toLowerCase() === cleanToken)) ||
+        (cleanCode && g.invitationCode.toLowerCase() === cleanCode) ||
         g.guestName.trim().toLowerCase() === cleanName.toLowerCase()
     );
 
     let targetGuest: WeddingGuest;
     if (matchIdx >= 0) {
-      const prev = store.guests[matchIdx];
+      const prev = guestList[matchIdx];
       targetGuest = {
         ...prev,
         rsvpStatus: payload.rsvpStatus,
+        deliveryStatus: 'Sudah Diterima',
         pax: payload.rsvpStatus === 'Hadir' ? submittedPax : prev.pax,
         confirmedPax: payload.rsvpStatus === 'Hadir' ? submittedPax : 0,
         phone: payload.phone || prev.phone,
@@ -1235,9 +1316,9 @@ export const serverStore = {
         updatedAt: nowSlash,
         updatedBy: 'Public RSVP Online',
       };
-      store.guests[matchIdx] = targetGuest;
+      guestList[matchIdx] = targetGuest;
     } else {
-      const maxCodeNum = store.guests.reduce((max, g) => {
+      const maxCodeNum = guestList.reduce((max, g) => {
         const match = /INV-(\d+)/i.exec(g.invitationCode || '');
         const num = match ? parseInt(match[1], 10) : 0;
         return num > max ? num : max;
@@ -1253,7 +1334,7 @@ export const serverStore = {
         invitationFormat: 'Online',
         priority: 'P2 - Utama',
         cardQty: 0,
-        pax: submittedPax || 2,
+        pax: submittedPax || 1,
         confirmedPax: payload.rsvpStatus === 'Hadir' ? submittedPax : 0,
         phone: payload.phone || '',
         address: '',
@@ -1267,7 +1348,7 @@ export const serverStore = {
         updatedAt: nowSlash,
         updatedBy: 'Public RSVP Online',
       };
-      store.guests.push(targetGuest);
+      guestList.push(targetGuest);
     }
 
     const effectiveMessage =
@@ -1289,7 +1370,7 @@ export const serverStore = {
           payload.matchedGuestRecordName ||
           (matchIdx >= 0 ? targetGuest.guestName : undefined),
       },
-      store.settings.moderationBlockedKeywords
+      targetSettings.moderationBlockedKeywords
     );
 
     const createdWish: GuestWish = {
@@ -1315,9 +1396,9 @@ export const serverStore = {
       ipAddress: payload.ipAddress,
       userAgent: payload.userAgent,
       devicePlatform: payload.devicePlatform,
-      clientId: 'client-utama',
+      clientId: targetClientId,
     };
-    store.wishes.unshift(createdWish);
+    wishList.unshift(createdWish);
 
     persistStore(store);
     return { guest: targetGuest, wish: createdWish };
