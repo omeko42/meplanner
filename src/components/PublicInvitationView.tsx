@@ -7212,10 +7212,10 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
           {/* Equal 2-Column Grid with items-stretch and fixed matched desktop height */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6 items-stretch">
-            {/* Left Card: RSVP Form (Exact same width & height as Right Card) */}
+            {/* Left Card: RSVP Form (Flexible height so Turnstile & Submit button are NEVER clipped) */}
             <form
               onSubmit={handleRsvpFormSubmit}
-              className={`inv-reveal inv-reveal-up h-full lg:h-[600px] min-w-0 overflow-hidden rounded-3xl bg-[#FFFDF9]/95 backdrop-blur-xl p-5 sm:p-7 shadow-[0_18px_50px_rgba(175,145,95,0.12)] flex flex-col justify-between text-xs sm:text-sm ${
+              className={`inv-reveal inv-reveal-up h-full lg:min-h-[660px] min-w-0 rounded-3xl bg-[#FFFDF9]/95 backdrop-blur-xl p-5 sm:p-7 shadow-[0_18px_50px_rgba(175,145,95,0.12)] flex flex-col justify-between text-xs sm:text-sm ${
                 layoutArchetype === 'NUSANTARA_HERITAGE'
                   ? 'border-2 border-[#C5A059]/60 outline outline-1 outline-offset-4 outline-[#C5A059]/30'
                   : 'border border-[#E7DCC8]'
@@ -7502,9 +7502,9 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
               </div>
             </form>
 
-            {/* Right Card: Live Guestbook Wishes Feed (Exact same width & height as Left Card) */}
+            {/* Right Card: Live Guestbook Wishes Feed (Matches Left Card height cleanly) */}
             <div
-              className={`inv-reveal inv-reveal-up h-full lg:h-[600px] min-w-0 overflow-hidden rounded-3xl bg-[#FFFDF9]/95 backdrop-blur-xl p-5 sm:p-7 shadow-[0_18px_50px_rgba(175,145,95,0.12)] flex flex-col justify-between ${
+              className={`inv-reveal inv-reveal-up h-full lg:min-h-[660px] lg:max-h-[760px] min-w-0 overflow-hidden rounded-3xl bg-[#FFFDF9]/95 backdrop-blur-xl p-5 sm:p-7 shadow-[0_18px_50px_rgba(175,145,95,0.12)] flex flex-col justify-between ${
                 layoutArchetype === 'NUSANTARA_HERITAGE'
                   ? 'border-2 border-[#C5A059]/60 outline outline-1 outline-offset-4 outline-[#C5A059]/30'
                   : 'border border-[#E7DCC8]'
