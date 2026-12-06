@@ -223,6 +223,7 @@ import {
   subscribeAuditLogs,
   clearAuditLogs,
   appendAuditLog,
+  getLastMediaUploadError,
   uploadAudioToSupabaseStorage,
   uploadVideoToSupabaseStorage,
   deleteAudioFromSupabaseStorage,
@@ -1745,7 +1746,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const isAudioExt = /\.(mp3|m4a|wav|ogg|aac)$/i.test(file.name);
+    const isAudioExt = /\.(mp3|m4a|wav|ogg|aac|webm|flac)$/i.test(file.name);
     if (!file.type.startsWith('audio/') && !file.type.startsWith('video/') && !isAudioExt) {
       appendAuditLog({
         actor: adminUser.username,
@@ -1754,7 +1755,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         status: 'ERROR',
         summary: `Gagal upload musik "${file.name}": format tidak didukung`,
       });
-      showToast('Pilih file audio yang valid (.mp3, .m4a, .wav, .ogg).');
+      showToast('Pilih file audio yang valid (.mp3, .m4a, .wav, .ogg, .webm, .flac).');
+      return;
+    }
+
+    if (file.size > 50 * 1024 * 1024) {
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+      showToast(`Ukuran file "${file.name}" (${sizeMb} MB) melebihi batas 50 MB.`);
       return;
     }
 
@@ -1843,9 +1850,19 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       return;
     }
 
-    if (file.size > 3_500_000) {
+    const uploadReason = getLastMediaUploadError();
+    if (file.size > 3_500_000 || uploadReason) {
+      appendAuditLog({
+        actor: adminUser.username,
+        module: 'MUSIK_PLAYLIST',
+        action: 'ERROR',
+        status: 'ERROR',
+        summary: `Gagal upload "${cleanFileName}": ${uploadReason || 'Cloud Storage tidak merespons'}`,
+      });
       showToast(
-        `Gagal meng-upload "${cleanFileName}" ke Cloud Storage. Pastikan koneksi stabil & ukuran di bawah 50 MB.`
+        uploadReason
+          ? `Gagal upload "${cleanFileName}": ${uploadReason}`
+          : `Gagal meng-upload "${cleanFileName}" ke Cloud Storage. Pastikan koneksi stabil & ukuran di bawah 50 MB.`
       );
       return;
     }
@@ -6502,7 +6519,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               <input
                 ref={musicFileInputRef}
                 type="file"
-                accept="audio/*,.mp3,.m4a,.wav,.ogg"
+                accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac,.webm,.flac"
                 onChange={handleUploadMusicFile}
                 className="hidden"
               />

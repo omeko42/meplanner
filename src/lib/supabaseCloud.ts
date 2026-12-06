@@ -1620,8 +1620,28 @@ export async function verifyMediaMagicBytes(
       if (ascii4 === 'OggS') {
         return { valid: true, detectedMime: 'audio/ogg', detectedExt: 'ogg' };
       }
+      if (ascii4 === 'fLaC') {
+        return { valid: true, detectedMime: 'audio/flac', detectedExt: 'flac' };
+      }
       if (ascii4to8 === 'ftyp') {
         return { valid: true, detectedMime: 'audio/mp4', detectedExt: 'm4a' };
+      }
+      // EBML / WebM / Matroska audio (common from YouTube/web audio downloaders)
+      if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) {
+        return { valid: true, detectedMime: 'audio/webm', detectedExt: 'webm' };
+      }
+      // Scan first 4 KB for an MPEG audio frame sync (handles leading zero-padding/tags)
+      const scanBuf = await blob.slice(0, Math.min(4096, blob.size)).arrayBuffer();
+      const sb = new Uint8Array(scanBuf);
+      for (let i = 0; i < sb.length - 2; i++) {
+        if (
+          sb[i] === 0xff &&
+          (sb[i + 1] & 0xe0) === 0xe0 &&
+          (sb[i + 1] & 0x18) !== 0x08 &&
+          (sb[i + 1] & 0x06) !== 0x00
+        ) {
+          return { valid: true, detectedMime: 'audio/mpeg', detectedExt: 'mp3' };
+        }
       }
       return { valid: false };
     }
@@ -1647,10 +1667,145 @@ export async function verifyMediaMagicBytes(
   }
 }
 
+let lastMediaUploadErrorMessage = '';
+
+export function getLastMediaUploadError(): string {
+  return lastMediaUploadErrorMessage;
+}
+
+const VERCEL_SAFE_PROXY_BYTES = 4 * 1024 * 1024; // 4 MB (Vercel serverless hard cap is 4.5 MB)
+
+/**
+ * Uploads a validated media blob to Supabase Storage.
+ *
+ * 1. Requests a short-lived Signed Upload URL via `/api/media?action=sign`
+ *    (tiny JSON request, admin-authenticated on the server, never exposes
+ *    service_role keys) and PUTs the binary directly to Supabase Storage.
+ *    This completely bypasses Vercel's 4.5 MB serverless body limit and
+ *    supports audio/video uploads up to 50 MB.
+ * 2. Falls back to the direct `/api/media` proxy for small files (<= 4 MB)
+ *    if signed-upload creation is unavailable.
+ */
+async function uploadMediaBlobToSupabase(
+  objectPath: string,
+  bodyBlob: Blob,
+  contentType: string
+): Promise<{ url: string | null; error?: string }> {
+  lastMediaUploadErrorMessage = '';
+  let signErrorDetail = '';
+
+  try {
+    const signRes = await fetch(
+      `/api/media?action=sign&path=${encodeURIComponent(objectPath)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          size: bodyBlob.size,
+          contentType,
+        }),
+      }
+    );
+
+    if (signRes.ok) {
+      const signJson = (await signRes.json().catch(() => null)) as {
+        uploadUrl?: string;
+        publicUrl?: string;
+      } | null;
+
+      if (signJson?.uploadUrl && signJson?.publicUrl) {
+        const putRes = await fetch(signJson.uploadUrl, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': contentType,
+            'x-upsert': 'true',
+            'cache-control': 'max-age=31536000, immutable',
+          },
+          body: bodyBlob,
+        });
+
+        if (putRes.ok) {
+          return { url: signJson.publicUrl };
+        }
+        const putErr = await putRes.text().catch(() => '');
+        signErrorDetail = `Supabase Storage menolak upload (HTTP ${putRes.status})${
+          putErr ? `: ${putErr.slice(0, 140)}` : ''
+        }`;
+      } else {
+        signErrorDetail = 'Server tidak mengembalikan Signed Upload URL.';
+      }
+    } else {
+      const errJson = (await signRes.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      if (signRes.status === 401 || signRes.status === 403) {
+        const msg =
+          errJson?.error ||
+          'Sesi admin habis. Silakan login ulang lalu coba upload kembali.';
+        lastMediaUploadErrorMessage = msg;
+        return { url: null, error: msg };
+      }
+      if (signRes.status === 413) {
+        const msg = errJson?.error || 'Ukuran file melebihi batas maksimal 50 MB.';
+        lastMediaUploadErrorMessage = msg;
+        return { url: null, error: msg };
+      }
+      signErrorDetail =
+        errJson?.error || `Gagal membuat izin upload aman (HTTP ${signRes.status}).`;
+    }
+  } catch (err) {
+    signErrorDetail =
+      err instanceof Error ? err.message : 'Koneksi ke Cloud Storage terputus.';
+  }
+
+  // Fallback to server proxy ONLY for small files (<= 4 MB) so Vercel never returns 413
+  if (bodyBlob.size <= VERCEL_SAFE_PROXY_BYTES) {
+    try {
+      const proxyRes = await fetch(
+        `/api/media?path=${encodeURIComponent(objectPath)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': contentType },
+          body: bodyBlob,
+        }
+      );
+      if (proxyRes.ok) {
+        const proxyJson = (await proxyRes.json().catch(() => null)) as {
+          url?: string;
+        } | null;
+        if (proxyJson?.url) {
+          return { url: proxyJson.url };
+        }
+        return {
+          url: `${SUPABASE_URL}/storage/v1/object/public/wedding-media/${objectPath}`,
+        };
+      }
+      const proxyErr = await proxyRes.text().catch(() => '');
+      const msg = `Gagal upload media (HTTP ${proxyRes.status})${
+        proxyErr ? `: ${proxyErr.slice(0, 140)}` : ''
+      }`;
+      lastMediaUploadErrorMessage = msg;
+      return { url: null, error: msg };
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Gagal menghubungi server upload.';
+      lastMediaUploadErrorMessage = msg;
+      return { url: null, error: msg };
+    }
+  }
+
+  const finalError =
+    signErrorDetail ||
+    'Gagal mengunggah file besar ke Cloud Storage. Pastikan koneksi stabil & coba lagi.';
+  lastMediaUploadErrorMessage = finalError;
+  return { url: null, error: finalError };
+}
+
 export async function uploadAudioToSupabaseStorage(
   fileOrDataUrl: File | string,
   trackId: string
 ): Promise<string | null> {
+  lastMediaUploadErrorMessage = '';
   try {
     let bodyBlob: Blob | File;
     let contentType = 'audio/mpeg';
@@ -1667,6 +1822,12 @@ export async function uploadAudioToSupabaseStorage(
         } else if (rawMime.includes('ogg')) {
           ext = 'ogg';
           contentType = 'audio/ogg';
+        } else if (rawMime.includes('webm')) {
+          ext = 'webm';
+          contentType = 'audio/webm';
+        } else if (rawMime.includes('flac')) {
+          ext = 'flac';
+          contentType = 'audio/flac';
         } else if (rawMime.includes('mp4') || rawMime.includes('m4a')) {
           ext = 'm4a';
           contentType = 'audio/mp4';
@@ -1683,11 +1844,16 @@ export async function uploadAudioToSupabaseStorage(
     } else {
       bodyBlob = fileOrDataUrl;
       const nameExt = fileOrDataUrl.name.split('.').pop()?.toLowerCase();
-      if (nameExt && ['mp3', 'm4a', 'wav', 'ogg', 'aac'].includes(nameExt)) {
+      if (
+        nameExt &&
+        ['mp3', 'm4a', 'wav', 'ogg', 'aac', 'webm', 'flac'].includes(nameExt)
+      ) {
         ext = nameExt;
       }
       if (ext === 'wav') contentType = 'audio/wav';
       else if (ext === 'ogg') contentType = 'audio/ogg';
+      else if (ext === 'webm') contentType = 'audio/webm';
+      else if (ext === 'flac') contentType = 'audio/flac';
       else if (ext === 'm4a') contentType = 'audio/mp4';
       else if (ext === 'aac') contentType = 'audio/aac';
       else contentType = 'audio/mpeg';
@@ -1695,6 +1861,8 @@ export async function uploadAudioToSupabaseStorage(
 
     const magicCheck = await verifyMediaMagicBytes(bodyBlob, 'audio');
     if (!magicCheck.valid) {
+      lastMediaUploadErrorMessage =
+        'Header file audio tidak dikenali (pastikan file audio asli .mp3 / .m4a / .wav / .ogg / .webm, bukan file rusak).';
       return null;
     }
     if (magicCheck.detectedMime) contentType = magicCheck.detectedMime;
@@ -1703,25 +1871,15 @@ export async function uploadAudioToSupabaseStorage(
     const safeId = trackId.replace(/[^a-zA-Z0-9_-]/g, '_');
     const objectPath = `music/${safeId}.${ext}`;
 
-    // Uploads go through the server proxy: the browser must not hold a
-    // credential that can write to the bucket (the storage policies are
-    // locked down to public-read only).
-    const proxyRes = await fetch(
-      `/api/media?path=${encodeURIComponent(objectPath)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': contentType },
-        body: bodyBlob,
-      }
+    const result = await uploadMediaBlobToSupabase(
+      objectPath,
+      bodyBlob,
+      contentType
     );
-    if (proxyRes.ok) {
-      const proxyJson = (await proxyRes.json().catch(() => null)) as {
-        url?: string;
-      } | null;
-      if (proxyJson?.url) return proxyJson.url;
-    }
-    return null;
-  } catch {
+    return result.url;
+  } catch (err) {
+    lastMediaUploadErrorMessage =
+      err instanceof Error ? err.message : 'Gagal mengunggah file audio.';
     return null;
   }
 }
@@ -1927,19 +2085,14 @@ export async function uploadImageToSupabaseStorage(
       .slice(-16);
     const objectPath = `photos/${safeSlot}_${shortHash}.${ext}`;
 
-    const upRes = await fetch(
-      `/api/media?path=${encodeURIComponent(objectPath)}`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': contentType,
-        },
-        body: bodyBlob,
-      }
+    const uploadResult = await uploadMediaBlobToSupabase(
+      objectPath,
+      bodyBlob,
+      contentType
     );
 
-    if (!upRes.ok) return null;
-    const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/wedding-media/${objectPath}`;
+    if (!uploadResult.url) return null;
+    const publicUrl = uploadResult.url;
     if (cacheSig) {
       uploadedImageUrlCache.set(cacheSig, publicUrl);
     }
@@ -1979,25 +2132,19 @@ export async function uploadVideoToSupabaseStorage(
     const stamp = `${file.size.toString(36)}_${Date.now().toString(36)}`;
     const objectPath = `videos/${safeSlot}_${stamp}.${ext}`;
 
-    const upRes = await fetch(
-      `/api/media?path=${encodeURIComponent(objectPath)}`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': contentType,
-        },
-        body: file,
-      }
+    const uploadResult = await uploadMediaBlobToSupabase(
+      objectPath,
+      file,
+      contentType
     );
-    if (!upRes.ok) {
-      const errText = await upRes.text().catch(() => '');
+    if (!uploadResult.url) {
       return {
         url: null,
-        error: `Gagal mengunggah video ke Supabase Storage (HTTP ${upRes.status}): ${errText.slice(0, 120)}`,
+        error:
+          uploadResult.error || 'Gagal mengunggah video ke Supabase Storage.',
       };
     }
-    const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/wedding-media/${objectPath}`;
-    return { url: publicUrl };
+    return { url: uploadResult.url };
   } catch (err) {
     return {
       url: null,
