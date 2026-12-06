@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { apiError, rateLimitByIp, rejectDisallowedOrigin } from '@/lib/apiGuard';
 import { serverStore } from '@/lib/serverStore';
-import type { GiftTransactionChannel } from '@/types';
+import type { GiftTransactionChannel, RsvpStatus } from '@/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,6 +59,7 @@ export async function POST(req: NextRequest) {
       amountDisplay?: string;
       currency?: string;
       note?: string;
+      rsvpStatus?: string;
       referenceNo?: string;
     } | null;
 
@@ -132,6 +133,13 @@ export async function POST(req: NextRequest) {
       )
     );
 
+    const validRsvpStatus: RsvpStatus | undefined =
+      body.rsvpStatus === 'Hadir' ||
+      body.rsvpStatus === 'Tidak Hadir' ||
+      body.rsvpStatus === 'Masih Ragu'
+        ? body.rsvpStatus
+        : undefined;
+
     const record = serverStore.recordGiftTransaction({
       clientId,
       guestName,
@@ -155,6 +163,7 @@ export async function POST(req: NextRequest) {
               ? 'USD'
               : String(body.currency || 'IDR').trim().toUpperCase().slice(0, 12),
       note: body.note ? String(body.note).trim().slice(0, 240) : undefined,
+      rsvpStatus: validRsvpStatus,
       status: 'PENDING',
     });
 
@@ -162,7 +171,21 @@ export async function POST(req: NextRequest) {
     const mirroredWish = serverStore
       .getWishes()
       .find((w) => w.id === `wish_gift_${record.id}`);
-    if (mirroredWish) {
+    const matchedGuest = serverStore
+      .getFullState(true)
+      .guests.find(
+        (g) =>
+          (record.invitationCode &&
+            g.invitationCode?.toLowerCase() === record.invitationCode.toLowerCase()) ||
+          g.guestName.trim().toLowerCase() === record.guestName.trim().toLowerCase()
+      );
+    if (matchedGuest) {
+      await serverStore.syncPublicRsvpToStructuredTables(
+        clientId,
+        matchedGuest,
+        mirroredWish
+      );
+    } else if (mirroredWish) {
       await serverStore.syncSingleWishToStructuredTable(clientId, mirroredWish);
     }
 

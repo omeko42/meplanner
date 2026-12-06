@@ -2780,6 +2780,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
   const [giftProceedStep, setGiftProceedStep] = useState<'FORM' | 'PROCEED'>('FORM');
   const [giftSenderInput, setGiftSenderInput] = useState<string>('');
   const [giftNominalInput, setGiftNominalInput] = useState<string>('');
+  const [giftRsvpChoice, setGiftRsvpChoice] = useState<RsvpStatus | ''>('');
   const [giftNoteInput, setGiftNoteInput] = useState<string>('');
   const [giftFormError, setGiftFormError] = useState<string>('');
   const [isSubmittingGiftRecord, setIsSubmittingGiftRecord] = useState(false);
@@ -3960,6 +3961,12 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       (guestParamName ? guestParamName.trim() : rsvpName.trim());
     setGiftSenderInput(prefilledName);
     setGiftNominalInput('');
+    setGiftRsvpChoice(
+      effectiveMatchedGuest?.rsvpStatus &&
+        effectiveMatchedGuest.rsvpStatus !== 'Belum Konfirmasi'
+        ? effectiveMatchedGuest.rsvpStatus
+        : ''
+    );
     setGiftNoteInput('');
     setGiftFormError('');
     setActiveGiftOrderRef('');
@@ -4064,6 +4071,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                   ? 'USD'
                   : 'IDR',
           note: giftNoteInput.trim() || undefined,
+          rsvpStatus: giftRsvpChoice || undefined,
         }),
       });
       const data = (await res.json().catch(() => null)) as {
@@ -4074,6 +4082,9 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       if (res.ok && data?.success && data.orderRef) {
         recordedOrderRef = data.orderRef;
         savedToCloud = Boolean(data.cloudSaved);
+        if (giftRsvpChoice) {
+          setRsvpStatus(giftRsvpChoice);
+        }
       }
     } catch {
       // Fallback: continue showing QRIS/account even if offline so guest isn't blocked
@@ -9310,6 +9321,59 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                 </div>
 
                 {/* Optional Short Note */}
+                {/* Optional Attendance Choice (so guest only fills once) */}
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-600 mb-1.5">
+                    {lang === 'ID'
+                      ? 'Kehadiran (Opsional)'
+                      : 'Attendance (Optional)'}
+                  </label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        {
+                          value: 'Hadir' as RsvpStatus,
+                          label: lang === 'ID' ? 'Hadir' : 'Attending',
+                          activeClass:
+                            'bg-emerald-50 border-emerald-400 text-emerald-800',
+                        },
+                        {
+                          value: 'Masih Ragu' as RsvpStatus,
+                          label: lang === 'ID' ? 'Masih Ragu' : 'Tentative',
+                          activeClass:
+                            'bg-amber-50 border-amber-400 text-amber-800',
+                        },
+                        {
+                          value: 'Tidak Hadir' as RsvpStatus,
+                          label: lang === 'ID' ? 'Berhalangan' : 'Unable',
+                          activeClass:
+                            'bg-rose-50 border-rose-400 text-rose-800',
+                        },
+                      ] as const
+                    ).map((opt) => {
+                      const isSelected = giftRsvpChoice === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() =>
+                            setGiftRsvpChoice((prev) =>
+                              prev === opt.value ? '' : opt.value
+                            )
+                          }
+                          className={`py-2 px-2 rounded-xl border text-[11px] font-bold transition-all cursor-pointer truncate ${
+                            isSelected
+                              ? `${opt.activeClass} shadow-2xs`
+                              : 'bg-[#FAF8F5] border-stone-200 text-stone-600 hover:border-[#D4AF37]/60'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div>
                   <label className="block text-[11px] font-bold text-stone-600 mb-1">
                     {lang === 'ID'

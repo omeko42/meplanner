@@ -1654,6 +1654,7 @@ export const serverStore = {
     amountDisplay: string;
     currency?: string;
     note?: string;
+    rsvpStatus?: RsvpStatus;
     referenceNo?: string;
     status?: GiftTransactionStatus;
     gatewayOrderId?: string;
@@ -1743,6 +1744,42 @@ export const serverStore = {
       ].slice(0, 200),
     };
 
+    const targetGuests = workspace ? workspace.guests : store.guests;
+    const targetWishes = workspace ? workspace.wishes : store.wishes;
+    const matchedGuestIdx = targetGuests.findIndex(
+      (g) =>
+        (record.invitationCode &&
+          g.invitationCode?.toLowerCase() === record.invitationCode.toLowerCase()) ||
+        g.guestName.trim().toLowerCase() === record.guestName.trim().toLowerCase()
+    );
+    let matchedGuest = matchedGuestIdx >= 0 ? targetGuests[matchedGuestIdx] : undefined;
+
+    if (matchedGuest) {
+      const validGiftRsvp =
+        input.rsvpStatus === 'Hadir' ||
+        input.rsvpStatus === 'Tidak Hadir' ||
+        input.rsvpStatus === 'Masih Ragu'
+          ? input.rsvpStatus
+          : undefined;
+      const updatedGuest: WeddingGuest = {
+        ...matchedGuest,
+        deliveryStatus: 'Sudah Diterima',
+        ...(validGiftRsvp
+          ? {
+              rsvpStatus: validGiftRsvp,
+              confirmedPax:
+                validGiftRsvp === 'Hadir'
+                  ? Number(matchedGuest.confirmedPax || matchedGuest.pax) || 1
+                  : 0,
+              updatedBy: 'Kirim Kado Online',
+            }
+          : {}),
+        updatedAt: nowIso,
+      };
+      targetGuests[matchedGuestIdx] = updatedGuest;
+      matchedGuest = updatedGuest;
+    }
+
     // Mirror heartfelt gift message (strictly name + message, NEVER amount/nominal) into Buku Tamu
     const cleanGiftNote = (record.note || '').trim();
     const isLikelyTrackingOrRef =
@@ -1752,8 +1789,6 @@ export const serverStore = {
         cleanGiftNote
       );
     if (!isLikelyTrackingOrRef) {
-      const targetGuests = workspace ? workspace.guests : store.guests;
-      const targetWishes = workspace ? workspace.wishes : store.wishes;
       const wishId = `wish_gift_${record.id}`;
       const alreadyExists = targetWishes.some(
         (w) =>
@@ -1762,12 +1797,12 @@ export const serverStore = {
             w.message.trim().toLowerCase() === cleanGiftNote.toLowerCase())
       );
       if (!alreadyExists) {
-        const matchedGuest = targetGuests.find(
-          (g) =>
-            (record.invitationCode &&
-              g.invitationCode?.toLowerCase() === record.invitationCode.toLowerCase()) ||
-            g.guestName.trim().toLowerCase() === record.guestName.trim().toLowerCase()
-        );
+        const effectiveRsvpStatus: RsvpStatus =
+          (input.rsvpStatus === 'Hadir' ||
+          input.rsvpStatus === 'Tidak Hadir' ||
+          input.rsvpStatus === 'Masih Ragu'
+            ? input.rsvpStatus
+            : matchedGuest?.rsvpStatus) || 'Belum Konfirmasi';
         const modAnalysis = analyzeWishModeration(
           {
             guestName: record.guestName,
@@ -1785,10 +1820,10 @@ export const serverStore = {
           institution: '',
           relation: matchedGuest?.guestType || 'Tamu Undangan',
           phone: '',
-          rsvpStatus: matchedGuest?.rsvpStatus || 'Belum Konfirmasi',
+          rsvpStatus: effectiveRsvpStatus,
           pax:
-            matchedGuest?.rsvpStatus === 'Hadir'
-              ? Number(matchedGuest.confirmedPax || matchedGuest.pax) || 1
+            effectiveRsvpStatus === 'Hadir'
+              ? Number(matchedGuest?.confirmedPax || matchedGuest?.pax) || 1
               : 0,
           message: cleanGiftNote,
           createdAt: record.createdAt || nowIso,
