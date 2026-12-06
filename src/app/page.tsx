@@ -2805,44 +2805,42 @@ function WeddingAppContent() {
         nextGuests.push(targetGuest);
       }
 
-      const effectiveMessage =
-        payload.message && payload.message.trim()
-          ? payload.message.trim()
-          : payload.rsvpStatus === 'Hadir'
-          ? `Konfirmasi hadir (${submittedPax} Pax) pada sesi ${
-              payload.sessionChoice || 'Pemberkatan & Resepsi'
-            }.`
-          : `Konfirmasi kehadiran: ${payload.rsvpStatus}.`;
-
-      const createdWish: GuestWish = {
-        id: `wish_${Date.now().toString(36)}`,
-        guestId: targetGuest.id,
-        invitationCode: targetGuest.invitationCode,
-        guestName: cleanName,
-        institution: payload.institution || targetGuest.institution || '',
-        relation: payload.relation || targetGuest.guestType || 'Tamu Kehormatan',
-        phone: payload.phone || targetGuest.phone || '',
-        rsvpStatus: payload.rsvpStatus,
-        pax: payload.rsvpStatus === 'Hadir' ? submittedPax : 0,
-        message: effectiveMessage,
-        createdAt: nowIso,
-        isPinned: false,
-        moderationStatus: modAnalysis.isNegative ? 'FLAGGED' : 'APPROVED',
-        flaggedReason: modAnalysis.flaggedReason || undefined,
-        originalUrlGuestParam: payload.originalUrlGuestParam,
-        originalUrlCodeParam: payload.originalUrlCodeParam,
-        matchedGuestRecordName:
-          payload.matchedGuestRecordName ||
-          (targetIdx >= 0 ? targetGuest.guestName : undefined),
-        userAgent: payload.userAgent,
-        devicePlatform: payload.devicePlatform,
-        clientId: activePublicClientId,
-      };
+      const rawMessage = (payload.message || '').trim();
+      const nextWishes =
+        rawMessage.length > 0
+          ? [
+              {
+                id: `wish_${Date.now().toString(36)}`,
+                guestId: targetGuest.id,
+                invitationCode: targetGuest.invitationCode,
+                guestName: cleanName,
+                institution: payload.institution || targetGuest.institution || '',
+                relation: payload.relation || targetGuest.guestType || 'Tamu Kehormatan',
+                phone: payload.phone || targetGuest.phone || '',
+                rsvpStatus: payload.rsvpStatus,
+                pax: payload.rsvpStatus === 'Hadir' ? submittedPax : 0,
+                message: rawMessage,
+                createdAt: nowIso,
+                isPinned: false,
+                moderationStatus: modAnalysis.isNegative ? 'FLAGGED' : 'APPROVED',
+                flaggedReason: modAnalysis.flaggedReason || undefined,
+                originalUrlGuestParam: payload.originalUrlGuestParam,
+                originalUrlCodeParam: payload.originalUrlCodeParam,
+                matchedGuestRecordName:
+                  payload.matchedGuestRecordName ||
+                  (targetIdx >= 0 ? targetGuest.guestName : undefined),
+                userAgent: payload.userAgent,
+                devicePlatform: payload.devicePlatform,
+                clientId: activePublicClientId,
+              } as GuestWish,
+              ...prev.wishes,
+            ]
+          : prev.wishes;
 
       return {
         ...prev,
         guests: nextGuests,
-        wishes: [createdWish, ...prev.wishes],
+        wishes: nextWishes,
       };
     };
 

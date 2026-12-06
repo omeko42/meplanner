@@ -1351,54 +1351,50 @@ export const serverStore = {
       guestList.push(targetGuest);
     }
 
-    const effectiveMessage =
-      payload.message && payload.message.trim()
-        ? payload.message.trim()
-        : payload.rsvpStatus === 'Hadir'
-        ? `Konfirmasi hadir (${submittedPax} Pax) pada sesi ${
-            payload.sessionChoice || 'Pemberkatan & Resepsi'
-          }.`
-        : `Konfirmasi kehadiran: ${payload.rsvpStatus}.`;
+    const rawMessage = (payload.message || '').trim();
+    let createdWish: GuestWish | undefined;
 
-    const modAnalysis = analyzeWishModeration(
-      {
+    if (rawMessage.length > 0) {
+      const modAnalysis = analyzeWishModeration(
+        {
+          guestName: cleanName,
+          message: rawMessage,
+          institution: payload.institution || targetGuest.institution || '',
+          originalUrlGuestParam: payload.originalUrlGuestParam,
+          matchedGuestRecordName:
+            payload.matchedGuestRecordName ||
+            (matchIdx >= 0 ? targetGuest.guestName : undefined),
+        },
+        targetSettings.moderationBlockedKeywords
+      );
+
+      createdWish = {
+        id: `wish_${Date.now().toString(36)}`,
+        guestId: targetGuest.id,
+        invitationCode: targetGuest.invitationCode,
         guestName: cleanName,
-        message: effectiveMessage,
         institution: payload.institution || targetGuest.institution || '',
+        relation: payload.relation || targetGuest.guestType || 'Tamu Kehormatan',
+        phone: payload.phone || targetGuest.phone || '',
+        rsvpStatus: payload.rsvpStatus,
+        pax: payload.rsvpStatus === 'Hadir' ? submittedPax : 0,
+        message: rawMessage,
+        createdAt: new Date().toISOString(),
+        isPinned: false,
+        moderationStatus: modAnalysis.isNegative ? 'FLAGGED' : 'APPROVED',
+        flaggedReason: modAnalysis.flaggedReason || undefined,
         originalUrlGuestParam: payload.originalUrlGuestParam,
+        originalUrlCodeParam: payload.originalUrlCodeParam,
         matchedGuestRecordName:
           payload.matchedGuestRecordName ||
           (matchIdx >= 0 ? targetGuest.guestName : undefined),
-      },
-      targetSettings.moderationBlockedKeywords
-    );
-
-    const createdWish: GuestWish = {
-      id: `wish_${Date.now().toString(36)}`,
-      guestId: targetGuest.id,
-      invitationCode: targetGuest.invitationCode,
-      guestName: cleanName,
-      institution: payload.institution || targetGuest.institution || '',
-      relation: payload.relation || targetGuest.guestType || 'Tamu Kehormatan',
-      phone: payload.phone || targetGuest.phone || '',
-      rsvpStatus: payload.rsvpStatus,
-      pax: payload.rsvpStatus === 'Hadir' ? submittedPax : 0,
-      message: effectiveMessage,
-      createdAt: new Date().toISOString(),
-      isPinned: false,
-      moderationStatus: modAnalysis.isNegative ? 'FLAGGED' : 'APPROVED',
-      flaggedReason: modAnalysis.flaggedReason || undefined,
-      originalUrlGuestParam: payload.originalUrlGuestParam,
-      originalUrlCodeParam: payload.originalUrlCodeParam,
-      matchedGuestRecordName:
-        payload.matchedGuestRecordName ||
-        (matchIdx >= 0 ? targetGuest.guestName : undefined),
-      ipAddress: payload.ipAddress,
-      userAgent: payload.userAgent,
-      devicePlatform: payload.devicePlatform,
-      clientId: targetClientId,
-    };
-    wishList.unshift(createdWish);
+        ipAddress: payload.ipAddress,
+        userAgent: payload.userAgent,
+        devicePlatform: payload.devicePlatform,
+        clientId: targetClientId,
+      };
+      wishList.unshift(createdWish);
+    }
 
     persistStore(store);
     return { guest: targetGuest, wish: createdWish };

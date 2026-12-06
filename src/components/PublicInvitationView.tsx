@@ -2754,7 +2754,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
   const [rsvpName, setRsvpName] = useState('');
   const [rsvpInstitution, setRsvpInstitution] = useState('');
   const [rsvpPhone, setRsvpPhone] = useState('');
-  const [rsvpStatus, setRsvpStatus] = useState<RsvpStatus>('Hadir');
+  const [rsvpStatus, setRsvpStatus] = useState<RsvpStatus | ''>('');
   const [rsvpPax, setRsvpPax] = useState<number>(2);
   const [rsvpSession, setRsvpSession] =
     useState<WeddingGuest['sessionChoice']>('Pemberkatan & Resepsi');
@@ -4178,6 +4178,14 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     e.preventDefault();
     if (settings.disableRsvpSubmission) return;
     if (!rsvpName.trim()) return;
+    if (!rsvpStatus) {
+      setRsvpTurnstileError(
+        lang === 'ID'
+          ? 'Mohon pilih Status Kehadiran terlebih dahulu (Hadir / Berhalangan Hadir / Masih Ragu).'
+          : 'Please select your Attendance Status first.'
+      );
+      return;
+    }
     if (TURNSTILE_PUBLIC_SITE_KEY && !rsvpTurnstileToken) {
       setRsvpTurnstileError(
         lang === 'ID'
@@ -4248,6 +4256,9 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
   const publicVisibleWishes = useMemo(() => {
     const autoHide = settings.autoHideFlaggedWishes !== false;
     return wishes.filter((w) => {
+      const msg = (w.message || '').trim();
+      if (!msg) return false;
+      if (/^(Konfirmasi hadir \(|Konfirmasi kehadiran:)/i.test(msg)) return false;
       if (w.moderationStatus === 'HIDDEN') return false;
       if (w.moderationStatus === 'APPROVED') return true;
       if (autoHide) {
@@ -7331,10 +7342,19 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                       {lang === 'ID' ? 'Status Kehadiran *' : 'Attendance Status *'}
                     </label>
                     <select
+                      required
                       value={rsvpStatus}
-                      onChange={(e) => setRsvpStatus(e.target.value as RsvpStatus)}
+                      onChange={(e) => {
+                        setRsvpStatus(e.target.value as RsvpStatus | '');
+                        if (e.target.value) setRsvpTurnstileError('');
+                      }}
                       className="w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-stone-200 text-stone-900 focus:border-[#C5A059] focus:outline-none"
                     >
+                      <option value="" disabled>
+                        {lang === 'ID'
+                          ? '— Pilih Status Kehadiran —'
+                          : '— Select Attendance —'}
+                      </option>
                       <option value="Hadir">
                         {lang === 'ID' ? 'Hadir' : 'Will Attend'}
                       </option>
@@ -7356,7 +7376,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     <select
                       value={Math.max(1, Number(rsvpPax) || 1)}
                       onChange={(e) => setRsvpPax(Number(e.target.value))}
-                      disabled={rsvpStatus === 'Tidak Hadir'}
+                      disabled={rsvpStatus !== 'Hadir'}
                       className="w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-stone-200 text-stone-900 focus:border-[#C5A059] focus:outline-none disabled:opacity-50"
                     >
                       {Array.from(
