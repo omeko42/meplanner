@@ -45,6 +45,7 @@ import {
   KeyRound,
   UserPlus,
   ChevronRight,
+  ChevronUp,
   ChevronDown,
   Lock,
   Heart,
@@ -1894,6 +1895,41 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       summary: `Tambah lagu URL "${newTrack.title}" ke playlist`,
     });
     showToast(`Lagu "${newTrack.title}" ditambahkan ke Playlist!`);
+  };
+
+  const handleMoveMusicTrack = async (index: number, direction: 'up' | 'down') => {
+    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    if (
+      index < 0 ||
+      index >= effectivePlaylist.length ||
+      targetIndex < 0 ||
+      targetIndex >= effectivePlaylist.length
+    ) {
+      return;
+    }
+
+    const nextList = [...effectivePlaylist];
+    const [movedTrack] = nextList.splice(index, 1);
+    if (!movedTrack) return;
+    nextList.splice(targetIndex, 0, movedTrack);
+
+    const nextSettings: WeddingSettings = {
+      ...state.settings,
+      ...settingsForm,
+      musicPlaylist: nextList,
+      updatedBy: adminUser.username,
+    };
+
+    await commitImmediateSettings(nextSettings);
+    weddingMusicPlayer.syncFromSettings(nextSettings);
+    appendAuditLog({
+      actor: adminUser.username,
+      module: 'MUSIK_PLAYLIST',
+      action: 'EDIT',
+      status: 'SUCCESS',
+      summary: `Urutan lagu "${movedTrack.title}" digeser dari #${index + 1} ke #${targetIndex + 1}`,
+    });
+    showToast(`Urutan "${movedTrack.title}" digeser ke posisi #${targetIndex + 1}.`);
   };
 
   const handleDeleteMusicTrack = (trackId: string, title: string) => {
@@ -6758,7 +6794,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             <span className="text-[11px] font-bold text-stone-700 flex items-center gap-1">
               <ListMusic className="w-3.5 h-3.5 text-[#B68D40]" />
               <span>Playlist ({effectivePlaylist.length})</span>
-              <InfoTooltip text="Klik tombol bulat Play di kiri untuk memutar/tes lagu. Klik tombol Pilih di kanan untuk menjadikan lagu sebagai Lagu Utama undangan." />
+              <InfoTooltip text="Klik Play di kiri untuk tes lagu, panah ↑/↓ di kanan untuk atur urutan putar playlist, dan Pilih untuk menetapkan Lagu Utama yang pertama diputar saat undangan dibuka." />
             </span>
           </div>
 
@@ -6862,8 +6898,36 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       </div>
                     </button>
 
-                    {/* Right Area: Separate Pilih (Set as Primary) & Delete */}
+                    {/* Right Area: Reorder (Up/Down), Pilih (Set as Primary) & Delete */}
                     <div className="flex items-center gap-1.5 shrink-0">
+                      {effectivePlaylist.length > 1 && (
+                        <div className="inline-flex items-center rounded-lg border border-stone-200 bg-white overflow-hidden">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => void handleMoveMusicTrack(idx, 'up')}
+                            className="p-1.5 text-stone-600 hover:bg-[#FAF3E3] hover:text-[#8B6914] disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-stone-600 disabled:cursor-not-allowed transition-colors border-r border-stone-200"
+                            title={idx === 0 ? 'Sudah di urutan paling atas' : 'Geser ke atas'}
+                            aria-label={`Geser ${track.title} ke atas`}
+                          >
+                            <ChevronUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === effectivePlaylist.length - 1}
+                            onClick={() => void handleMoveMusicTrack(idx, 'down')}
+                            className="p-1.5 text-stone-600 hover:bg-[#FAF3E3] hover:text-[#8B6914] disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-stone-600 disabled:cursor-not-allowed transition-colors"
+                            title={
+                              idx === effectivePlaylist.length - 1
+                                ? 'Sudah di urutan paling bawah'
+                                : 'Geser ke bawah'
+                            }
+                            aria-label={`Geser ${track.title} ke bawah`}
+                          >
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
                       {isSelectedDefault ? (
                         <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-[11px]">
                           Terpilih
