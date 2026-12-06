@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { isGroupInvitationName } from '@/lib/groupGuestHelper';
 import {
   WeddingDatabaseSchema,
   WeddingSettings,
@@ -1342,14 +1343,37 @@ export const serverStore = {
       .trim()
       .toLowerCase();
 
-    const matchIdx = guestList.findIndex(
+    const tokenMatchIdx = guestList.findIndex(
       (g) =>
         (cleanToken &&
           ((g.invitationToken || '').toLowerCase() === cleanToken ||
             g.invitationCode.toLowerCase() === cleanToken)) ||
-        (cleanCode && g.invitationCode.toLowerCase() === cleanCode) ||
-        g.guestName.trim().toLowerCase() === cleanName.toLowerCase()
+        (cleanCode && g.invitationCode.toLowerCase() === cleanCode)
     );
+    const tokenMatchedGuest = tokenMatchIdx >= 0 ? guestList[tokenMatchIdx] : undefined;
+    const isGroupLinkSubmission = Boolean(
+      tokenMatchedGuest &&
+        isGroupInvitationName(tokenMatchedGuest.guestName) &&
+        tokenMatchedGuest.guestName.trim().toLowerCase() !== cleanName.toLowerCase()
+    );
+
+    if (isGroupLinkSubmission && tokenMatchedGuest) {
+      guestList[tokenMatchIdx] = {
+        ...tokenMatchedGuest,
+        deliveryStatus: 'Sudah Diterima',
+        updatedAt: nowSlash,
+      };
+    }
+
+    const matchIdx = isGroupLinkSubmission
+      ? guestList.findIndex(
+          (g) => g.guestName.trim().toLowerCase() === cleanName.toLowerCase()
+        )
+      : tokenMatchIdx >= 0
+        ? tokenMatchIdx
+        : guestList.findIndex(
+            (g) => g.guestName.trim().toLowerCase() === cleanName.toLowerCase()
+          );
 
     let targetGuest: WeddingGuest;
     if (matchIdx >= 0) {
@@ -1362,7 +1386,7 @@ export const serverStore = {
         confirmedPax: payload.rsvpStatus === 'Hadir' ? submittedPax : 0,
         phone: payload.phone || prev.phone,
         institution: payload.institution || prev.institution,
-        sessionChoice: payload.sessionChoice || prev.sessionChoice || 'Pemberkatan & Resepsi',
+        sessionChoice: payload.sessionChoice || prev.sessionChoice || 'Resepsi',
         wishes: payload.message || prev.wishes,
         updatedAt: nowSlash,
         updatedBy: 'Public RSVP Online',
@@ -1379,11 +1403,11 @@ export const serverStore = {
         id: `guest_rsvp_${Date.now().toString(36)}`,
         invitationCode: nextCode,
         guestName: cleanName,
-        guestType: 'Teman/Sahabat',
-        side: 'Bersama',
-        institution: payload.institution || payload.relation || 'Tamu Undangan Digital',
+        guestType: tokenMatchedGuest?.guestType || 'Teman/Sahabat',
+        side: tokenMatchedGuest?.side || 'Bersama',
+        institution: payload.institution?.trim() || 'di Tempat',
         invitationFormat: 'Online',
-        priority: 'P2 - Utama',
+        priority: tokenMatchedGuest?.priority || 'P3 - Reguler',
         cardQty: 0,
         pax: submittedPax || 1,
         confirmedPax: payload.rsvpStatus === 'Hadir' ? submittedPax : 0,
@@ -1392,9 +1416,11 @@ export const serverStore = {
         deliveryStatus: 'Sudah Diterima',
         rsvpStatus: payload.rsvpStatus,
         attendanceStatus: 'Belum Dicek',
-        notes: 'Konfirmasi mandiri melalui halaman Undangan Digital',
+        notes: isGroupLinkSubmission && tokenMatchedGuest
+          ? `RSVP dari Undangan Grup: ${tokenMatchedGuest.guestName}`
+          : 'Konfirmasi mandiri melalui halaman Undangan Digital',
         wishes: payload.message || '',
-        sessionChoice: payload.sessionChoice || 'Pemberkatan & Resepsi',
+        sessionChoice: payload.sessionChoice || 'Resepsi',
         createdAt: nowSlash,
         updatedAt: nowSlash,
         updatedBy: 'Public RSVP Online',
@@ -1765,25 +1791,49 @@ export const serverStore = {
 
     const targetGuests = workspace ? workspace.guests : store.guests;
     const targetWishes = workspace ? workspace.wishes : store.wishes;
-    const matchedGuestIdx = targetGuests.findIndex(
-      (g) =>
-        (record.invitationCode &&
-          g.invitationCode?.toLowerCase() === record.invitationCode.toLowerCase()) ||
-        g.guestName.trim().toLowerCase() === record.guestName.trim().toLowerCase()
+    const codeMatchIdx = record.invitationCode
+      ? targetGuests.findIndex(
+          (g) => g.invitationCode?.toLowerCase() === record.invitationCode!.toLowerCase()
+        )
+      : -1;
+    const codeMatchedGuest = codeMatchIdx >= 0 ? targetGuests[codeMatchIdx] : undefined;
+    const isGroupGiftSender = Boolean(
+      codeMatchedGuest &&
+        isGroupInvitationName(codeMatchedGuest.guestName) &&
+        codeMatchedGuest.guestName.trim().toLowerCase() !== record.guestName.trim().toLowerCase()
     );
+
+    if (isGroupGiftSender && codeMatchedGuest) {
+      targetGuests[codeMatchIdx] = {
+        ...codeMatchedGuest,
+        deliveryStatus: 'Sudah Diterima',
+        updatedAt: nowIso,
+      };
+    }
+
+    const matchedGuestIdx = isGroupGiftSender
+      ? targetGuests.findIndex(
+          (g) => g.guestName.trim().toLowerCase() === record.guestName.trim().toLowerCase()
+        )
+      : codeMatchIdx >= 0
+        ? codeMatchIdx
+        : targetGuests.findIndex(
+            (g) => g.guestName.trim().toLowerCase() === record.guestName.trim().toLowerCase()
+          );
     let matchedGuest = matchedGuestIdx >= 0 ? targetGuests[matchedGuestIdx] : undefined;
 
+    const validGiftRsvp =
+      input.rsvpStatus === 'Hadir' ||
+      input.rsvpStatus === 'Tidak Hadir' ||
+      input.rsvpStatus === 'Masih Ragu'
+        ? input.rsvpStatus
+        : undefined;
+    const submittedGiftPax =
+      input.pax !== undefined && Number(input.pax) > 0
+        ? Math.max(1, Math.round(Number(input.pax)))
+        : Number(matchedGuest?.confirmedPax || matchedGuest?.pax) || 1;
+
     if (matchedGuest) {
-      const validGiftRsvp =
-        input.rsvpStatus === 'Hadir' ||
-        input.rsvpStatus === 'Tidak Hadir' ||
-        input.rsvpStatus === 'Masih Ragu'
-          ? input.rsvpStatus
-          : undefined;
-      const submittedGiftPax =
-        input.pax !== undefined && Number(input.pax) > 0
-          ? Math.max(1, Math.round(Number(input.pax)))
-          : Number(matchedGuest.confirmedPax || matchedGuest.pax) || 1;
       const updatedGuest: WeddingGuest = {
         ...matchedGuest,
         deliveryStatus: 'Sudah Diterima',
@@ -1803,21 +1853,57 @@ export const serverStore = {
       };
       targetGuests[matchedGuestIdx] = updatedGuest;
       matchedGuest = updatedGuest;
-      if (validGiftRsvp) {
-        for (let wi = 0; wi < targetWishes.length; wi++) {
-          const w = targetWishes[wi];
-          const isSame =
-            (w.guestId && w.guestId === updatedGuest.id) ||
-            (w.invitationCode &&
-              updatedGuest.invitationCode &&
-              w.invitationCode.toLowerCase() === updatedGuest.invitationCode.toLowerCase());
-          if (isSame) {
-            targetWishes[wi] = {
-              ...w,
-              rsvpStatus: validGiftRsvp,
-              pax: validGiftRsvp === 'Hadir' ? submittedGiftPax : 0,
-            };
-          }
+    } else if (isGroupGiftSender && validGiftRsvp) {
+      const maxCodeNum = targetGuests.reduce((max, g) => {
+        const match = /INV-(\d+)/i.exec(g.invitationCode || '');
+        const num = match ? parseInt(match[1], 10) : 0;
+        return num > max ? num : max;
+      }, 0);
+      const nextCode = `INV-${String(maxCodeNum + 1).padStart(4, '0')}`;
+      const createdPersonalGuest: WeddingGuest = {
+        id: `guest_gift_${Date.now().toString(36)}`,
+        invitationCode: nextCode,
+        guestName: record.guestName,
+        guestType: codeMatchedGuest?.guestType || 'Teman/Sahabat',
+        side: codeMatchedGuest?.side || 'Bersama',
+        institution: 'di Tempat',
+        invitationFormat: 'Online',
+        priority: codeMatchedGuest?.priority || 'P3 - Reguler',
+        cardQty: 0,
+        pax: validGiftRsvp === 'Hadir' ? submittedGiftPax : 1,
+        confirmedPax: validGiftRsvp === 'Hadir' ? submittedGiftPax : 0,
+        phone: '',
+        address: '',
+        deliveryStatus: 'Sudah Diterima',
+        rsvpStatus: validGiftRsvp,
+        attendanceStatus: 'Belum Dicek',
+        notes: codeMatchedGuest
+          ? `Kado & RSVP dari Undangan Grup: ${codeMatchedGuest.guestName}`
+          : 'Kado & RSVP melalui Undangan Digital',
+        sessionChoice:
+          validGiftRsvp === 'Hadir' && input.sessionChoice ? input.sessionChoice : 'Resepsi',
+        createdAt: nowIso.slice(0, 10),
+        updatedAt: nowIso,
+        updatedBy: 'Kirim Kado Online',
+      };
+      targetGuests.push(createdPersonalGuest);
+      matchedGuest = createdPersonalGuest;
+    }
+
+    if (matchedGuest && validGiftRsvp) {
+      for (let wi = 0; wi < targetWishes.length; wi++) {
+        const w = targetWishes[wi];
+        const isSame =
+          (w.guestId && w.guestId === matchedGuest.id) ||
+          (w.invitationCode &&
+            matchedGuest.invitationCode &&
+            w.invitationCode.toLowerCase() === matchedGuest.invitationCode.toLowerCase());
+        if (isSame) {
+          targetWishes[wi] = {
+            ...w,
+            rsvpStatus: validGiftRsvp,
+            pax: validGiftRsvp === 'Hadir' ? submittedGiftPax : 0,
+          };
         }
       }
     }

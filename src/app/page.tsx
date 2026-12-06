@@ -9,6 +9,7 @@ import React, {
   Suspense,
 } from 'react';
 import { useSearchParams, usePathname } from 'next/navigation';
+import { isGroupInvitationName } from '@/lib/groupGuestHelper';
 import {
   Lock,
   User,
@@ -2748,33 +2749,52 @@ function WeddingAppContent() {
       prev: WeddingDatabaseSchema
     ): WeddingDatabaseSchema => {
       const nextGuests = [...prev.guests];
-      let targetIdx = -1;
+      let tokenIdx = -1;
       if (payload.invitationCode) {
         const cleanCode = payload.invitationCode.trim().toLowerCase();
-        targetIdx = nextGuests.findIndex(
+        tokenIdx = nextGuests.findIndex(
           (g) =>
             g.invitationCode.toLowerCase() === cleanCode ||
             computeGuestInvitationHash(activePublicClientId, g).toLowerCase() ===
               cleanCode
         );
       }
-      if (targetIdx < 0 && payload.originalUrlCodeParam) {
+      if (tokenIdx < 0 && payload.originalUrlCodeParam) {
         const cleanParamCode = payload.originalUrlCodeParam
           .trim()
           .toLowerCase();
-        targetIdx = nextGuests.findIndex(
+        tokenIdx = nextGuests.findIndex(
           (g) =>
             g.invitationCode.toLowerCase() === cleanParamCode ||
             computeGuestInvitationHash(activePublicClientId, g).toLowerCase() ===
               cleanParamCode
         );
       }
-      if (targetIdx < 0) {
+      const tokenGuest = tokenIdx >= 0 ? nextGuests[tokenIdx] : undefined;
+      const isGroupSubmission = Boolean(
+        tokenGuest &&
+          isGroupInvitationName(tokenGuest.guestName) &&
+          tokenGuest.guestName.trim().toLowerCase() !== cleanName.toLowerCase()
+      );
+      if (isGroupSubmission && tokenGuest) {
+        nextGuests[tokenIdx] = {
+          ...tokenGuest,
+          deliveryStatus: 'Sudah Diterima',
+          updatedAt: nowDate,
+        };
+      }
+
+      let targetIdx = isGroupSubmission
+        ? nextGuests.findIndex(
+            (g) => g.guestName.toLowerCase() === cleanName.toLowerCase()
+          )
+        : tokenIdx;
+      if (targetIdx < 0 && !isGroupSubmission) {
         targetIdx = nextGuests.findIndex(
           (g) => g.guestName.toLowerCase() === cleanName.toLowerCase()
         );
       }
-      if (targetIdx < 0 && payload.matchedGuestRecordName) {
+      if (targetIdx < 0 && !isGroupSubmission && payload.matchedGuestRecordName) {
         targetIdx = nextGuests.findIndex(
           (g) =>
             g.guestName.toLowerCase() ===

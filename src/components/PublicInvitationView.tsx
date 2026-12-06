@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import TurnstileWidget from '@/components/TurnstileWidget';
 import { TURNSTILE_PUBLIC_SITE_KEY } from '@/lib/turnstileClient';
+import { isGroupInvitationName } from '@/lib/groupGuestHelper';
 import {
   Heart,
   Calendar,
@@ -3197,33 +3198,51 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     return () => clearInterval(interval);
   }, [activeCountdownEvent, settings.weddingDatetime]);
 
+  const isGroupInvitation = useMemo(
+    () =>
+      isGroupInvitationName(effectiveMatchedGuest?.guestName || guestParamName),
+    [effectiveMatchedGuest?.guestName, guestParamName]
+  );
+
   useEffect(() => {
     if (effectiveMatchedGuest) {
-      setRsvpName(effectiveMatchedGuest.guestName);
-      const rawGuestInst = (effectiveMatchedGuest.institution || '').trim();
-      setRsvpInstitution(
-        rawGuestInst &&
-          rawGuestInst !== '-' &&
-          rawGuestInst.toLowerCase() !== 'di tempat'
-          ? rawGuestInst
-          : ''
-      );
-      setRsvpPhone(effectiveMatchedGuest.phone || '');
-      setRsvpPax(effectiveMatchedGuest.confirmedPax || effectiveMatchedGuest.pax || 2);
-      if (
-        effectiveMatchedGuest.rsvpStatus &&
-        effectiveMatchedGuest.rsvpStatus !== 'Belum Konfirmasi'
-      ) {
-        setRsvpStatus(effectiveMatchedGuest.rsvpStatus);
-      }
-      if (effectiveMatchedGuest.wishes && !rsvpMessage) {
-        setRsvpMessage(effectiveMatchedGuest.wishes);
+      if (isGroupInvitation) {
+        // Group invite (e.g. "Alumni Megamendung"): leave personal name empty so each member enters their own name
+        setRsvpName('');
+        setRsvpInstitution('');
+        setRsvpPhone('');
+        setRsvpPax(1);
+      } else {
+        setRsvpName(effectiveMatchedGuest.guestName);
+        const rawGuestInst = (effectiveMatchedGuest.institution || '').trim();
+        setRsvpInstitution(
+          rawGuestInst &&
+            rawGuestInst !== '-' &&
+            rawGuestInst.toLowerCase() !== 'di tempat'
+            ? rawGuestInst
+            : ''
+        );
+        setRsvpPhone(effectiveMatchedGuest.phone || '');
+        setRsvpPax(effectiveMatchedGuest.confirmedPax || effectiveMatchedGuest.pax || 2);
+        if (
+          effectiveMatchedGuest.rsvpStatus &&
+          effectiveMatchedGuest.rsvpStatus !== 'Belum Konfirmasi'
+        ) {
+          setRsvpStatus(effectiveMatchedGuest.rsvpStatus);
+        }
+        if (effectiveMatchedGuest.wishes && !rsvpMessage) {
+          setRsvpMessage(effectiveMatchedGuest.wishes);
+        }
       }
     } else if (guestParamName) {
-      setRsvpName(guestParamName.trim());
+      if (!isGroupInvitationName(guestParamName)) {
+        setRsvpName(guestParamName.trim());
+      } else {
+        setRsvpName('');
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveMatchedGuest, guestParamName]);
+  }, [effectiveMatchedGuest, guestParamName, isGroupInvitation]);
 
   const visibleEvents = useMemo(() => {
     if (settings.showScheduleSection === false) return [];
@@ -3958,19 +3977,23 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     cryptoNetwork?: string;
     paypalDirectUrl?: string;
   }) => {
-    const prefilledName =
-      effectiveMatchedGuest?.guestName ||
-      (guestParamName ? guestParamName.trim() : rsvpName.trim());
+    const prefilledName = isGroupInvitation
+      ? rsvpName.trim()
+      : effectiveMatchedGuest?.guestName ||
+        (guestParamName ? guestParamName.trim() : rsvpName.trim());
     setGiftSenderInput(prefilledName);
     setGiftNominalInput('');
     setGiftRsvpChoice(
-      effectiveMatchedGuest?.rsvpStatus &&
+      !isGroupInvitation &&
+        effectiveMatchedGuest?.rsvpStatus &&
         effectiveMatchedGuest.rsvpStatus !== 'Belum Konfirmasi'
         ? effectiveMatchedGuest.rsvpStatus
         : ''
     );
     setGiftPaxInput(
-      Math.max(1, Number(effectiveMatchedGuest?.confirmedPax || effectiveMatchedGuest?.pax) || 1)
+      isGroupInvitation
+        ? 1
+        : Math.max(1, Number(effectiveMatchedGuest?.confirmedPax || effectiveMatchedGuest?.pax) || 1)
     );
     setGiftSessionInput(sessionOptions[0]?.value || rsvpSession || 'Resepsi');
     setGiftNoteInput('');
@@ -3987,10 +4010,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     e.preventDefault();
     if (!activeGiftProceedModal || isSubmittingGiftRecord) return;
 
-    const finalSender = hasPersonalGuestHash
-      ? effectiveMatchedGuest?.guestName ||
-        (guestParamName ? guestParamName.trim() : resolvedGuestDisplayName)
-      : giftSenderInput.trim();
+    const finalSender = giftSenderInput.trim();
 
     if (!finalSender) {
       setGiftFormError(
@@ -4286,7 +4306,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
           (w.invitationCode
             ? guestByCode.get(w.invitationCode.toLowerCase())
             : undefined);
-        if (!linked) return w;
+        if (!linked || isGroupInvitationName(linked.guestName)) return w;
         const liveRsvp = linked.rsvpStatus || w.rsvpStatus;
         return {
           ...w,
@@ -7308,6 +7328,12 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                         ? 'Nama Lengkap / Gelar *'
                         : 'Full Name / Title *'}
                     </label>
+                    {isGroupInvitation && (
+                      <span className="text-[10px] font-semibold text-[#9A742B] truncate max-w-[180px]">
+                        {lang === 'ID' ? 'Grup: ' : 'Group: '}
+                        {effectiveMatchedGuest?.guestName || guestParamName}
+                      </span>
+                    )}
                   </div>
                   <input
                     type="text"
@@ -9231,51 +9257,36 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
             {giftProceedStep === 'FORM' ? (
               <form onSubmit={handleConfirmAndProceedGift} className="space-y-3.5">
-                {/* Sender Identification from Personal Hash vs General Input */}
-                {hasPersonalGuestHash ? (
-                  <div className="p-3 rounded-2xl bg-gradient-to-r from-[#FAF3E3]/90 to-[#FFFDF9] border border-[#D4AF37]/45 space-y-0.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#8B6914] flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span>
-                          {lang === 'ID'
-                            ? 'Nama Pengirim'
-                            : 'Sender Name'}
-                        </span>
-                      </span>
-                    </div>
-                    <p className="font-serif text-sm sm:text-base font-extrabold text-stone-900">
-                      {effectiveMatchedGuest?.guestName || guestParamName}
-                    </p>
-                    {hasCustomGuestInstitution && (
-                      <p className="text-[11px] text-stone-600 italic">
-                        {guestRawInstitution}
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  <div>
-                    <label className="block text-[11px] font-bold text-stone-700 mb-1">
+                {/* Editable Sender Name (auto-prefilled for personal links, blank for group invites) */}
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-[11px] font-bold text-stone-700">
                       {lang === 'ID'
                         ? 'Nama Lengkap Pengirim *'
                         : 'Sender Full Name *'}
                     </label>
-                    <input
-                      type="text"
-                      value={giftSenderInput}
-                      onChange={(e) => {
-                        setGiftSenderInput(e.target.value);
-                        if (giftFormError) setGiftFormError('');
-                      }}
-                      placeholder={
-                        lang === 'ID'
-                          ? 'Ketik nama lengkap Anda...'
-                          : 'Enter your full name...'
-                      }
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-[#FAF8F5] text-xs font-semibold text-stone-900 focus:outline-none focus:border-[#D4AF37]"
-                    />
+                    {isGroupInvitation && (
+                      <span className="text-[10px] font-semibold text-[#9A742B] truncate max-w-[175px]">
+                        {lang === 'ID' ? 'Grup: ' : 'Group: '}
+                        {effectiveMatchedGuest?.guestName || guestParamName}
+                      </span>
+                    )}
                   </div>
-                )}
+                  <input
+                    type="text"
+                    value={giftSenderInput}
+                    onChange={(e) => {
+                      setGiftSenderInput(e.target.value);
+                      if (giftFormError) setGiftFormError('');
+                    }}
+                    placeholder={
+                      lang === 'ID'
+                        ? 'Ketik nama lengkap Anda...'
+                        : 'Enter your full name...'
+                    }
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-[#FAF8F5] text-xs font-semibold text-stone-900 focus:outline-none focus:border-[#D4AF37]"
+                  />
+                </div>
 
                 {/* Nominal / Gift Description Input + Quick Presets */}
                 <div>
@@ -9509,9 +9520,9 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                   </div>
                   <p className="text-[11px] text-emerald-700">
                     <span className="font-bold">
-                      {hasPersonalGuestHash
-                        ? effectiveMatchedGuest?.guestName || guestParamName
-                        : giftSenderInput}
+                      {giftSenderInput.trim() ||
+                        effectiveMatchedGuest?.guestName ||
+                        guestParamName}
                     </span>{' '}
                     &bull;{' '}
                     <span className="font-extrabold">{giftNominalInput}</span>
