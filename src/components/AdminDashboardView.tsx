@@ -2270,6 +2270,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   );
   const [isPreviewingMotionCurtain, setIsPreviewingMotionCurtain] =
     useState(false);
+  const [previewMotionPresetOverride, setPreviewMotionPresetOverride] =
+    useState<MotionStylePresetId | null>(null);
   const adminMainRef = useRef<HTMLElement | null>(null);
   useMotionAdminTabTransition(adminMainRef, activeTab);
 
@@ -16529,6 +16531,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                     playMotionSfx('whoosh', { volume: 0.2 });
                                     playMotionSfx('kilau', { volume: 0.16, delayMs: 420 });
                                   }
+                                  setPreviewMotionPresetOverride(null);
                                   setIsPreviewingMotionCurtain(true);
                                 }}
                                 className="px-2.5 py-1 rounded-lg border border-[#D4AF37]/50 bg-[#FAF3E3] hover:bg-[#F3E5C8] text-[#8B6914] text-[11px] font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed"
@@ -16562,48 +16565,85 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                 {MOTION_STYLE_PRESETS.map((preset) => {
                                   const isSelected = activeMotionPreset === preset.id;
                                   return (
-                                    <button
+                                    <div
                                       key={preset.id}
-                                      type="button"
-                                      onClick={async () => {
-                                        const nextSettings: WeddingSettings = {
-                                          ...state.settings,
-                                          ...settingsForm,
-                                          motionStylePreset: preset.id,
-                                          updatedBy: adminUser.username,
-                                        };
-                                        await commitImmediateSettings(nextSettings);
-                                        if (isMotionSfxOn && preset.id !== 'OFF') {
-                                          playMotionSfx('klik', { volume: 0.16 });
-                                        }
-                                        showToast(
-                                          `Gaya MotionFormat diubah ke "${preset.label}" & tersimpan ke Cloud.`
-                                        );
-                                      }}
-                                      className={`p-2.5 rounded-xl border text-left transition-all ${
+                                      className={`p-2.5 rounded-xl border text-left transition-all flex flex-col justify-between gap-2 ${
                                         isSelected
                                           ? 'bg-[#FAF3E3] border-[#B68D40] ring-1 ring-[#D4AF37]/50 shadow-2xs'
                                           : 'bg-white border-stone-200 hover:border-[#D4AF37]/50 hover:bg-stone-50'
                                       }`}
                                     >
-                                      <div className="flex items-center justify-between gap-2 mb-1.5">
-                                        <span className="font-bold text-xs text-stone-900">
-                                          {preset.label}
-                                        </span>
-                                        <span className="flex items-center gap-1 shrink-0">
-                                          {preset.swatches.map((hex, sIdx) => (
-                                            <span
-                                              key={sIdx}
-                                              className="w-3 h-3 rounded-full border border-stone-300/80"
-                                              style={{ backgroundColor: hex }}
-                                            />
-                                          ))}
-                                        </span>
+                                      <div>
+                                        <div className="flex items-center justify-between gap-2 mb-1">
+                                          <span className="font-bold text-xs text-stone-900">
+                                            {preset.label}
+                                          </span>
+                                          <span className="flex items-center gap-1 shrink-0">
+                                            {preset.swatches.map((hex, sIdx) => (
+                                              <span
+                                                key={sIdx}
+                                                className="w-3 h-3 rounded-full border border-stone-300/80"
+                                                style={{ backgroundColor: hex }}
+                                              />
+                                            ))}
+                                          </span>
+                                        </div>
+                                        <p className="text-[11px] text-stone-600 leading-snug">
+                                          {preset.desc}
+                                        </p>
                                       </div>
-                                      <p className="text-[11px] text-stone-600 leading-snug">
-                                        {preset.desc}
-                                      </p>
-                                    </button>
+
+                                      <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-stone-200/60">
+                                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#9A742B]">
+                                          {preset.badge}
+                                        </span>
+                                        <div className="flex items-center gap-1.5">
+                                          {preset.id !== 'OFF' && (
+                                            <button
+                                              type="button"
+                                              disabled={isPreviewingMotionCurtain}
+                                              onClick={() => {
+                                                if (isMotionSfxOn) {
+                                                  playMotionSfx('whoosh', { volume: 0.2 });
+                                                  playMotionSfx('kilau', { volume: 0.16, delayMs: 420 });
+                                                }
+                                                setPreviewMotionPresetOverride(preset.id);
+                                                setIsPreviewingMotionCurtain(true);
+                                              }}
+                                              className="px-2 py-0.5 rounded-md border border-stone-200 bg-white hover:bg-[#FAF3E3] text-stone-700 hover:text-[#8B6914] text-[10px] font-bold transition-colors disabled:opacity-40"
+                                              title={`Pratinjau animasi ${preset.label}`}
+                                            >
+                                              ▶ Tes
+                                            </button>
+                                          )}
+                                          <button
+                                            type="button"
+                                            onClick={async () => {
+                                              const nextSettings: WeddingSettings = {
+                                                ...state.settings,
+                                                ...settingsForm,
+                                                motionStylePreset: preset.id,
+                                                updatedBy: adminUser.username,
+                                              };
+                                              await commitImmediateSettings(nextSettings);
+                                              if (isMotionSfxOn && preset.id !== 'OFF') {
+                                                playMotionSfx('klik', { volume: 0.16 });
+                                              }
+                                              showToast(
+                                                `Gaya MotionFormat diubah ke "${preset.label}" & tersimpan ke Cloud.`
+                                              );
+                                            }}
+                                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-colors ${
+                                              isSelected
+                                                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                                : 'bg-[#FAF3E3] border-[#D4AF37]/50 text-[#8B6914] hover:bg-[#F3E5C8]'
+                                            }`}
+                                          >
+                                            {isSelected ? 'Aktif' : 'Pilih'}
+                                          </button>
+                                        </div>
+                                      </div>
+                                    </div>
                                   );
                                 })}
                               </div>
@@ -31224,11 +31264,18 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       <MotionCurtainTransition
         active={isPreviewingMotionCurtain}
         archetype={settingsForm.themeLayoutArchetype || 'EDITORIAL_CLASSIC'}
-        preset={settingsForm.motionStylePreset || 'AUTO'}
+        preset={
+          previewMotionPresetOverride ||
+          settingsForm.motionStylePreset ||
+          'AUTO'
+        }
         coupleLabel={`${settingsForm.groomNickname || 'Agung'} & ${settingsForm.brideNickname || 'Selo'}`}
-        subtitleLabel="Pratinjau Transisi MotionFormat"
+        subtitleLabel="Pratinjau MotionFormat v3"
         onMidpoint={() => {}}
-        onComplete={() => setIsPreviewingMotionCurtain(false)}
+        onComplete={() => {
+          setIsPreviewingMotionCurtain(false);
+          setPreviewMotionPresetOverride(null);
+        }}
       />
     </div>
   );

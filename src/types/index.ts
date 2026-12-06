@@ -567,8 +567,11 @@ export interface WeddingSettings {
   motionStylePreset?:
     | 'AUTO'
     | 'ROYAL_GUNUNGAN'
-    | 'EDITORIAL_RIBBON'
+    | 'ROYAL_MANDALA'
+    | 'AMPLOP_KRIYA'
+    | 'BOTANICAL_SILK'
     | 'NIGHT_COLLAGE'
+    | 'EDITORIAL_RIBBON'
     | 'MINIMAL_SOFT'
     | 'OFF';
   motionSfxEnabled?: boolean;

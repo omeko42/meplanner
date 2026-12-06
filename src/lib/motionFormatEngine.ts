@@ -1,8 +1,9 @@
 /**
  * MotionFormat v3 Web Engine for MEPlan
  *
- * Adapted from Motion Format v3.0.0 (`core.html`, `12-transisi.html`, `wayang/scene.html`, `kertas-malam.md`)
- * into a lightweight, deterministic, mobile-first TypeScript engine for Next.js + React + GSAP.
+ * Adapted from Motion Format v3.0.0 (`core.html`, `12-transisi.html`, `wayang/scene.html`,
+ * `kertas-malam.md`, `boneka-kertas.md`) into a lightweight, deterministic, mobile-first
+ * TypeScript engine for Next.js + React + GSAP.
  */
 
 export type MotionArchetypeKey =
@@ -16,8 +17,11 @@ export type MotionArchetypeKey =
 export type MotionStylePresetId =
   | 'AUTO'
   | 'ROYAL_GUNUNGAN'
-  | 'EDITORIAL_RIBBON'
+  | 'ROYAL_MANDALA'
+  | 'AMPLOP_KRIYA'
+  | 'BOTANICAL_SILK'
   | 'NIGHT_COLLAGE'
+  | 'EDITORIAL_RIBBON'
   | 'MINIMAL_SOFT'
   | 'OFF';
 
@@ -36,42 +40,63 @@ export const MOTION_STYLE_PRESETS: MotionStylePresetMeta[] = [
     id: 'AUTO',
     label: 'Otomatis Tema',
     badge: 'Adaptif',
-    desc: 'Mengikuti karakter arketipe tema undangan yang aktif secara otomatis.',
+    desc: 'Menyesuaikan engine animasi secara otomatis dengan tema undangan yang aktif.',
     swatches: ['#1C140D', '#C5A059', '#FAF3E3'],
   },
   {
     id: 'ROYAL_GUNUNGAN',
     label: 'Royal Gunungan',
-    badge: 'Wayang Emas',
-    desc: 'Tirai 3 pita Kraton + siluet Gunungan emas & debu blencong hangat.',
+    badge: 'Wayang 3D',
+    desc: '2 Gunungan Kayon prosedural berputar 3D (sunggingan + lubang tatahan tembus blencong) & bingkai Parang.',
     swatches: ['#2A0D09', '#D4AF37', '#F9EBC8'],
   },
   {
-    id: 'EDITORIAL_RIBBON',
-    label: 'Editorial Pita',
-    badge: 'Modern',
-    desc: 'Sapuan 3 pita diagonal obsidian-emas modern tanpa ornamen wayang.',
-    swatches: ['#18181B', '#C5A059', '#F5F0E6'],
+    id: 'ROYAL_MANDALA',
+    label: 'Mandala Surya',
+    badge: 'Iris Emas',
+    desc: 'Roda Surya Majapahit & teratai emas bertatah berputar berlawanan arah dengan pancaran sinar emas.',
+    swatches: ['#1A1109', '#F2C95A', '#8E1F17'],
+  },
+  {
+    id: 'AMPLOP_KRIYA',
+    label: 'Amplop & Segel',
+    badge: 'Kriya Kertas',
+    desc: 'Amplop kertas bertekstur dengan segel lilin emas monogram terbuka 3D disertai taburan foil emas.',
+    swatches: ['#F3E7CF', '#A3271C', '#D4AF37'],
+  },
+  {
+    id: 'BOTANICAL_SILK',
+    label: 'Taman Sakura',
+    badge: 'Kelopak 3D',
+    desc: 'Ranting sakura & zaitun berayun lembut ditiup angin, kelopak melayang 3D & berkas cahaya matahari.',
+    swatches: ['#233D2C', '#F4B8C4', '#F8F4EC'],
   },
   {
     id: 'NIGHT_COLLAGE',
     label: 'Kertas Malam',
-    badge: 'Sinematik',
-    desc: 'Palet biru malam & bintang emas ala kolase kertas malam MotionFormat.',
-    swatches: ['#0E152B', '#E8C167', '#1E3158'],
+    badge: 'Stop-Motion',
+    desc: '3 lapis bukit kertas bertepi sobek (serat putih), bulan sabit & bintang kertas boil 8fps + bintang jatuh.',
+    swatches: ['#0E152B', '#FFD45C', '#2E3762'],
+  },
+  {
+    id: 'EDITORIAL_RIBBON',
+    label: 'Editorial Pita',
+    badge: 'Luxury',
+    desc: 'Sapuan 3 pita sutra diagonal + kilau specular lens-flare emas & garis rambut modern.',
+    swatches: ['#18181B', '#C5A059', '#F5F0E6'],
   },
   {
     id: 'MINIMAL_SOFT',
     label: 'Minimal Halus',
     badge: 'Lembut',
-    desc: 'Transisi tirai gading lembut & partikel super tipis, sangat tenang.',
+    desc: 'Tirai cahaya gading lembut & bokeh emas tipis — sangat tenang dan bersih.',
     swatches: ['#FFFDF9', '#E7DCC8', '#C5A059'],
   },
   {
     id: 'OFF',
     label: 'Nonaktif',
     badge: 'Statis',
-    desc: 'Matikan tirai transisi, partikel, dan animasi scroll (langsung tampil).',
+    desc: 'Matikan semua tirai transisi, partikel, divider animasi, dan efek scroll.',
     swatches: ['#F5F5F4', '#D6D3D1', '#A8A29E'],
   },
 ];
@@ -145,20 +170,21 @@ export function prefersReducedMotion(): boolean {
 /* 3. Archetype & Preset-Aware MotionFormat Color & Style Palette             */
 /* -------------------------------------------------------------------------- */
 
+export type MotionCrestVariant =
+  | 'gunungan'
+  | 'mandala'
+  | 'envelope'
+  | 'botanical'
+  | 'stars'
+  | 'monogram';
+
 export interface MotionPalette {
-  /** 3 diagonal ribbons (ported from 12-transisi.html): [frontMain, midAccent, backHighlight] */
   ribbons: [string, string, string];
-  /** Ambient canvas dust colors */
   dustColors: string[];
-  /** Warm ambient shimmer center glow (RGBA) */
   glowRgba: string;
-  /** Subtle crest text/border color during curtain sweep */
   crestGold: string;
-  /** Crest emblem style */
-  crestVariant: 'gunungan' | 'monogram' | 'stars';
-  /** Transition choreography mode */
+  crestVariant: MotionCrestVariant;
   transitionMode: 'ribbons' | 'soft_veil' | 'none';
-  /** Subtle procedural film grain opacity (0..0.055) */
   grainOpacity: number;
 }
 
@@ -190,27 +216,63 @@ export function resolveMotionPalette(
     };
   }
 
-  if (preset === 'EDITORIAL_RIBBON') {
+  if (preset === 'ROYAL_MANDALA') {
     return {
-      ribbons: ['#18181B', '#C5A059', '#F5F0E6'],
-      dustColors: ['#E7DCC8', '#D4AF37', '#C5A059', '#FFFDF9'],
-      glowRgba: 'rgba(197, 160, 89, 0.12)',
-      crestGold: '#FAF3E3',
-      crestVariant: 'monogram',
+      ribbons: ['#1A1109', '#F2C95A', '#8E1F17'],
+      dustColors: ['#FFF1BE', '#F2C95A', '#D4AF37', '#F7906A'],
+      glowRgba: 'rgba(242, 201, 90, 0.2)',
+      crestGold: '#FFF1BE',
+      crestVariant: 'mandala',
       transitionMode: 'ribbons',
-      grainOpacity: 0.035,
+      grainOpacity: 0.042,
+    };
+  }
+
+  if (preset === 'AMPLOP_KRIYA') {
+    return {
+      ribbons: ['#F3E7CF', '#A3271C', '#D4AF37'],
+      dustColors: ['#D4AF37', '#F2C95A', '#FFF1BE', '#C8773A'],
+      glowRgba: 'rgba(212, 175, 55, 0.16)',
+      crestGold: '#FFF6E0',
+      crestVariant: 'envelope',
+      transitionMode: 'ribbons',
+      grainOpacity: 0.05,
+    };
+  }
+
+  if (preset === 'BOTANICAL_SILK') {
+    return {
+      ribbons: ['#1E3727', '#86A789', '#F9EFEF'],
+      dustColors: ['#FAD4DC', '#F4B8C4', '#FFF1BE', '#B6D3B9'],
+      glowRgba: 'rgba(244, 184, 196, 0.16)',
+      crestGold: '#FFF9F0',
+      crestVariant: 'botanical',
+      transitionMode: 'ribbons',
+      grainOpacity: 0.032,
     };
   }
 
   if (preset === 'NIGHT_COLLAGE') {
     return {
-      ribbons: ['#0E152B', '#E8C167', '#1E3158'],
-      dustColors: ['#FFF4C2', '#E8C167', '#9CC2FF', '#FDE68A'],
-      glowRgba: 'rgba(232, 193, 103, 0.16)',
+      ribbons: ['#0E152B', '#FFD45C', '#1E3158'],
+      dustColors: ['#FFF4C2', '#FFD45C', '#9CC2FF', '#FDE68A'],
+      glowRgba: 'rgba(255, 212, 92, 0.16)',
       crestGold: '#FFF4C2',
       crestVariant: 'stars',
       transitionMode: 'ribbons',
-      grainOpacity: 0.042,
+      grainOpacity: 0.045,
+    };
+  }
+
+  if (preset === 'EDITORIAL_RIBBON') {
+    return {
+      ribbons: ['#18181B', '#C5A059', '#F5F0E6'],
+      dustColors: ['#E7DCC8', '#D4AF37', '#C5A059', '#FFFDF9'],
+      glowRgba: 'rgba(197, 160, 89, 0.13)',
+      crestGold: '#FAF3E3',
+      crestVariant: 'monogram',
+      transitionMode: 'ribbons',
+      grainOpacity: 0.035,
     };
   }
 
@@ -226,13 +288,13 @@ export function resolveMotionPalette(
     };
   }
 
-  // AUTO: tailor naturally to active layout archetype
+  // AUTO: assign each MEPlan layout archetype its most iconic MotionFormat art engine!
   switch (archetype) {
     case 'NUSANTARA_HERITAGE':
       return {
         ribbons: ['#2A0D09', '#C8922A', '#F9EBC8'],
         dustColors: ['#FFF1BE', '#F2C95A', '#C8922A', '#E6B95E'],
-        glowRgba: 'rgba(242, 201, 90, 0.16)',
+        glowRgba: 'rgba(242, 201, 90, 0.17)',
         crestGold: '#FFF1BE',
         crestVariant: 'gunungan',
         transitionMode: 'ribbons',
@@ -240,44 +302,44 @@ export function resolveMotionPalette(
       };
     case 'BOTANICAL_AIRY':
       return {
-        ribbons: ['#233D2C', '#86A789', '#F4F8F4'],
-        dustColors: ['#C5A059', '#9DC08B', '#E9F2E8', '#D4AF37'],
-        glowRgba: 'rgba(134, 167, 137, 0.12)',
-        crestGold: '#F4F8F4',
-        crestVariant: 'monogram',
+        ribbons: ['#1E3727', '#86A789', '#F9EFEF'],
+        dustColors: ['#FAD4DC', '#F4B8C4', '#FFF1BE', '#B6D3B9'],
+        glowRgba: 'rgba(244, 184, 196, 0.15)',
+        crestGold: '#FFF9F0',
+        crestVariant: 'botanical',
         transitionMode: 'ribbons',
-        grainOpacity: 0.03,
+        grainOpacity: 0.032,
       };
     case 'POLAROID_MAGAZINE':
       return {
-        ribbons: ['#262320', '#C5A059', '#F7F3EE'],
-        dustColors: ['#D4AF37', '#E7DCC8', '#B68D40', '#FFFDF9'],
-        glowRgba: 'rgba(197, 160, 89, 0.11)',
-        crestGold: '#FAF3E3',
-        crestVariant: 'monogram',
+        ribbons: ['#F3E7CF', '#A3271C', '#D4AF37'],
+        dustColors: ['#D4AF37', '#F2C95A', '#FFF1BE', '#C8773A'],
+        glowRgba: 'rgba(212, 175, 55, 0.14)',
+        crestGold: '#FFF6E0',
+        crestVariant: 'envelope',
         transitionMode: 'ribbons',
-        grainOpacity: 0.04,
+        grainOpacity: 0.045,
       };
     case 'MODERN_BENTO':
       return {
-        ribbons: ['#1C1917', '#B68D40', '#FAF8F5'],
+        ribbons: ['#18181B', '#C5A059', '#FAF8F5'],
         dustColors: ['#D4AF37', '#C5A059', '#E7DCC8'],
-        glowRgba: 'rgba(182, 141, 64, 0.09)',
+        glowRgba: 'rgba(182, 141, 64, 0.11)',
         crestGold: '#FAF3E3',
         crestVariant: 'monogram',
         transitionMode: 'ribbons',
-        grainOpacity: 0.025,
+        grainOpacity: 0.028,
       };
     case 'EDITORIAL_CLASSIC':
     default:
       return {
-        ribbons: ['#1C140D', '#C5A059', '#FAF3E3'],
-        dustColors: ['#FFF1BE', '#D4AF37', '#C5A059', '#FAF3E3'],
-        glowRgba: 'rgba(212, 175, 55, 0.14)',
+        ribbons: ['#2A0D09', '#C8922A', '#F9EBC8'],
+        dustColors: ['#FFF1BE', '#F2C95A', '#C8922A', '#E6B95E'],
+        glowRgba: 'rgba(242, 201, 90, 0.16)',
         crestGold: '#FFF1BE',
         crestVariant: 'gunungan',
         transitionMode: 'ribbons',
-        grainOpacity: 0.038,
+        grainOpacity: 0.042,
       };
   }
 }

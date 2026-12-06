@@ -760,3 +760,560 @@ export function drawTornPaperLayer(
   c.fill();
   c.restore();
 }
+
+/* ========================================================================== */
+/* 3. SURYA MAJAPAHIT / ROYAL MANDALA ENGINE (Sunggingan + Tatahan Iris)      */
+/* ========================================================================== */
+
+let cachedMandala: {
+  outerRing: CachedSprite;
+  innerLotus: CachedSprite;
+} | null = null;
+
+export function getMandalaSprites(): {
+  outerRing: CachedSprite;
+  innerLotus: CachedSprite;
+} | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedMandala) return cachedMandala;
+
+  const P = P_WAYANG;
+  const outerRing = buildSprite(
+    900,
+    900,
+    450,
+    450,
+    (c) => {
+      // 16 alternating Surya Majapahit sun flames + lotus petals
+      for (let i = 0; i < 16; i++) {
+        c.save();
+        c.rotate((i * TAU) / 16);
+        const isMajor = i % 2 === 0;
+        const len = isMajor ? 415 : 355;
+        c.fillStyle = sungLin(
+          c,
+          0,
+          -140,
+          0,
+          -len,
+          isMajor
+            ? [P.emas[2], P.emas[1], P.emas[0], '#FFFDF5']
+            : [P.merah[3], P.merah[1], P.emas[1], P.emas[0]]
+        );
+        c.beginPath();
+        c.moveTo(0, -len);
+        c.bezierCurveTo(38, -len * 0.72, 54, -220, 26, -150);
+        c.lineTo(-26, -150);
+        c.bezierCurveTo(-54, -220, -38, -len * 0.72, 0, -len);
+        c.closePath();
+        c.fill();
+        c.strokeStyle = P.tinta;
+        c.lineWidth = 3.2;
+        c.stroke();
+        c.restore();
+      }
+
+      // Main ring plate
+      c.fillStyle = sungRad(c, 0, 0, 110, 275, [
+        '#2B1209',
+        P.merah[2],
+        P.emas[2],
+        P.emas[0],
+      ]);
+      bulat(c, 0, 0, 265);
+      c.strokeStyle = P.tinta;
+      c.lineWidth = 4;
+      c.beginPath();
+      c.arc(0, 0, 265, 0, TAU);
+      c.stroke();
+
+      // Genuine tatahan circular perforations around outer wheel
+      tatah(c, () => {
+        for (let i = 0; i < 32; i++) {
+          const a = (i * TAU) / 32;
+          bulat(c, Math.cos(a) * 238, Math.sin(a) * 238, 6.2);
+        }
+        for (let i = 0; i < 16; i++) {
+          const a = (i * TAU) / 16;
+          biji(c, Math.cos(a) * 305, Math.sin(a) * 305, 11, 5, a);
+        }
+        bulat(c, 0, 0, 126);
+      });
+    },
+    0.85
+  );
+
+  const innerLotus = buildSprite(
+    520,
+    520,
+    260,
+    260,
+    (c) => {
+      for (let i = 0; i < 12; i++) {
+        c.save();
+        c.rotate((i * TAU) / 12);
+        c.fillStyle = sungLin(c, 0, -40, 0, -220, [
+          P.emas[3],
+          P.emas[1],
+          P.emas[0],
+        ]);
+        c.beginPath();
+        c.moveTo(0, -220);
+        c.quadraticCurveTo(44, -145, 22, -62);
+        c.lineTo(-22, -62);
+        c.quadraticCurveTo(-44, -145, 0, -220);
+        c.closePath();
+        c.fill();
+        c.strokeStyle = P.tinta;
+        c.lineWidth = 3;
+        c.stroke();
+        c.restore();
+      }
+      c.fillStyle = sungRad(c, 0, 0, 10, 92, [P.emas[0], P.emas[1], P.merah[1]]);
+      bulat(c, 0, 0, 88);
+      tatah(c, () => {
+        for (let i = 0; i < 12; i++) {
+          const a = (i * TAU) / 12;
+          bulat(c, Math.cos(a) * 145, Math.sin(a) * 145, 6);
+        }
+        bulat(c, 0, 0, 38);
+      });
+    },
+    0.9
+  );
+
+  cachedMandala = { outerRing, innerLotus };
+  return cachedMandala;
+}
+
+export function drawSuryaMandala(
+  c: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale: number,
+  rotOuter: number,
+  rotInner: number,
+  alpha = 1
+) {
+  const sprites = getMandalaSprites();
+  if (!sprites) return;
+  c.save();
+  c.globalAlpha = alpha;
+  c.translate(cx, cy);
+  c.save();
+  c.rotate(rotOuter);
+  c.scale(scale, scale);
+  c.drawImage(
+    sprites.outerRing.canvas,
+    -sprites.outerRing.ox,
+    -sprites.outerRing.oy,
+    sprites.outerRing.w,
+    sprites.outerRing.h
+  );
+  c.restore();
+
+  c.save();
+  c.rotate(rotInner);
+  c.scale(scale * 0.96, scale * 0.96);
+  c.drawImage(
+    sprites.innerLotus.canvas,
+    -sprites.innerLotus.ox,
+    -sprites.innerLotus.oy,
+    sprites.innerLotus.w,
+    sprites.innerLotus.h
+  );
+  c.restore();
+  c.restore();
+}
+
+/* ========================================================================== */
+/* 4. AMPLOP & SEGEL LILIN (TACTILE PAPER-CRAFT ENVELOPE OPENING)             */
+/* ========================================================================== */
+
+export function drawEnvelopeCurtainStage(
+  c: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  t: number,
+  dur: number,
+  monogramText: string
+) {
+  const inK = 1 - Math.pow(1 - Math.max(0, Math.min(1, t / 0.65)), 3);
+  const flapK = Math.max(0, Math.min(1, (t - 0.58) / 0.58));
+  const flapEase = flapK < 0.5 ? 4 * flapK * flapK * flapK : 1 - Math.pow(-2 * flapK + 2, 3) / 2;
+  const outK = Math.max(0, Math.min(1, (t - 1.52) / (dur - 1.52)));
+  const outEase = outK * outK * (3 - 2 * outK);
+
+  const bgAlpha = Math.min(inK, 1 - outEase);
+  if (bgAlpha <= 0.005) return;
+
+  // Warm kraft paper vignette stage
+  c.save();
+  c.globalAlpha = bgAlpha;
+  const bg = c.createRadialGradient(W * 0.5, H * 0.48, 40, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+  bg.addColorStop(0, '#3D2719');
+  bg.addColorStop(0.55, '#24160D');
+  bg.addColorStop(1, '#120A06');
+  c.fillStyle = bg;
+  c.fillRect(0, 0, W, H);
+  c.restore();
+
+  // Envelope dimensions
+  const envW = Math.min(W * 0.84, 560);
+  const envH = Math.min(H * 0.44, 340);
+  const cx = W * 0.5;
+  const cy = H * 0.52 + (1 - inK) * 140 + outEase * (H * 0.58);
+  const left = cx - envW * 0.5;
+  const top = cy - envH * 0.5;
+  const boil = paperBoil(t, 44, 0.55);
+
+  c.save();
+  c.globalAlpha = Math.min(1, bgAlpha * 1.15);
+  c.translate(boil.dx, boil.dy);
+
+  // Back interior of envelope
+  c.shadowColor = 'rgba(0, 0, 0, 0.55)';
+  c.shadowBlur = 32;
+  c.shadowOffsetY = 18;
+  c.fillStyle = '#E5D3B3';
+  c.beginPath();
+  c.roundRect(left, top, envW, envH, 14);
+  c.fill();
+  c.shadowColor = 'transparent';
+
+  // Inner golden invitation card peeking & rising out once flap opens!
+  const cardLift = Math.max(0, Math.min(1, (t - 0.85) / 0.55));
+  const cardLiftEase = 1 - Math.pow(1 - cardLift, 3);
+  if (cardLiftEase > 0.01) {
+    const cardY = top + 16 - cardLiftEase * (envH * 0.52);
+    c.save();
+    c.fillStyle = '#FFFDF9';
+    c.strokeStyle = '#D4AF37';
+    c.lineWidth = 2.5;
+    c.beginPath();
+    c.roundRect(left + 18, cardY, envW - 36, envH * 0.86, 10);
+    c.fill();
+    c.stroke();
+
+    // Inner filigree border on rising card
+    c.strokeStyle = 'rgba(212, 175, 55, 0.55)';
+    c.lineWidth = 1;
+    c.strokeRect(left + 28, cardY + 10, envW - 56, envH * 0.86 - 20);
+
+    // Radiant golden aura bursting out of open envelope
+    const glow = c.createRadialGradient(cx, top, 10, cx, top, envW * 0.6);
+    glow.addColorStop(0, `rgba(255, 232, 160, ${0.5 * cardLiftEase})`);
+    glow.addColorStop(1, 'rgba(255, 232, 160, 0)');
+    c.fillStyle = glow;
+    c.fillRect(left - 60, top - 140, envW + 120, 220);
+    c.restore();
+  }
+
+  // Front envelope pockets (left, right, bottom folds with ivory torn paper highlight)
+  c.fillStyle = '#F3E7CF';
+  c.beginPath();
+  c.moveTo(left, top);
+  c.lineTo(cx, cy + 12);
+  c.lineTo(left, top + envH);
+  c.closePath();
+  c.fill();
+
+  c.fillStyle = '#EFE0C4';
+  c.beginPath();
+  c.moveTo(left + envW, top);
+  c.lineTo(cx, cy + 12);
+  c.lineTo(left + envW, top + envH);
+  c.closePath();
+  c.fill();
+
+  c.fillStyle = '#FAF2E1';
+  c.beginPath();
+  c.moveTo(left, top + envH);
+  c.lineTo(cx, cy - 14);
+  c.lineTo(left + envW, top + envH);
+  c.closePath();
+  c.fill();
+
+  // Subtle gold fold lines
+  c.strokeStyle = 'rgba(182, 141, 64, 0.35)';
+  c.lineWidth = 1.4;
+  c.beginPath();
+  c.moveTo(left, top + envH);
+  c.lineTo(cx, cy - 14);
+  c.lineTo(left + envW, top + envH);
+  c.stroke();
+
+  // Top triangular flap folding UP in 3D perspective (cos scaleY from +1 to -0.88)
+  const flapScaleY = 1 - flapEase * 1.88;
+  c.save();
+  c.translate(cx, top);
+  c.scale(1, flapScaleY);
+  c.fillStyle = flapScaleY >= 0 ? '#F7EDD9' : '#DFCAA5';
+  c.strokeStyle = '#FFF8EA';
+  c.lineWidth = 3;
+  c.beginPath();
+  c.moveTo(-envW * 0.5, 0);
+  c.lineTo(envW * 0.5, 0);
+  c.lineTo(0, envH * 0.58);
+  c.closePath();
+  c.fill();
+  c.stroke();
+  c.restore();
+
+  // Embossed Crimson & Gold Wax Seal (gleams & floats/dissolves as flap opens!)
+  const sealFade = 1 - Math.max(0, Math.min(1, (t - 0.52) / 0.32));
+  if (sealFade > 0.01) {
+    const sealR = Math.min(envW * 0.088, 42);
+    const sealY = top + envH * 0.52 - (1 - sealFade) * 28;
+    const sealScale = 1 + (1 - sealFade) * 0.25;
+
+    c.save();
+    c.globalAlpha = sealFade * bgAlpha;
+    c.translate(cx, sealY);
+    c.scale(sealScale, sealScale);
+
+    // Organic melted wax rim
+    c.shadowColor = 'rgba(20, 8, 4, 0.45)';
+    c.shadowBlur = 12;
+    c.shadowOffsetY = 5;
+    c.fillStyle = sungRad(c, -8, -8, 6, sealR, ['#D8472D', '#A3271C', '#6B130D']);
+    c.beginPath();
+    for (let i = 0; i <= 24; i++) {
+      const a = (i / 24) * TAU;
+      const rr = sealR * (0.94 + 0.08 * Math.sin(a * 5 + 0.6));
+      const x = Math.cos(a) * rr;
+      const y = Math.sin(a) * rr;
+      if (i === 0) c.moveTo(x, y);
+      else c.lineTo(x, y);
+    }
+    c.closePath();
+    c.fill();
+    c.shadowColor = 'transparent';
+
+    // Gold inner seal ring + monogram
+    c.strokeStyle = '#F2C95A';
+    c.lineWidth = 2.4;
+    c.beginPath();
+    c.arc(0, 0, sealR * 0.72, 0, TAU);
+    c.stroke();
+
+    c.fillStyle = '#FFF1BE';
+    c.font = `italic 700 ${Math.round(sealR * 0.62)}px Georgia, serif`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(monogramText, 0, 2);
+    c.restore();
+  }
+
+  c.restore();
+}
+
+/* ========================================================================== */
+/* 5. BOTANICAL SILK & 3D TUMBLING SAKURA PETALS ENGINE                       */
+/* ========================================================================== */
+
+export function drawSakuraPetal3D(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  rotZ: number,
+  tumblePhase: number,
+  color: string,
+  alpha: number
+) {
+  const tilt = 0.32 + 0.68 * Math.abs(Math.cos(tumblePhase));
+  c.save();
+  c.globalAlpha = alpha;
+  c.translate(x, y);
+  c.rotate(rotZ);
+  c.scale(1, tilt);
+  c.fillStyle = color;
+  c.beginPath();
+  c.moveTo(0, -size);
+  c.bezierCurveTo(size * 0.85, -size * 0.65, size * 0.75, size * 0.6, 0, size);
+  c.bezierCurveTo(-size * 0.75, size * 0.6, -size * 0.85, -size * 0.65, 0, -size);
+  c.closePath();
+  c.fill();
+  // Soft inner petal highlight
+  c.fillStyle = 'rgba(255,255,255,0.38)';
+  c.beginPath();
+  c.ellipse(-size * 0.16, -size * 0.15, size * 0.18, size * 0.42, -0.25, 0, TAU);
+  c.fill();
+  c.restore();
+}
+
+export function drawBotanicalBranch(
+  c: CanvasRenderingContext2D,
+  startX: number,
+  startY: number,
+  dir: 1 | -1,
+  len: number,
+  t: number,
+  seed: number,
+  alpha = 1
+) {
+  const sway = nz(t * 0.9, seed) * 0.06;
+  c.save();
+  c.globalAlpha = alpha;
+  c.translate(startX, startY);
+  c.rotate(sway);
+
+  // Curved olive/sakura woody stem
+  c.strokeStyle = '#5D4738';
+  c.lineWidth = 4;
+  c.lineCap = 'round';
+  c.beginPath();
+  c.moveTo(0, 0);
+  c.quadraticCurveTo(dir * len * 0.45, len * 0.18, dir * len, len * 0.08);
+  c.stroke();
+
+  // Layered leaves & sakura blossoms along the branch
+  for (let i = 1; i <= 7; i++) {
+    const k = i / 7;
+    const bx = dir * len * k;
+    const by = len * (0.18 * 2 * k * (1 - k) + 0.08 * k * k);
+    const side = i % 2 === 0 ? 1 : -1;
+    const leafSway = Math.sin(t * 2.2 + i + seed) * 0.08;
+
+    c.save();
+    c.translate(bx, by);
+    c.rotate(dir * side * 0.68 + leafSway);
+    c.fillStyle = i % 3 === 0 ? '#5D8768' : '#7BA484';
+    c.beginPath();
+    c.ellipse(dir * 16, 0, 18, 8, 0, 0, TAU);
+    c.fill();
+    c.restore();
+
+    if (i % 2 === 1) {
+      // 5-petal sakura bloom
+      c.save();
+      c.translate(bx, by - 4);
+      c.rotate(t * 0.25 + i);
+      for (let p = 0; p < 5; p++) {
+        c.save();
+        c.rotate((p * TAU) / 5);
+        c.fillStyle = p % 2 === 0 ? '#FCE4EC' : '#F8BBD0';
+        c.beginPath();
+        c.ellipse(0, -10, 5.5, 9, 0, 0, TAU);
+        c.fill();
+        c.restore();
+      }
+      c.fillStyle = '#F2C95A';
+      bulat(c, 0, 0, 3.8);
+      c.restore();
+    }
+  }
+  c.restore();
+}
+
+/* ========================================================================== */
+/* 6. CELEBRATION GOLD FOIL & PETAL BURST (RSVP / Gift / Check-In Delight!)   */
+/* ========================================================================== */
+
+export function launchCelebrationCanvasBurst(
+  colors: string[] = ['#FFF1BE', '#F2C95A', '#D4AF37', '#FAD4DC', '#C5A059']
+): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (
+    window.matchMedia &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    return;
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.setAttribute('aria-hidden', 'true');
+  canvas.style.cssText =
+    'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:160;';
+  document.body.appendChild(canvas);
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    canvas.remove();
+    return;
+  }
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const rand = rng(Date.now() & 0xffff);
+  const count = W < 640 ? 44 : 68;
+  const pieces = Array.from({ length: count }, (_, idx) => {
+    const angle = -Math.PI * 0.5 + (rand() - 0.5) * 1.45;
+    const speed = 340 + rand() * 520;
+    return {
+      x: W * (0.25 + rand() * 0.5),
+      y: H * 0.72,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 120,
+      size: 5 + rand() * 7,
+      rot: rand() * TAU,
+      vrot: (rand() - 0.5) * 9,
+      tumble: rand() * TAU,
+      vtumble: 4 + rand() * 7,
+      color: colors[idx % colors.length],
+      isFoil: idx % 2 === 0,
+    };
+  });
+
+  const start = performance.now();
+  const maxMs = 2300;
+  let last = start;
+
+  const step = (now: number) => {
+    const elapsed = now - start;
+    if (elapsed >= maxMs) {
+      canvas.remove();
+      return;
+    }
+    const dt = Math.min(0.04, (now - last) / 1000);
+    last = now;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const fade = elapsed > 1550 ? Math.max(0, 1 - (elapsed - 1550) / 750) : 1;
+
+    for (let i = 0; i < pieces.length; i++) {
+      const p = pieces[i];
+      p.vy += 680 * dt; // gravity
+      p.vx *= 0.985; // air drag
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.rot += p.vrot * dt;
+      p.tumble += p.vtumble * dt;
+
+      if (p.isFoil) {
+        const sx = 0.25 + 0.75 * Math.abs(Math.cos(p.tumble));
+        ctx.save();
+        ctx.globalAlpha = fade * 0.92;
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.scale(sx, 1);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.size * 0.5, -p.size * 0.35, p.size, p.size * 0.7);
+        ctx.restore();
+      } else {
+        drawSakuraPetal3D(
+          ctx,
+          p.x,
+          p.y,
+          p.size * 0.85,
+          p.rot,
+          p.tumble,
+          p.color,
+          fade * 0.92
+        );
+      }
+    }
+
+    window.requestAnimationFrame(step);
+  };
+
+  window.requestAnimationFrame(step);
+}
+

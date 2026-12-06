@@ -78,10 +78,13 @@ import {
   matchGuestWithinSingleClient,
 } from '@/lib/guestTokenHash';
 import { buildDynamicQrisPayload } from '@/lib/qrisDynamic';
-import { playMotionSfx } from '@/lib/motionFormatEngine';
+import { playMotionSfx, resolveMotionPalette } from '@/lib/motionFormatEngine';
+import { launchCelebrationCanvasBurst } from '@/lib/motionFormatArt';
 import {
   MotionAmbientCanvas,
   MotionCurtainTransition,
+  MotionScrollProgressBar,
+  MotionSectionArtDivider,
   MotionWords,
   useMotionCoverEntrance,
   useMotionSectionChoreography,
@@ -4130,6 +4133,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
         recordedOrderRef = data.orderRef;
         savedToCloud = Boolean(data.cloudSaved);
         playMotionSfx('ding', { volume: 0.18, muted: !motionSfxEnabled || isMusicMuted });
+        if (isMotionActive) {
+          launchCelebrationCanvasBurst(
+            resolveMotionPalette(layoutArchetype, motionStylePreset).dustColors
+          );
+        }
         if (giftRsvpChoice) {
           setRsvpStatus(giftRsvpChoice);
           if (giftRsvpChoice === 'Hadir') {
@@ -4278,6 +4286,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       });
       setRsvpSubmittedSuccess(true);
       playMotionSfx('ding', { volume: 0.18, muted: !motionSfxEnabled || isMusicMuted });
+      if (isMotionActive) {
+        launchCelebrationCanvasBurst(
+          resolveMotionPalette(layoutArchetype, motionStylePreset).dustColors
+        );
+      }
       setRsvpMessage('');
       setRsvpTurnstileToken('');
       setRsvpTurnstileResetKey((k) => k + 1);
@@ -4972,6 +4985,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       data-inv-archetype={layoutArchetype}
       className="min-h-screen relative bg-[#FFFDF9] text-stone-800 pt-14 sm:pt-16 pb-28 sm:pb-24 overflow-x-clip selection:bg-[#D4AF37]/25 selection:text-stone-900"
     >
+      <MotionScrollProgressBar preset={motionStylePreset} />
       <MotionAmbientCanvas
         archetype={layoutArchetype}
         preset={motionStylePreset}
@@ -6163,6 +6177,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       {/* SECTION: PROFIL MEMPELAI / HOST (ARCHETYPE-DISTINCT PROFILE CARDS) */}
       {settings.showCoupleSection !== false && (
         <section id="mempelai" className="relative z-10 py-10 sm:py-16 px-3 sm:px-4 max-w-5xl mx-auto">
+          <MotionSectionArtDivider archetype={layoutArchetype} preset={motionStylePreset} />
           <EditorialSectionHeader
             badge={
               eventType === 'WEDDING'
@@ -6545,6 +6560,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       {/* SECTION: JADWAL & LOKASI ACARA + INTEGRASI GOOGLE MAPS (SYMMETRICAL CARDS) */}
       {visibleEvents.length > 0 && (
         <section id="acara" className="relative z-10 py-10 sm:py-16 px-3 sm:px-4 max-w-5xl mx-auto">
+          <MotionSectionArtDivider archetype={layoutArchetype} preset={motionStylePreset} />
           <EditorialSectionHeader
             badge={lang === 'ID' ? 'Agenda & Waktu' : 'Date & Venue'}
             title={scheduleTitle}
@@ -6836,6 +6852,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       {/* SECTION: LOVE STORY & GALERI PREWEDDING (CONDITIONAL & SYMMETRICAL) */}
       {(showLoveStory || showGallery) && (
         <section id="galeri" className="relative z-10 py-10 sm:py-16 px-3 sm:px-4 max-w-5xl mx-auto">
+          <MotionSectionArtDivider archetype={layoutArchetype} preset={motionStylePreset} />
           <EditorialSectionHeader
             badge={lang === 'ID' ? 'Momen Berharga' : 'Precious Moments'}
             title={
@@ -7321,6 +7338,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       {/* SECTION: KONFIRMASI KEHADIRAN (RSVP) & BUKU TAMU REAL-TIME (100% SYMMETRICAL EQUAL-SIZE CARDS) */}
       {settings.showRsvpSection !== false && (
         <section id="rsvp" className="relative z-10 py-10 sm:py-16 px-3 sm:px-4 max-w-5xl mx-auto">
+          <MotionSectionArtDivider archetype={layoutArchetype} preset={motionStylePreset} />
           <EditorialSectionHeader
             badge={lang === 'ID' ? 'RSVP & Buku Tamu' : 'RSVP & Guestbook'}
             title={rsvpTitle}
@@ -7900,6 +7918,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       {/* SECTION: AMPLOP DIGITAL & TANDA KASIH (LUXURY PEARL & CHAMPAGNE GOLD LIGHT CARDS) */}
       {settings.showGiftSection !== false && (
         <section id="gift" className="relative z-10 py-10 sm:py-16 px-3 sm:px-4 max-w-5xl mx-auto">
+          <MotionSectionArtDivider archetype={layoutArchetype} preset={motionStylePreset} />
           <div id="amplop" className="scroll-mt-20" />
           <div
             className={`inv-reveal inv-reveal-up relative min-w-0 overflow-hidden rounded-3xl bg-[#FFFDF9]/95 backdrop-blur-xl p-5 sm:p-8 text-center shadow-[0_18px_50px_rgba(175,145,95,0.12)] ${
