@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import TurnstileWidget from '@/components/TurnstileWidget';
 import { TURNSTILE_PUBLIC_SITE_KEY } from '@/lib/turnstileClient';
 import {
@@ -2506,8 +2507,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
           profileSectionTitle:
             lang === 'ID' ? 'Profil Mempelai' : 'The Happy Couple',
           primaryRoleBadge:
-            settings.eventHostRoleLabel ||
-            (lang === 'ID' ? 'Mempelai Pria' : 'The Groom'),
+            lang === 'ID' ? 'Mempelai Pria' : 'The Groom',
           secondaryRoleBadge:
             lang === 'ID' ? 'Mempelai Wanita' : 'The Bride',
           scheduleTitle:
@@ -3268,10 +3268,10 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     } else {
       activeMainEvents.forEach((ev) => {
         const cleanTitle = (ev.title || '').trim() || (lang === 'ID' ? 'Acara Utama' : 'Main Event');
-        const dateTimePart = [ev.date, ev.time].filter(Boolean).join(' • ');
+        const shortDate = (ev.date || '').replace(/^[A-Za-zÀ-ÿ]+,\s*/i, '').trim();
         rawOptions.push({
           value: cleanTitle,
-          label: dateTimePart ? `${cleanTitle} (${dateTimePart})` : cleanTitle,
+          label: shortDate ? `${cleanTitle} • ${shortDate}` : cleanTitle,
         });
       });
     }
@@ -3496,10 +3496,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       if (ev.key !== 'Escape') return;
       if (activeGiftProceedModal) setActiveGiftProceedModal(null);
       if (showCheckInQrModal) setShowCheckInQrModal(false);
+      if (showQrisModal) setShowQrisModal(false);
     };
     window.addEventListener('keydown', onEsc);
     return () => window.removeEventListener('keydown', onEsc);
-  }, [activeGiftProceedModal, showCheckInQrModal]);
+  }, [activeGiftProceedModal, showCheckInQrModal, showQrisModal]);
 
   const handleSharePublicLink = async () => {
     const shareUrl =
@@ -7330,9 +7331,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                       className="w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-stone-200 text-stone-900 focus:border-[#C5A059] focus:outline-none"
                     >
                       <option value="" disabled>
-                        {lang === 'ID'
-                          ? '— Pilih Status Kehadiran —'
-                          : '— Select Attendance —'}
+                        {lang === 'ID' ? 'Pilih Status...' : 'Select Status...'}
                       </option>
                       <option value="Hadir">
                         {lang === 'ID' ? 'Hadir' : 'Will Attend'}
@@ -7452,7 +7451,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
               <div className="pt-4 mt-auto space-y-3">
                 {TURNSTILE_PUBLIC_SITE_KEY && !settings.disableRsvpSubmission && (
-                  <div className="space-y-1.5">
+                  <div className="space-y-1.5 relative z-0 isolate max-w-full overflow-x-auto">
                     <TurnstileWidget
                       siteKey={TURNSTILE_PUBLIC_SITE_KEY}
                       action="public_form"
@@ -8892,9 +8891,12 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       </nav>
 
       {/* MODAL: E-TICKET & QR CODE CHECK-IN KEHADIRAN (AUTO CHECK-IN ON SCAN) */}
-      {showCheckInQrModal && (
+      {showCheckInQrModal && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-label={lang === 'ID' ? 'E-Ticket & Check-In Kehadiran' : 'Guest Check-In QR Pass'}
+          className="fixed inset-0 z-[130] bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
           onClick={() => setShowCheckInQrModal(false)}
         >
           <div
@@ -9037,7 +9039,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
             )}
 
             {/* Action Buttons */}
-            <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
+            <div className="space-y-2 pt-1">
               {effectiveMatchedGuest?.attendanceStatus !== 'Hadir di Lokasi' &&
                 onCheckInGuest && (
                   <button
@@ -9058,63 +9060,66 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                           ? 'Mencatat Kehadiran...'
                           : 'Checking In...'
                         : lang === 'ID'
-                        ? '✓ Konfirmasi Check-In Hadir'
-                        : '✓ Confirm Check-In Now'}
+                        ? 'Konfirmasi Check-In Hadir'
+                        : 'Confirm Check-In Now'}
                     </span>
                   </button>
                 )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  const dataUrl = renderQRCodeToDataUrl({
-                    text: guestCheckInUrl,
-                    size: 512,
-                    colorDark: '#1c1917',
-                    colorLight: '#ffffff',
-                    correctLevel: 'M',
-                  });
-                  const a = document.createElement('a');
-                  a.href = dataUrl;
-                  a.download = `QR-CheckIn-${(
-                    effectiveMatchedGuest?.invitationCode ||
-                    resolvedGuestDisplayName ||
-                    'Tamu'
-                  ).replace(/[^a-zA-Z0-9_-]+/g, '-')}.png`;
-                  a.click();
-                }}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#FAF3E3] hover:bg-[#F3E5C8] border border-[#D4AF37]/50 text-[#8B6914] font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5 shrink-0" />
-                <span>{lang === 'ID' ? 'Unduh QR (PNG)' : 'Download QR'}</span>
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const dataUrl = renderQRCodeToDataUrl({
+                      text: guestCheckInUrl,
+                      size: 512,
+                      colorDark: '#1c1917',
+                      colorLight: '#ffffff',
+                      correctLevel: 'M',
+                    });
+                    const a = document.createElement('a');
+                    a.href = dataUrl;
+                    a.download = `QR-CheckIn-${(
+                      effectiveMatchedGuest?.invitationCode ||
+                      resolvedGuestDisplayName ||
+                      'Tamu'
+                    ).replace(/[^a-zA-Z0-9_-]+/g, '-')}.png`;
+                    a.click();
+                  }}
+                  className="w-full py-2.5 px-3 rounded-xl bg-[#FAF3E3] hover:bg-[#F3E5C8] border border-[#D4AF37]/50 text-[#8B6914] font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span>{lang === 'ID' ? 'Unduh QR' : 'Download QR'}</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setShowCheckInQrModal(false);
-                  if (!isOpened) {
-                    setIsOpened(true);
-                  }
-                }}
-                className="w-full py-2.5 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-              >
-                <span>
-                  {lang === 'ID' ? 'Buka Undangan Online →' : 'Open Online Invitation →'}
-                </span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCheckInQrModal(false);
+                    if (!isOpened) {
+                      setIsOpened(true);
+                    }
+                  }}
+                  className="w-full py-2.5 px-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+                >
+                  <span>
+                    {lang === 'ID' ? 'Buka Undangan →' : 'Open Invitation →'}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* INTERACTIVE 2-STEP GIFT / DIGITAL ENVELOPE PROCEED MODAL */}
-      {activeGiftProceedModal && (
+      {activeGiftProceedModal && typeof document !== 'undefined' && createPortal(
         <div
           role="dialog"
           aria-modal="true"
           aria-label={lang === 'ID' ? 'Konfirmasi Kado Digital' : 'Digital Gift Confirmation'}
-          className="fixed inset-0 z-[80] bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[130] bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setActiveGiftProceedModal(null)}
         >
           <div
@@ -9682,13 +9687,17 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
               </div>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* QRIS MODAL */}
-      {showQrisModal && (
+      {showQrisModal && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-50 bg-stone-900/55 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={lang === 'ID' ? 'QRIS Tanda Kasih' : 'QRIS Wedding Gift'}
+          className="fixed inset-0 z-[130] bg-stone-900/55 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setShowQrisModal(false)}
         >
           <div
@@ -9761,7 +9770,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* PHOTO LIGHTBOX MODAL */}
