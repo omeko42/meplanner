@@ -3206,9 +3206,6 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       ) {
         setRsvpStatus(effectiveMatchedGuest.rsvpStatus);
       }
-      if (effectiveMatchedGuest.sessionChoice) {
-        setRsvpSession(effectiveMatchedGuest.sessionChoice);
-      }
       if (effectiveMatchedGuest.wishes && !rsvpMessage) {
         setRsvpMessage(effectiveMatchedGuest.wishes);
       }
@@ -3248,39 +3245,28 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
   const sessionOptions = useMemo<{ value: string; label: string }[]>(() => {
     const rawOptions: { value: string; label: string }[] = [];
-    const allLabel =
-      lang === 'ID' ? 'Semua Rangkaian Acara' : 'All Event Sessions';
-    const onlySuffix = lang === 'ID' ? 'Saja' : 'Only';
+    const mainEvents = visibleEvents.filter((ev) => ev.highlight);
+    const activeMainEvents =
+      mainEvents.length > 0
+        ? mainEvents
+        : visibleEvents.length > 0
+          ? [visibleEvents[visibleEvents.length - 1]]
+          : [];
 
-    if (visibleEvents.length === 0) {
-      rawOptions.push({ value: 'Semua Sesi', label: allLabel });
-    } else if (visibleEvents.length === 1) {
-      rawOptions.push(
-        { value: visibleEvents[0].title, label: visibleEvents[0].title },
-        { value: 'Semua Sesi', label: allLabel }
-      );
+    if (activeMainEvents.length === 0) {
+      rawOptions.push({
+        value: 'Sesi Utama',
+        label: lang === 'ID' ? 'Acara Utama' : 'Main Event',
+      });
     } else {
-      const primaryPairTitle =
-        visibleEvents.length >= 3
-          ? `${visibleEvents[1].title} & ${visibleEvents[2].title}`
-          : `${visibleEvents[0].title} & ${visibleEvents[1].title}`;
-      rawOptions.push({ value: primaryPairTitle, label: primaryPairTitle });
-
-      visibleEvents.forEach((ev) => {
+      activeMainEvents.forEach((ev) => {
+        const cleanTitle = (ev.title || '').trim() || (lang === 'ID' ? 'Acara Utama' : 'Main Event');
+        const dateTimePart = [ev.date, ev.time].filter(Boolean).join(' • ');
         rawOptions.push({
-          value: `${ev.title} ${onlySuffix}`,
-          label: ev.date
-            ? `${ev.title} ${onlySuffix} (${ev.date})`
-            : `${ev.title} ${onlySuffix}`,
+          value: cleanTitle,
+          label: dateTimePart ? `${cleanTitle} (${dateTimePart})` : cleanTitle,
         });
       });
-
-      if (visibleEvents.length >= 3) {
-        const firstSecondPair = `${visibleEvents[0].title} & ${visibleEvents[1].title}`;
-        rawOptions.push({ value: firstSecondPair, label: firstSecondPair });
-      }
-
-      rawOptions.push({ value: 'Semua Sesi', label: allLabel });
     }
 
     const deduped: { value: string; label: string }[] = [];
@@ -3292,30 +3278,16 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       }
     }
 
-    if (
-      effectiveMatchedGuest?.sessionChoice &&
-      !seen.has(effectiveMatchedGuest.sessionChoice)
-    ) {
-      deduped.unshift({
-        value: effectiveMatchedGuest.sessionChoice,
-        label: effectiveMatchedGuest.sessionChoice,
-      });
-    }
-
     return deduped;
-  }, [visibleEvents, effectiveMatchedGuest, lang]);
+  }, [visibleEvents, lang]);
 
   useEffect(() => {
     if (sessionOptions.length === 0) return;
     const existsInOptions = sessionOptions.some((opt) => opt.value === rsvpSession);
     if (!existsInOptions) {
-      setRsvpSession(
-        effectiveMatchedGuest?.sessionChoice ||
-          sessionOptions[0]?.value ||
-          'Semua Sesi'
-      );
+      setRsvpSession(sessionOptions[0]?.value || 'Sesi Utama');
     }
-  }, [sessionOptions, rsvpSession, effectiveMatchedGuest]);
+  }, [sessionOptions, rsvpSession]);
 
   const emitAnalytics = (
     type: InvitationInteractionType,
@@ -7419,18 +7391,20 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     </label>
                     <span className="inline-flex items-center gap-1 shrink-0">
                       <span
-                        title={`Opsi kehadiran otomatis mengikuti ${visibleEvents.length} jadwal acara aktif di database`}
+                        title={
+                          lang === 'ID'
+                            ? 'Opsi sesi otomatis menampilkan acara utama (UTAMA) di Jadwal Acara'
+                            : 'Session options automatically show the primary event from the schedule'
+                        }
                         className="text-[10px] font-semibold text-[#9A742B] whitespace-nowrap truncate shrink-0"
                       >
-                        {lang === 'ID'
-                          ? `${visibleEvents.length} Sesi`
-                          : `${visibleEvents.length} Sessions`}
+                        {lang === 'ID' ? 'Sesi Utama' : 'Main Session'}
                       </span>
                       <InfoTooltip
                         text={
                           lang === 'ID'
-                            ? `Pilihan sesi kehadiran otomatis mengikuti ${visibleEvents.length} jadwal acara aktif.`
-                            : `Attendance session options automatically follow the ${visibleEvents.length} active schedule events.`
+                            ? 'Pilihan sesi kehadiran otomatis menampilkan acara utama (UTAMA) yang aktif pada Jadwal Acara.'
+                            : 'Attendance session options automatically show the active primary event from the schedule.'
                         }
                       />
                     </span>
@@ -7440,7 +7414,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     onChange={(e) =>
                       setRsvpSession(e.target.value as WeddingGuest['sessionChoice'])
                     }
-                    className="w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-stone-200 text-stone-900 focus:border-[#C5A059] focus:outline-none"
+                    disabled={rsvpStatus !== 'Hadir'}
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-stone-200 text-stone-900 focus:border-[#C5A059] focus:outline-none disabled:opacity-50"
                   >
                     {sessionOptions.map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -7491,8 +7466,12 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                 )}
                 <button
                   type="submit"
-                  disabled={isSubmittingRsvp || Boolean(settings.disableRsvpSubmission)}
-                  className="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-[#C5A059] via-[#D4AF37] to-[#B68D40] hover:from-[#B68D40] hover:to-[#9A742B] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all disabled:opacity-50"
+                  disabled={
+                    isSubmittingRsvp ||
+                    Boolean(settings.disableRsvpSubmission) ||
+                    !rsvpStatus
+                  }
+                  className="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-[#C5A059] via-[#D4AF37] to-[#B68D40] hover:from-[#B68D40] hover:to-[#9A742B] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Send className="w-4 h-4 shrink-0" />
                   <span className="truncate">
@@ -7504,6 +7483,10 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                       ? lang === 'ID'
                         ? 'Menyimpan Konfirmasi...'
                         : 'Submitting RSVP...'
+                      : !rsvpStatus
+                      ? lang === 'ID'
+                        ? 'Pilih Status Kehadiran Dulu'
+                        : 'Select Attendance Status First'
                       : lang === 'ID'
                       ? 'Kirim Konfirmasi & Ucapan'
                       : 'Send RSVP & Wishes'}
