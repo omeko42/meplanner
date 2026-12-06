@@ -2637,7 +2637,31 @@ function WeddingAppContent() {
               updatedBy: adminUser?.username || 'admin',
             } as WeddingGuest,
           ];
-      return { ...prev, guests: nextGuests };
+      const updatedGuestObj = exists
+        ? nextGuests.find((g) => g.id === guest.id)
+        : undefined;
+      const nextWishes = updatedGuestObj
+        ? prev.wishes.map((w) => {
+            const isSameGuest =
+              (w.guestId && w.guestId === updatedGuestObj.id) ||
+              (w.invitationCode &&
+                updatedGuestObj.invitationCode &&
+                w.invitationCode.toLowerCase() ===
+                  updatedGuestObj.invitationCode.toLowerCase());
+            if (!isSameGuest) return w;
+            const syncedRsvp = updatedGuestObj.rsvpStatus || w.rsvpStatus;
+            return {
+              ...w,
+              guestName: updatedGuestObj.guestName,
+              rsvpStatus: syncedRsvp,
+              pax:
+                syncedRsvp === 'Hadir'
+                  ? Number(updatedGuestObj.confirmedPax || updatedGuestObj.pax) || 1
+                  : 0,
+            };
+          })
+        : prev.wishes;
+      return { ...prev, guests: nextGuests, wishes: nextWishes };
     });
     appendAuditLog({
       actor: adminUser?.username || 'admin',
@@ -4171,7 +4195,31 @@ function WeddingAppContent() {
                         updatedBy: 'demo_manager',
                       } as WeddingGuest,
                     ];
-                return { ...prev, guests: nextGuests };
+                const updatedGuestObj = exists
+        ? nextGuests.find((g) => g.id === guest.id)
+        : undefined;
+      const nextWishes = updatedGuestObj
+        ? prev.wishes.map((w) => {
+            const isSameGuest =
+              (w.guestId && w.guestId === updatedGuestObj.id) ||
+              (w.invitationCode &&
+                updatedGuestObj.invitationCode &&
+                w.invitationCode.toLowerCase() ===
+                  updatedGuestObj.invitationCode.toLowerCase());
+            if (!isSameGuest) return w;
+            const syncedRsvp = updatedGuestObj.rsvpStatus || w.rsvpStatus;
+            return {
+              ...w,
+              guestName: updatedGuestObj.guestName,
+              rsvpStatus: syncedRsvp,
+              pax:
+                syncedRsvp === 'Hadir'
+                  ? Number(updatedGuestObj.confirmedPax || updatedGuestObj.pax) || 1
+                  : 0,
+            };
+          })
+        : prev.wishes;
+      return { ...prev, guests: nextGuests, wishes: nextWishes };
               });
             }}
             onDeleteGuest={async (id) => {

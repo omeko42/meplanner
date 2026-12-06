@@ -2781,6 +2781,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
   const [giftSenderInput, setGiftSenderInput] = useState<string>('');
   const [giftNominalInput, setGiftNominalInput] = useState<string>('');
   const [giftRsvpChoice, setGiftRsvpChoice] = useState<RsvpStatus | ''>('');
+  const [giftPaxInput, setGiftPaxInput] = useState<number>(1);
+  const [giftSessionInput, setGiftSessionInput] = useState<string>('');
   const [giftNoteInput, setGiftNoteInput] = useState<string>('');
   const [giftFormError, setGiftFormError] = useState<string>('');
   const [isSubmittingGiftRecord, setIsSubmittingGiftRecord] = useState(false);
@@ -3967,6 +3969,10 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
         ? effectiveMatchedGuest.rsvpStatus
         : ''
     );
+    setGiftPaxInput(
+      Math.max(1, Number(effectiveMatchedGuest?.confirmedPax || effectiveMatchedGuest?.pax) || 1)
+    );
+    setGiftSessionInput(sessionOptions[0]?.value || rsvpSession || 'Resepsi');
     setGiftNoteInput('');
     setGiftFormError('');
     setActiveGiftOrderRef('');
@@ -4072,6 +4078,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                   : 'IDR',
           note: giftNoteInput.trim() || undefined,
           rsvpStatus: giftRsvpChoice || undefined,
+          pax: giftRsvpChoice === 'Hadir' ? Math.max(1, Number(giftPaxInput) || 1) : undefined,
+          sessionChoice: giftRsvpChoice === 'Hadir' ? giftSessionInput || undefined : undefined,
         }),
       });
       const data = (await res.json().catch(() => null)) as {
@@ -4084,6 +4092,9 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
         savedToCloud = Boolean(data.cloudSaved);
         if (giftRsvpChoice) {
           setRsvpStatus(giftRsvpChoice);
+          if (giftRsvpChoice === 'Hadir') {
+            setRsvpPax(Math.max(1, Number(giftPaxInput) || 1));
+          }
         }
       }
     } catch {
@@ -4246,24 +4257,50 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
   const publicVisibleWishes = useMemo(() => {
     const autoHide = settings.autoHideFlaggedWishes !== false;
-    return wishes.filter((w) => {
-      const msg = (w.message || '').trim();
-      if (!msg) return false;
-      if (/^(Konfirmasi hadir \(|Konfirmasi kehadiran:)/i.test(msg)) return false;
-      if (w.moderationStatus === 'HIDDEN') return false;
-      if (w.moderationStatus === 'APPROVED') return true;
-      if (autoHide) {
-        if (w.moderationStatus === 'FLAGGED') return false;
-        const analysis = analyzeWishModeration(
-          w,
-          settings.moderationBlockedKeywords
-        );
-        if (analysis.isNegative) return false;
-      }
-      return true;
-    });
+    const guestById = new Map(guests.map((g) => [g.id, g]));
+    const guestByCode = new Map(
+      guests
+        .filter((g) => g.invitationCode)
+        .map((g) => [g.invitationCode.toLowerCase(), g])
+    );
+    return wishes
+      .filter((w) => {
+        const msg = (w.message || '').trim();
+        if (!msg) return false;
+        if (/^(Konfirmasi hadir \(|Konfirmasi kehadiran:)/i.test(msg)) return false;
+        if (w.moderationStatus === 'HIDDEN') return false;
+        if (w.moderationStatus === 'APPROVED') return true;
+        if (autoHide) {
+          if (w.moderationStatus === 'FLAGGED') return false;
+          const analysis = analyzeWishModeration(
+            w,
+            settings.moderationBlockedKeywords
+          );
+          if (analysis.isNegative) return false;
+        }
+        return true;
+      })
+      .map((w) => {
+        const linked =
+          (w.guestId ? guestById.get(w.guestId) : undefined) ||
+          (w.invitationCode
+            ? guestByCode.get(w.invitationCode.toLowerCase())
+            : undefined);
+        if (!linked) return w;
+        const liveRsvp = linked.rsvpStatus || w.rsvpStatus;
+        return {
+          ...w,
+          guestName: linked.guestName || w.guestName,
+          rsvpStatus: liveRsvp,
+          pax:
+            liveRsvp === 'Hadir'
+              ? Number(linked.confirmedPax || linked.pax || w.pax) || 1
+              : 0,
+        };
+      });
   }, [
     wishes,
+    guests,
     settings.autoHideFlaggedWishes,
     settings.moderationBlockedKeywords,
   ]);
@@ -9321,57 +9358,82 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                 </div>
 
                 {/* Optional Short Note */}
-                {/* Optional Attendance Choice (so guest only fills once) */}
-                <div>
-                  <label className="block text-[11px] font-bold text-stone-600 mb-1.5">
-                    {lang === 'ID'
-                      ? 'Kehadiran (Opsional)'
-                      : 'Attendance (Optional)'}
-                  </label>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(
-                      [
-                        {
-                          value: 'Hadir' as RsvpStatus,
-                          label: lang === 'ID' ? 'Hadir' : 'Attending',
-                          activeClass:
-                            'bg-emerald-50 border-emerald-400 text-emerald-800',
-                        },
-                        {
-                          value: 'Masih Ragu' as RsvpStatus,
-                          label: lang === 'ID' ? 'Masih Ragu' : 'Tentative',
-                          activeClass:
-                            'bg-amber-50 border-amber-400 text-amber-800',
-                        },
-                        {
-                          value: 'Tidak Hadir' as RsvpStatus,
-                          label: lang === 'ID' ? 'Berhalangan' : 'Unable',
-                          activeClass:
-                            'bg-rose-50 border-rose-400 text-rose-800',
-                        },
-                      ] as const
-                    ).map((opt) => {
-                      const isSelected = giftRsvpChoice === opt.value;
-                      return (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          onClick={() =>
-                            setGiftRsvpChoice((prev) =>
-                              prev === opt.value ? '' : opt.value
-                            )
-                          }
-                          className={`py-2 px-2 rounded-xl border text-[11px] font-bold transition-all cursor-pointer truncate ${
-                            isSelected
-                              ? `${opt.activeClass} shadow-2xs`
-                              : 'bg-[#FAF8F5] border-stone-200 text-stone-600 hover:border-[#D4AF37]/60'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
+                {/* Unified Attendance Section (1:1 identical choices to Form RSVP) */}
+                <div className="space-y-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                        {lang === 'ID'
+                          ? 'Status Kehadiran (Opsional)'
+                          : 'Attendance Status (Optional)'}
+                      </label>
+                      <select
+                        value={giftRsvpChoice}
+                        onChange={(e) =>
+                          setGiftRsvpChoice(e.target.value as RsvpStatus | '')
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FAF8F5] text-xs font-semibold text-stone-900 focus:outline-none focus:border-[#D4AF37]"
+                      >
+                        <option value="">
+                          {lang === 'ID' ? 'Belum Memilih' : 'Skip / Not Selected'}
+                        </option>
+                        <option value="Hadir">
+                          {lang === 'ID' ? 'Hadir' : 'Will Attend'}
+                        </option>
+                        <option value="Tidak Hadir">
+                          {lang === 'ID'
+                            ? 'Berhalangan Hadir'
+                            : 'Unable to Attend'}
+                        </option>
+                        <option value="Masih Ragu">
+                          {lang === 'ID' ? 'Masih Ragu' : 'Tentative'}
+                        </option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                        {lang === 'ID' ? 'Jumlah Orang' : 'Number of Guests'}
+                      </label>
+                      <select
+                        value={Math.max(1, Number(giftPaxInput) || 1)}
+                        onChange={(e) => setGiftPaxInput(Number(e.target.value))}
+                        disabled={giftRsvpChoice !== 'Hadir'}
+                        className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FAF8F5] text-xs font-semibold text-stone-900 focus:outline-none focus:border-[#D4AF37] disabled:opacity-50"
+                      >
+                        {Array.from(
+                          new Set([
+                            1, 2, 3, 4, 5, 6, 8, 10,
+                            Math.max(1, Number(effectiveMatchedGuest?.pax) || 1),
+                            Math.max(1, Number(giftPaxInput) || 1),
+                          ])
+                        )
+                          .sort((a, b) => a - b)
+                          .map((n) => (
+                            <option key={n} value={n}>
+                              {n} {lang === 'ID' ? 'Orang' : 'Pax'}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
                   </div>
+                  {giftRsvpChoice === 'Hadir' && sessionOptions.length > 0 && (
+                    <div>
+                      <label className="block text-[11px] font-bold text-stone-600 mb-1">
+                        {lang === 'ID' ? 'Sesi Kehadiran' : 'Event Session'}
+                      </label>
+                      <select
+                        value={giftSessionInput || sessionOptions[0]?.value || ''}
+                        onChange={(e) => setGiftSessionInput(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FAF8F5] text-xs font-semibold text-stone-900 focus:outline-none focus:border-[#D4AF37]"
+                      >
+                        {sessionOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                 </div>
 
                 <div>

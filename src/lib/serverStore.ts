@@ -1228,6 +1228,23 @@ export const serverStore = {
         updatedBy: guestInput.updatedBy || prev.updatedBy || 'mempelai_pria',
       };
       store.guests[existingIdx] = updated;
+      store.wishes = store.wishes.map((w) => {
+        const isSameGuest =
+          (w.guestId && w.guestId === updated.id) ||
+          (w.invitationCode &&
+            updated.invitationCode &&
+            w.invitationCode.toLowerCase() === updated.invitationCode.toLowerCase());
+        if (!isSameGuest) return w;
+        return {
+          ...w,
+          guestName: updated.guestName,
+          rsvpStatus: updated.rsvpStatus,
+          pax:
+            updated.rsvpStatus === 'Hadir'
+              ? Number(updated.confirmedPax || updated.pax) || 1
+              : 0,
+        };
+      });
       persistStore(store);
       return updated;
     }
@@ -1655,6 +1672,8 @@ export const serverStore = {
     currency?: string;
     note?: string;
     rsvpStatus?: RsvpStatus;
+    pax?: number;
+    sessionChoice?: WeddingGuest['sessionChoice'];
     referenceNo?: string;
     status?: GiftTransactionStatus;
     gatewayOrderId?: string;
@@ -1761,16 +1780,22 @@ export const serverStore = {
         input.rsvpStatus === 'Masih Ragu'
           ? input.rsvpStatus
           : undefined;
+      const submittedGiftPax =
+        input.pax !== undefined && Number(input.pax) > 0
+          ? Math.max(1, Math.round(Number(input.pax)))
+          : Number(matchedGuest.confirmedPax || matchedGuest.pax) || 1;
       const updatedGuest: WeddingGuest = {
         ...matchedGuest,
         deliveryStatus: 'Sudah Diterima',
         ...(validGiftRsvp
           ? {
               rsvpStatus: validGiftRsvp,
-              confirmedPax:
-                validGiftRsvp === 'Hadir'
-                  ? Number(matchedGuest.confirmedPax || matchedGuest.pax) || 1
-                  : 0,
+              pax: validGiftRsvp === 'Hadir' ? submittedGiftPax : matchedGuest.pax,
+              confirmedPax: validGiftRsvp === 'Hadir' ? submittedGiftPax : 0,
+              sessionChoice:
+                validGiftRsvp === 'Hadir' && input.sessionChoice
+                  ? input.sessionChoice
+                  : matchedGuest.sessionChoice,
               updatedBy: 'Kirim Kado Online',
             }
           : {}),
@@ -1778,6 +1803,23 @@ export const serverStore = {
       };
       targetGuests[matchedGuestIdx] = updatedGuest;
       matchedGuest = updatedGuest;
+      if (validGiftRsvp) {
+        for (let wi = 0; wi < targetWishes.length; wi++) {
+          const w = targetWishes[wi];
+          const isSame =
+            (w.guestId && w.guestId === updatedGuest.id) ||
+            (w.invitationCode &&
+              updatedGuest.invitationCode &&
+              w.invitationCode.toLowerCase() === updatedGuest.invitationCode.toLowerCase());
+          if (isSame) {
+            targetWishes[wi] = {
+              ...w,
+              rsvpStatus: validGiftRsvp,
+              pax: validGiftRsvp === 'Hadir' ? submittedGiftPax : 0,
+            };
+          }
+        }
+      }
     }
 
     // Mirror heartfelt gift message (strictly name + message, NEVER amount/nominal) into Buku Tamu

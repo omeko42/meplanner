@@ -60,6 +60,8 @@ export async function POST(req: NextRequest) {
       currency?: string;
       note?: string;
       rsvpStatus?: string;
+      pax?: number;
+      sessionChoice?: string;
       referenceNo?: string;
     } | null;
 
@@ -164,6 +166,14 @@ export async function POST(req: NextRequest) {
               : String(body.currency || 'IDR').trim().toUpperCase().slice(0, 12),
       note: body.note ? String(body.note).trim().slice(0, 240) : undefined,
       rsvpStatus: validRsvpStatus,
+      pax:
+        validRsvpStatus === 'Hadir' && body.pax
+          ? Math.max(1, Math.min(30, Math.round(Number(body.pax) || 1)))
+          : undefined,
+      sessionChoice:
+        validRsvpStatus === 'Hadir' && body.sessionChoice
+          ? String(body.sessionChoice).trim().slice(0, 80)
+          : undefined,
       status: 'PENDING',
     });
 

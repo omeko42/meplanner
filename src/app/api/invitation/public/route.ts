@@ -206,9 +206,33 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    const guestById = new Map(matchedWorkspace.guests.map((g) => [g.id, g]));
+    const guestByCode = new Map(
+      matchedWorkspace.guests
+        .filter((g) => g.invitationCode)
+        .map((g) => [g.invitationCode.toLowerCase(), g])
+    );
     const publicWishes = (matchedWorkspace.wishes || [])
       .filter((w) => w.moderationStatus !== 'HIDDEN')
-      .map((w) => ({ ...w, phone: '' }));
+      .map((w) => {
+        const linkedGuest =
+          (w.guestId ? guestById.get(w.guestId) : undefined) ||
+          (w.invitationCode
+            ? guestByCode.get(w.invitationCode.toLowerCase())
+            : undefined);
+        const liveRsvp = linkedGuest?.rsvpStatus || w.rsvpStatus;
+        const livePax =
+          liveRsvp === 'Hadir'
+            ? Number(linkedGuest?.confirmedPax || linkedGuest?.pax || w.pax) || 1
+            : 0;
+        return {
+          ...w,
+          guestName: linkedGuest?.guestName || w.guestName,
+          rsvpStatus: liveRsvp,
+          pax: livePax,
+          phone: '',
+        };
+      });
 
     return NextResponse.json(
       {
