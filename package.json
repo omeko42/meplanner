@@ -12,6 +12,7 @@
     "hash-password": "node scripts/hash-password.mjs"
   },
   "dependencies": {
+    "gsap": "^3.15.1",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "lucide-react": "^1.57.0",
