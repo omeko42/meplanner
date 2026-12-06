@@ -7610,28 +7610,30 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                             )}
                         </div>
 
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                            w.rsvpStatus === 'Hadir'
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        {w.rsvpStatus && w.rsvpStatus !== 'Belum Konfirmasi' && (
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                              w.rsvpStatus === 'Hadir'
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : w.rsvpStatus === 'Tidak Hadir'
+                                ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                : 'bg-amber-50 text-amber-700 border border-amber-200'
+                            }`}
+                          >
+                            {lang === 'ID'
+                              ? w.rsvpStatus === 'Tidak Hadir'
+                                ? 'Berhalangan'
+                                : w.rsvpStatus
+                              : w.rsvpStatus === 'Hadir'
+                              ? 'Attending'
                               : w.rsvpStatus === 'Tidak Hadir'
-                              ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                              : 'bg-amber-50 text-amber-700 border border-amber-200'
-                          }`}
-                        >
-                          {lang === 'ID'
-                            ? w.rsvpStatus === 'Tidak Hadir'
-                              ? 'Berhalangan'
-                              : w.rsvpStatus
-                            : w.rsvpStatus === 'Hadir'
-                            ? 'Attending'
-                            : w.rsvpStatus === 'Tidak Hadir'
-                            ? 'Unable to Attend'
-                            : 'Tentative'}{' '}
-                          {w.rsvpStatus === 'Hadir'
-                            ? `(${w.pax} ${lang === 'ID' ? 'Orang' : 'Pax'})`
-                            : ''}
-                        </span>
+                              ? 'Unable to Attend'
+                              : 'Tentative'}{' '}
+                            {w.rsvpStatus === 'Hadir'
+                              ? `(${w.pax} ${lang === 'ID' ? 'Orang' : 'Pax'})`
+                              : ''}
+                          </span>
+                        )}
                       </div>
 
                       <p className="text-xs sm:text-sm text-stone-700 leading-relaxed break-words">

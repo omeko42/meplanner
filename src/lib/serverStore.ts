@@ -582,6 +582,40 @@ export const serverStore = {
     await Promise.all(ops);
   },
 
+  syncSingleWishToStructuredTable: async (
+    clientId: string,
+    wish?: GuestWish
+  ): Promise<void> => {
+    if (!wish || (clientId && clientId !== 'client-utama')) return;
+    const key = SUPABASE_SERVICE_ROLE_KEY || SUPABASE_ANON_KEY;
+    if (!key || !SUPABASE_URL) return;
+    const nowIso = new Date().toISOString();
+    await fetch(`${SUPABASE_URL}/rest/v1/wedding_wishes?on_conflict=id`, {
+      method: 'POST',
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=minimal',
+      },
+      body: JSON.stringify({
+        id: wish.id,
+        setting_id: 'main',
+        guest_name: wish.guestName,
+        institution: '',
+        relation: wish.relation || 'Tamu Kehormatan',
+        rsvp_status: wish.rsvpStatus,
+        pax: Number(wish.pax) || 0,
+        message: wish.message || '',
+        is_pinned: Boolean(wish.isPinned),
+        reply_from_couple: wish.replyFromCouple || null,
+        created_at: wish.createdAt,
+        data: wish,
+        updated_at: nowIso,
+      }),
+    }).catch(() => undefined);
+  },
+
   ensureCleanClientWorkspace: (input: {
     clientId: string;
     clientCode: string;
@@ -1708,6 +1742,64 @@ export const serverStore = {
         ...(prevAnalytics.recentEvents || []),
       ].slice(0, 200),
     };
+
+    // Mirror heartfelt gift message (strictly name + message, NEVER amount/nominal) into Buku Tamu
+    const cleanGiftNote = (record.note || '').trim();
+    const isLikelyTrackingOrRef =
+      cleanGiftNote.length < 4 ||
+      /^[0-9\s\-./#]+$/.test(cleanGiftNote) ||
+      /^(resi|jne|j&t|jnt|sicepat|anteraja|pos|tiki|ninja|trf|ref|bukti)[\s:#-]*[a-z0-9-]+$/i.test(
+        cleanGiftNote
+      );
+    if (!isLikelyTrackingOrRef) {
+      const targetGuests = workspace ? workspace.guests : store.guests;
+      const targetWishes = workspace ? workspace.wishes : store.wishes;
+      const wishId = `wish_gift_${record.id}`;
+      const alreadyExists = targetWishes.some(
+        (w) =>
+          w.id === wishId ||
+          (w.guestName.trim().toLowerCase() === record.guestName.trim().toLowerCase() &&
+            w.message.trim().toLowerCase() === cleanGiftNote.toLowerCase())
+      );
+      if (!alreadyExists) {
+        const matchedGuest = targetGuests.find(
+          (g) =>
+            (record.invitationCode &&
+              g.invitationCode?.toLowerCase() === record.invitationCode.toLowerCase()) ||
+            g.guestName.trim().toLowerCase() === record.guestName.trim().toLowerCase()
+        );
+        const modAnalysis = analyzeWishModeration(
+          {
+            guestName: record.guestName,
+            message: cleanGiftNote,
+            institution: '',
+            matchedGuestRecordName: matchedGuest?.guestName,
+          },
+          targetSettings.moderationBlockedKeywords
+        );
+        const giftWish: GuestWish = {
+          id: wishId,
+          guestId: matchedGuest?.id,
+          invitationCode: matchedGuest?.invitationCode || record.invitationCode,
+          guestName: matchedGuest?.guestName || record.guestName,
+          institution: '',
+          relation: matchedGuest?.guestType || 'Tamu Undangan',
+          phone: '',
+          rsvpStatus: matchedGuest?.rsvpStatus || 'Belum Konfirmasi',
+          pax:
+            matchedGuest?.rsvpStatus === 'Hadir'
+              ? Number(matchedGuest.confirmedPax || matchedGuest.pax) || 1
+              : 0,
+          message: cleanGiftNote,
+          createdAt: record.createdAt || nowIso,
+          isPinned: false,
+          moderationStatus: modAnalysis.isNegative ? 'FLAGGED' : 'APPROVED',
+          flaggedReason: modAnalysis.flaggedReason || undefined,
+          clientId: record.clientId,
+        };
+        targetWishes.unshift(giftWish);
+      }
+    }
 
     persistStore(store, true, false);
     return record;

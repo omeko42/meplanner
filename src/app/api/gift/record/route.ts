@@ -159,6 +159,12 @@ export async function POST(req: NextRequest) {
     });
 
     const cloudSaved = await serverStore.persistStateToSupabaseDirect();
+    const mirroredWish = serverStore
+      .getWishes()
+      .find((w) => w.id === `wish_gift_${record.id}`);
+    if (mirroredWish) {
+      await serverStore.syncSingleWishToStructuredTable(clientId, mirroredWish);
+    }
 
     return NextResponse.json({
       success: true,
