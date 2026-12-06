@@ -2814,7 +2814,13 @@ function WeddingAppContent() {
                 guestId: targetGuest.id,
                 invitationCode: targetGuest.invitationCode,
                 guestName: cleanName,
-                institution: payload.institution || targetGuest.institution || '',
+                institution: (() => {
+                  const v = (payload.institution || '').trim();
+                  if (v && v !== '-' && v.toLowerCase() !== 'di tempat') return v;
+                  const gInst = (targetGuest.institution || '').trim();
+                  if (gInst && gInst !== '-' && gInst.toLowerCase() !== 'di tempat') return gInst;
+                  return '';
+                })(),
                 relation: payload.relation || targetGuest.guestType || 'Tamu Kehormatan',
                 phone: payload.phone || targetGuest.phone || '',
                 rsvpStatus: payload.rsvpStatus,

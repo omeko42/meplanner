@@ -1368,12 +1368,26 @@ export const serverStore = {
         targetSettings.moderationBlockedKeywords
       );
 
+      const rawWishInst = (
+        payload.institution ||
+        (targetGuest.institution &&
+        targetGuest.institution.trim() !== '-' &&
+        targetGuest.institution.trim().toLowerCase() !== 'di tempat'
+          ? targetGuest.institution
+          : '')
+      ).trim();
+
       createdWish = {
         id: `wish_${Date.now().toString(36)}`,
         guestId: targetGuest.id,
         invitationCode: targetGuest.invitationCode,
         guestName: cleanName,
-        institution: payload.institution || targetGuest.institution || '',
+        institution:
+          rawWishInst &&
+          rawWishInst !== '-' &&
+          rawWishInst.toLowerCase() !== 'di tempat'
+            ? rawWishInst
+            : '',
         relation: payload.relation || targetGuest.guestType || 'Tamu Kehormatan',
         phone: payload.phone || targetGuest.phone || '',
         rsvpStatus: payload.rsvpStatus,

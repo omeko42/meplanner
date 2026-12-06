@@ -3197,7 +3197,14 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
   useEffect(() => {
     if (effectiveMatchedGuest) {
       setRsvpName(effectiveMatchedGuest.guestName);
-      setRsvpInstitution(effectiveMatchedGuest.institution || '');
+      const rawGuestInst = (effectiveMatchedGuest.institution || '').trim();
+      setRsvpInstitution(
+        rawGuestInst &&
+          rawGuestInst !== '-' &&
+          rawGuestInst.toLowerCase() !== 'di tempat'
+          ? rawGuestInst
+          : ''
+      );
       setRsvpPhone(effectiveMatchedGuest.phone || '');
       setRsvpPax(effectiveMatchedGuest.confirmedPax || effectiveMatchedGuest.pax || 2);
       if (
@@ -7595,11 +7602,13 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                               </span>
                             )}
                           </div>
-                          {w.institution && (
-                            <p className="text-[11px] text-[#9A742B] font-medium truncate">
-                              {w.institution}
-                            </p>
-                          )}
+                          {w.institution &&
+                            w.institution.trim() !== '-' &&
+                            w.institution.trim().toLowerCase() !== 'di tempat' && (
+                              <p className="text-[11px] text-[#9A742B] font-medium truncate">
+                                {w.institution}
+                              </p>
+                            )}
                         </div>
 
                         <span
