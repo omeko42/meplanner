@@ -79,11 +79,22 @@ interface LightweightCloudProjection {
   coverBgUrl?: string;
   waTemplateRegular?: string;
   waTemplateVip?: string;
+  waTemplates?: WeddingSettings['waTemplates'];
   scheduleEvents?: WeddingSettings['scheduleEvents'];
   clientWorkspaces?: WeddingDatabaseSchema['settings']['clientWorkspaces'];
 }
 
-async function fetchLightweightCloudStateForOg(): Promise<Partial<WeddingDatabaseSchema> | null> {
+function getSupabaseEdgeKey(): string {
+  const serviceKey =
+    typeof process !== 'undefined' && process.env?.SUPABASE_SERVICE_ROLE_KEY
+      ? process.env.SUPABASE_SERVICE_ROLE_KEY.trim()
+      : '';
+  return serviceKey || SUPABASE_ANON_KEY;
+}
+
+async function fetchLightweightCloudStateForOg(
+  options?: { bypassCache?: boolean }
+): Promise<Partial<WeddingDatabaseSchema> | null> {
   try {
     const queryCols = [
       'guests:data->guests',
@@ -102,18 +113,20 @@ async function fetchLightweightCloudStateForOg(): Promise<Partial<WeddingDatabas
       'coverBgUrl:data->settings->>coverBgUrl',
       'waTemplateRegular:data->settings->>waTemplateRegular',
       'waTemplateVip:data->settings->>waTemplateVip',
+      'waTemplates:data->settings->waTemplates',
       'scheduleEvents:data->settings->scheduleEvents',
       'clientWorkspaces:data->settings->clientWorkspaces',
     ].join(',');
 
+    const supabaseKey = getSupabaseEdgeKey();
     const fetchPromise = fetch(
       `${SUPABASE_URL}/rest/v1/wedding_state?id=eq.main&select=${encodeURIComponent(queryCols)}`,
       {
         headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+          apikey: supabaseKey,
+          Authorization: `Bearer ${supabaseKey}`,
         },
-        next: { revalidate: 30 },
+        ...(options?.bypassCache ? { cache: 'no-store' as const } : { next: { revalidate: 30 } }),
       }
     ).then(async (res) => {
       if (!res.ok) return null;
@@ -139,6 +152,7 @@ async function fetchLightweightCloudStateForOg(): Promise<Partial<WeddingDatabas
           ...(row.coverBgUrl ? { coverBgUrl: row.coverBgUrl } : {}),
           ...(row.waTemplateRegular ? { waTemplateRegular: row.waTemplateRegular } : {}),
           ...(row.waTemplateVip ? { waTemplateVip: row.waTemplateVip } : {}),
+          ...(Array.isArray(row.waTemplates) ? { waTemplates: row.waTemplates } : {}),
           ...(Array.isArray(row.scheduleEvents) ? { scheduleEvents: row.scheduleEvents } : {}),
           ...(row.clientWorkspaces ? { clientWorkspaces: row.clientWorkspaces } : {}),
         },
@@ -503,9 +517,122 @@ const DEFAULT_EDGE_WA_TEMPLATE_VIP = [
   '*{mempelai_pria}* & Keluarga',
 ].join('\n');
 
-export async function resolveWhatsAppRedirectUrlByHash(
+export interface ResolvedWhatsAppRedirectResult {
+  redirectUrl: string;
+  clientId: string;
+  guestId: string;
+  shouldMarkDelivered: boolean;
+}
+
+/**
+ * Automatically marks a guest as `Sudah Dikirim` in Supabase when a human
+ * opens their `/wa/<token>` quick-send link (from PDF or WA chat).
+ * Never downgrades `Sudah Diterima`, and fails silently so the WA redirect is never blocked.
+ */
+export async function markGuestWaDeliveredInCloud(
+  clientId: string,
+  guestId: string
+): Promise<boolean> {
+  if (!clientId || !guestId) return false;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 3500);
+  try {
+    const supabaseKey = getSupabaseEdgeKey();
+    const headers = {
+      apikey: supabaseKey,
+      Authorization: `Bearer ${supabaseKey}`,
+      'Content-Type': 'application/json',
+    };
+
+    const getRes = await fetch(
+      `${SUPABASE_URL}/rest/v1/wedding_state?id=eq.main&select=data`,
+      { headers, cache: 'no-store', signal: controller.signal }
+    );
+    if (!getRes.ok) return false;
+    const rows = (await getRes.json()) as Array<{ data?: WeddingDatabaseSchema }>;
+    const currentData = rows?.[0]?.data;
+    if (!currentData) return false;
+
+    const nowIso = new Date().toISOString();
+    let updatedGuestRecord: WeddingGuest | null = null;
+    let changed = false;
+
+    if (clientId === 'client-utama') {
+      const list = Array.isArray(currentData.guests) ? currentData.guests : [];
+      const nextGuests = list.map((g) => {
+        if (g.id !== guestId) return g;
+        if (g.deliveryStatus === 'Sudah Dikirim' || g.deliveryStatus === 'Sudah Diterima') {
+          return g;
+        }
+        changed = true;
+        updatedGuestRecord = {
+          ...g,
+          deliveryStatus: 'Sudah Dikirim',
+          updatedAt: nowIso,
+          updatedBy: 'auto_wa_link',
+        };
+        return updatedGuestRecord;
+      });
+      if (!changed) return false;
+      currentData.guests = nextGuests;
+    } else {
+      const ws = currentData.settings?.clientWorkspaces?.[clientId];
+      if (!ws || !Array.isArray(ws.guests)) return false;
+      const nextGuests = ws.guests.map((g) => {
+        if (g.id !== guestId) return g;
+        if (g.deliveryStatus === 'Sudah Dikirim' || g.deliveryStatus === 'Sudah Diterima') {
+          return g;
+        }
+        changed = true;
+        updatedGuestRecord = {
+          ...g,
+          deliveryStatus: 'Sudah Dikirim',
+          updatedAt: nowIso,
+          updatedBy: 'auto_wa_link',
+        };
+        return updatedGuestRecord;
+      });
+      if (!changed) return false;
+      ws.guests = nextGuests;
+    }
+
+    const patchStateRes = await fetch(
+      `${SUPABASE_URL}/rest/v1/wedding_state?id=eq.main`,
+      {
+        method: 'PATCH',
+        headers: { ...headers, Prefer: 'return=minimal' },
+        body: JSON.stringify({ data: currentData, updated_at: nowIso }),
+        signal: controller.signal,
+      }
+    );
+
+    if (clientId === 'client-utama' && updatedGuestRecord) {
+      await fetch(
+        `${SUPABASE_URL}/rest/v1/wedding_guests?id=eq.${encodeURIComponent(guestId)}`,
+        {
+          method: 'PATCH',
+          headers: { ...headers, Prefer: 'return=minimal' },
+          body: JSON.stringify({
+            delivery_status: 'Sudah Dikirim',
+            data: updatedGuestRecord,
+            updated_at: nowIso,
+          }),
+          signal: controller.signal,
+        }
+      ).catch(() => undefined);
+    }
+
+    return patchStateRes.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function resolveWhatsAppRedirectResultByHash(
   rawHashOrToken?: string
-): Promise<string | null> {
+): Promise<ResolvedWhatsAppRedirectResult | null> {
   const cleanHash = (rawHashOrToken || '').trim();
   if (!cleanHash) return null;
 
@@ -513,30 +640,18 @@ export async function resolveWhatsAppRedirectUrlByHash(
     clientId: string;
     guest: WeddingGuest;
     settings: WeddingSettings;
+    fromCloud: boolean;
   } | null = null;
 
-  const localWorkspaces = buildLocalSeedWorkspaces();
-  const localMatch = resolveGuestByHashTokenAcrossWorkspaces(
-    cleanHash,
-    localWorkspaces
-  );
-  if (localMatch) {
-    const targetWs =
-      localWorkspaces.find((w) => w.clientId === localMatch.clientId) ||
-      localWorkspaces[0];
-    matched = {
-      clientId: localMatch.clientId,
-      guest: localMatch.guest,
-      settings: targetWs.settings,
-    };
-  } else {
-    const cloudData = await fetchLightweightCloudStateForOg();
+  // Check live Supabase cloud FIRST so updated templates, phones, and deliveryStatus are respected.
+  const cloudData = await fetchLightweightCloudStateForOg({ bypassCache: true });
+  if (cloudData) {
     const rootSettings: WeddingSettings = {
       ...INITIAL_SETTINGS,
-      ...(cloudData?.settings || {}),
+      ...(cloudData.settings || {}),
     };
     const rootGuests: WeddingGuest[] =
-      Array.isArray(cloudData?.guests) && cloudData.guests.length > 0
+      Array.isArray(cloudData.guests) && cloudData.guests.length > 0
         ? cloudData.guests
         : INITIAL_GUESTS;
 
@@ -580,13 +695,33 @@ export async function resolveWhatsAppRedirectUrlByHash(
         clientId: cloudMatch.clientId,
         guest: cloudMatch.guest,
         settings: activeWs.settings,
+        fromCloud: true,
+      };
+    }
+  }
+
+  if (!matched) {
+    const localWorkspaces = buildLocalSeedWorkspaces();
+    const localMatch = resolveGuestByHashTokenAcrossWorkspaces(
+      cleanHash,
+      localWorkspaces
+    );
+    if (localMatch) {
+      const targetWs =
+        localWorkspaces.find((w) => w.clientId === localMatch.clientId) ||
+        localWorkspaces[0];
+      matched = {
+        clientId: localMatch.clientId,
+        guest: localMatch.guest,
+        settings: targetWs.settings,
+        fromCloud: false,
       };
     }
   }
 
   if (!matched) return null;
 
-  const { clientId, guest, settings } = matched;
+  const { clientId, guest, settings, fromCloud } = matched;
   const guestHashToken =
     guest.invitationToken || computeGuestInvitationHash(clientId, guest);
   const inviteUrl = `${SITE_BASE_URL}/${guestHashToken}`;
@@ -619,9 +754,28 @@ export async function resolveWhatsAppRedirectUrlByHash(
     ? `${primaryEvent.venue}${primaryEvent.address ? ` — ${primaryEvent.address}` : ''}`
     : `${settings.event3Venue}${settings.event3Address ? ` — ${settings.event3Address}` : ''}`;
 
-  const rawTemplate = isVipPolri
-    ? settings.waTemplateVip?.trim() || DEFAULT_EDGE_WA_TEMPLATE_VIP
-    : settings.waTemplateRegular?.trim() || DEFAULT_EDGE_WA_TEMPLATE_REGULAR;
+  const customTemplates = Array.isArray(settings.waTemplates)
+    ? settings.waTemplates
+    : [];
+  const matchedTemplate =
+    (guest.waTemplateId &&
+      customTemplates.find((t) => t.id === guest.waTemplateId)) ||
+    customTemplates.find((t) => {
+      const cat = (t.matchGuestTypes || []) as string[];
+      const prio = (t.matchPriorities || []) as string[];
+      return (
+        (cat.length > 0 && cat.includes(guest.guestType)) ||
+        (prio.length > 0 && prio.includes(guest.priority))
+      );
+    }) ||
+    customTemplates.find((t) => t.isDefault) ||
+    customTemplates[0];
+
+  const rawTemplate =
+    matchedTemplate?.content?.trim() ||
+    (isVipPolri
+      ? settings.waTemplateVip?.trim() || DEFAULT_EDGE_WA_TEMPLATE_VIP
+      : settings.waTemplateRegular?.trim() || DEFAULT_EDGE_WA_TEMPLATE_REGULAR);
 
   const rawInstansi = (guest.institution || '').trim();
   const isDefaultDiTempat =
@@ -665,7 +819,26 @@ export async function resolveWhatsAppRedirectUrlByHash(
   }
 
   const encodedText = encodeURIComponent(messageText);
-  return normalizedPhone
+  const redirectUrl = normalizedPhone
     ? `https://api.whatsapp.com/send?phone=${normalizedPhone}&text=${encodedText}`
     : `https://api.whatsapp.com/send?text=${encodedText}`;
+
+  const shouldMarkDelivered =
+    fromCloud &&
+    guest.deliveryStatus !== 'Sudah Dikirim' &&
+    guest.deliveryStatus !== 'Sudah Diterima';
+
+  return {
+    redirectUrl,
+    clientId,
+    guestId: guest.id,
+    shouldMarkDelivered,
+  };
+}
+
+export async function resolveWhatsAppRedirectUrlByHash(
+  rawHashOrToken?: string
+): Promise<string | null> {
+  const result = await resolveWhatsAppRedirectResultByHash(rawHashOrToken);
+  return result?.redirectUrl || null;
 }

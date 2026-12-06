@@ -46,7 +46,12 @@ export type GuestType =
   | 'Teman/Sahabat'
   | 'Tetangga/Gereja';
 
-export type GuestSide = 'Mempelai Pria' | 'Mempelai Wanita' | 'Bersama';
+export type GuestSide =
+  | 'Mempelai Pria'
+  | 'Mempelai Wanita'
+  | 'Orang Tua Pria'
+  | 'Orang Tua Wanita'
+  | 'Bersama';
 
 export type InvitationFormat =
   | 'Cetak Tebal'

@@ -852,6 +852,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   // ============================================================================
   const [guestSubTab, setGuestSubTab] = useState<'list' | 'wishes'>('list');
   const [guestSearch, setGuestSearch] = useState('');
+  const [guestSideFilter, setGuestSideFilter] = useState<GuestSide | 'ALL'>('ALL');
+  const [guestDeliveryFilter, setGuestDeliveryFilter] = useState<
+    DeliveryStatus | 'ALL' | 'BELUM_TERKIRIM'
+  >('ALL');
   const [guestTypeFilter, setGuestTypeFilter] = useState<GuestType | 'ALL'>('ALL');
   const [guestPriorityFilter, setGuestPriorityFilter] = useState<GuestPriority | 'ALL'>('ALL');
   const [guestRsvpFilter, setGuestRsvpFilter] = useState<
@@ -861,7 +865,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     'ALL' | 'Cetak Tebal' | 'Cetak Biasa' | 'Online'
   >('ALL');
   const [guestSortBy, setGuestSortBy] = useState<
-    'DEFAULT' | 'NAME' | 'CODE' | 'PAX' | 'PRIORITY' | 'FORMAT' | 'RSVP'
+    'DEFAULT' | 'NAME' | 'CODE' | 'PAX' | 'PRIORITY' | 'FORMAT' | 'RSVP' | 'DELIVERY' | 'SIDE'
   >('DEFAULT');
   const [guestSortDir, setGuestSortDir] = useState<'ASC' | 'DESC'>('ASC');
   const [editingGuest, setEditingGuest] = useState<Partial<WeddingGuest> | null>(null);
@@ -1094,6 +1098,105 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     return 'Cetak Tebal';
   };
 
+  const normalizeDeliveryStatus = (status?: DeliveryStatus | string): DeliveryStatus => {
+    if (status === 'Siap Kirim') return 'Siap Kirim';
+    if (status === 'Sudah Dikirim') return 'Sudah Dikirim';
+    if (status === 'Sudah Diterima') return 'Sudah Diterima';
+    return 'Belum Disiapkan';
+  };
+
+  const getGuestSideBadgeMeta = (side?: GuestSide | string) => {
+    if (side === 'Orang Tua Pria') {
+      return {
+        shortLabel: 'Ortu Pria',
+        className: 'bg-amber-50 text-amber-800 border-amber-300',
+      };
+    }
+    if (side === 'Orang Tua Wanita') {
+      return {
+        shortLabel: 'Ortu Wanita',
+        className: 'bg-purple-50 text-purple-700 border-purple-200',
+      };
+    }
+    if (side === 'Mempelai Wanita') {
+      return {
+        shortLabel: 'Wanita',
+        className: 'bg-rose-50 text-rose-700 border-rose-200',
+      };
+    }
+    if (side === 'Bersama') {
+      return {
+        shortLabel: 'Bersama',
+        className: 'bg-stone-100 text-stone-600 border-stone-200',
+      };
+    }
+    return {
+      shortLabel: 'Pria',
+      className: 'bg-sky-50 text-sky-700 border-sky-200',
+    };
+  };
+
+  const getDeliveryStatusPillClass = (status?: DeliveryStatus | string) => {
+    const norm = normalizeDeliveryStatus(status);
+    if (norm === 'Sudah Diterima') {
+      return 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100';
+    }
+    if (norm === 'Sudah Dikirim') {
+      return 'bg-sky-50 text-sky-700 border-sky-300 hover:bg-sky-100';
+    }
+    if (norm === 'Siap Kirim') {
+      return 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100';
+    }
+    return 'bg-stone-100 text-stone-600 border-stone-200 hover:bg-stone-200/70';
+  };
+
+  const handleQuickUpdateDeliveryStatus = async (
+    guest: WeddingGuest,
+    nextStatus: DeliveryStatus
+  ) => {
+    await onUpsertGuest({
+      ...guest,
+      deliveryStatus: nextStatus,
+      updatedBy: adminUser.username,
+    });
+    showToast(`Status kirim "${guest.guestName}" disimpan: ${nextStatus}.`);
+  };
+
+  const handleAutoMarkWaSent = async (guest: WeddingGuest) => {
+    const current = normalizeDeliveryStatus(guest.deliveryStatus);
+    if (current === 'Sudah Dikirim' || current === 'Sudah Diterima') {
+      return;
+    }
+    await onUpsertGuest({
+      ...guest,
+      deliveryStatus: 'Sudah Dikirim',
+      updatedBy: adminUser.username,
+    });
+    showToast(`"${guest.guestName}" otomatis ditandai Sudah Dikirim.`);
+  };
+
+  const guestDeliveryCounts = useMemo(() => {
+    let belum = 0;
+    let siap = 0;
+    let dikirim = 0;
+    let diterima = 0;
+    for (const g of state.guests) {
+      const norm = normalizeDeliveryStatus(g.deliveryStatus);
+      if (norm === 'Sudah Diterima') diterima += 1;
+      else if (norm === 'Sudah Dikirim') dikirim += 1;
+      else if (norm === 'Siap Kirim') siap += 1;
+      else belum += 1;
+    }
+    return {
+      belum,
+      siap,
+      dikirim,
+      diterima,
+      belumTerkirim: belum + siap,
+      sudahTerkirim: dikirim + diterima,
+    };
+  }, [state.guests]);
+
   const guestFormatCounts = useMemo(() => {
     let cetakTebal = 0;
     let cetakBiasa = 0;
@@ -1120,6 +1223,16 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
   const filteredGuests = useMemo(() => {
     const filtered = state.guests.filter((g) => {
+      if (guestSideFilter !== 'ALL' && g.side !== guestSideFilter) return false;
+      if (guestDeliveryFilter === 'BELUM_TERKIRIM') {
+        const normDel = normalizeDeliveryStatus(g.deliveryStatus);
+        if (normDel !== 'Belum Disiapkan' && normDel !== 'Siap Kirim') return false;
+      } else if (
+        guestDeliveryFilter !== 'ALL' &&
+        normalizeDeliveryStatus(g.deliveryStatus) !== guestDeliveryFilter
+      ) {
+        return false;
+      }
       if (guestTypeFilter !== 'ALL' && g.guestType !== guestTypeFilter) return false;
       if (guestPriorityFilter !== 'ALL' && g.priority !== guestPriorityFilter) return false;
       if (guestRsvpFilter === 'HADIR_QR') {
@@ -1157,6 +1270,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           g.guestName.toLowerCase().includes(q) ||
           (g.institution || '').toLowerCase().includes(q) ||
           (g.invitationCode || '').toLowerCase().includes(q) ||
+          (g.side || '').toLowerCase().includes(q) ||
+          (g.deliveryStatus || '').toLowerCase().includes(q) ||
           computeGuestInvitationHash(state.settings.activeClientId || 'client-utama', g)
             .toLowerCase()
             .includes(q) ||
@@ -1180,6 +1295,20 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     const formatRank = (f?: string) => {
       const norm = normalizeGuestFormat(f);
       return norm === 'Cetak Tebal' ? 1 : norm === 'Cetak Biasa' ? 2 : 3;
+    };
+    const deliveryRank = (d?: string) => {
+      const norm = normalizeDeliveryStatus(d);
+      if (norm === 'Belum Disiapkan') return 1;
+      if (norm === 'Siap Kirim') return 2;
+      if (norm === 'Sudah Dikirim') return 3;
+      return 4;
+    };
+    const sideRank = (s?: string) => {
+      if (s === 'Mempelai Pria') return 1;
+      if (s === 'Mempelai Wanita') return 2;
+      if (s === 'Orang Tua Pria') return 3;
+      if (s === 'Orang Tua Wanita') return 4;
+      return 5;
     };
     const rsvpRank = (g: WeddingGuest) => {
       if (g.attendanceStatus === 'Hadir di Lokasi') return 1;
@@ -1205,6 +1334,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         cmp = formatRank(a.invitationFormat) - formatRank(b.invitationFormat);
       } else if (guestSortBy === 'RSVP') {
         cmp = rsvpRank(a) - rsvpRank(b);
+      } else if (guestSortBy === 'DELIVERY') {
+        cmp = deliveryRank(a.deliveryStatus) - deliveryRank(b.deliveryStatus);
+      } else if (guestSortBy === 'SIDE') {
+        cmp = sideRank(a.side) - sideRank(b.side);
       }
       if (cmp === 0) {
         cmp = a.guestName.localeCompare(b.guestName, 'id', { sensitivity: 'base' });
@@ -1214,6 +1347,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   }, [
     state.guests,
     state.settings.activeClientId,
+    guestSideFilter,
+    guestDeliveryFilter,
     guestTypeFilter,
     guestPriorityFilter,
     guestRsvpFilter,
@@ -8818,6 +8953,77 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   <FilterPopover
                     groups={[
                       {
+                        id: 'side',
+                        label: 'Pihak / Kelompok',
+                        value: guestSideFilter,
+                        onChange: (v) => {
+                          setGuestSideFilter(v as GuestSide | 'ALL');
+                          setGuestCurrentPage(1);
+                        },
+                        options: [
+                          { value: 'ALL', label: 'Semua Pihak', count: state.guests.length },
+                          ...(
+                            [
+                              'Mempelai Pria',
+                              'Mempelai Wanita',
+                              'Orang Tua Pria',
+                              'Orang Tua Wanita',
+                              'Bersama',
+                            ] as GuestSide[]
+                          ).map((sd) => ({
+                            value: sd,
+                            label: sd,
+                            count: state.guests.filter((g) => g.side === sd).length,
+                          })),
+                        ],
+                      },
+                      {
+                        id: 'delivery',
+                        label: 'Status Kirim',
+                        value: guestDeliveryFilter,
+                        onChange: (v) => {
+                          setGuestDeliveryFilter(
+                            v as DeliveryStatus | 'ALL' | 'BELUM_TERKIRIM'
+                          );
+                          setGuestCurrentPage(1);
+                        },
+                        options: [
+                          { value: 'ALL', label: 'Semua Status Kirim', count: state.guests.length },
+                          {
+                            value: 'BELUM_TERKIRIM',
+                            label: 'Belum Terkirim',
+                            count: guestDeliveryCounts.belumTerkirim,
+                            children: [
+                              {
+                                value: 'BELUM_TERKIRIM',
+                                label: 'Semua Belum Terkirim',
+                                count: guestDeliveryCounts.belumTerkirim,
+                              },
+                              {
+                                value: 'Belum Disiapkan',
+                                label: 'Belum Disiapkan',
+                                count: guestDeliveryCounts.belum,
+                              },
+                              {
+                                value: 'Siap Kirim',
+                                label: 'Siap Kirim',
+                                count: guestDeliveryCounts.siap,
+                              },
+                            ],
+                          },
+                          {
+                            value: 'Sudah Dikirim',
+                            label: 'Sudah Dikirim',
+                            count: guestDeliveryCounts.dikirim,
+                          },
+                          {
+                            value: 'Sudah Diterima',
+                            label: 'Sudah Diterima',
+                            count: guestDeliveryCounts.diterima,
+                          },
+                        ],
+                      },
+                      {
                         id: 'format',
                         label: 'Format Undangan',
                         value: guestFormatFilter,
@@ -8959,6 +9165,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             | 'PRIORITY'
                             | 'FORMAT'
                             | 'RSVP'
+                            | 'DELIVERY'
+                            | 'SIDE'
                         );
                         setGuestCurrentPage(1);
                       }}
@@ -8966,6 +9174,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     >
                       <option value="DEFAULT">Urutan: Bawaan</option>
                       <option value="NAME">Urut: Nama</option>
+                      <option value="SIDE">Urut: Pihak</option>
+                      <option value="DELIVERY">Urut: Status Kirim</option>
                       <option value="CODE">Urut: Kode INV</option>
                       <option value="PAX">Urut: Jumlah Pax</option>
                       <option value="PRIORITY">Urut: Prioritas</option>
@@ -8997,13 +9207,21 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             ? guestSortDir === 'ASC'
                               ? 'Cetak → Online'
                               : 'Online → Cetak'
-                            : guestSortBy === 'RSVP'
+                            : guestSortBy === 'DELIVERY'
                               ? guestSortDir === 'ASC'
-                                ? 'Hadir → Belum'
-                                : 'Belum → Hadir'
-                              : guestSortDir === 'ASC'
-                                ? 'A → Z'
-                                : 'Z → A'}
+                                ? 'Belum → Diterima'
+                                : 'Diterima → Belum'
+                              : guestSortBy === 'SIDE'
+                                ? guestSortDir === 'ASC'
+                                  ? 'Pria → Ortu'
+                                  : 'Ortu → Pria'
+                                : guestSortBy === 'RSVP'
+                                  ? guestSortDir === 'ASC'
+                                    ? 'Hadir → Belum'
+                                    : 'Belum → Hadir'
+                                  : guestSortDir === 'ASC'
+                                    ? 'A → Z'
+                                    : 'Z → A'}
                     </button>
                   </div>
                 </div>
@@ -9014,13 +9232,41 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               <div className="bg-white rounded-2xl border border-stone-200 shadow-xs overflow-hidden">
                 {/* LinkedIn-Style Header with View Switcher, Export Excel / Word / PDF, Format WA, + and Edit icons */}
                 <div className="px-4 sm:px-6 py-3.5 border-b border-stone-100 flex items-center justify-between gap-2 flex-wrap">
-                  <h2 className="text-base sm:text-lg font-bold text-stone-900 flex items-center">
-                    <span>
-                      Daftar Tamu ({filteredGuests.length} &bull;{' '}
-                      {filteredGuests.reduce((s, g) => s + (Number(g.pax) || 0), 0)} Pax)
-                    </span>
-                    <InfoTooltip text="Klik Excel, Word, atau PDF untuk mengunduh daftar tamu rapi, pilih penanda undangan (Cetak Tebal, Cetak Biasa, Online), status RSVP, dan jumlah Pax langsung pada baris atau kartu tamu." />
-                  </h2>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-base sm:text-lg font-bold text-stone-900 flex items-center">
+                      <span>
+                        Daftar Tamu ({filteredGuests.length} &bull;{' '}
+                        {filteredGuests.reduce((s, g) => s + (Number(g.pax) || 0), 0)} Pax)
+                      </span>
+                      <InfoTooltip text="Klik status kirim di setiap baris untuk menandai undangan WA atau fisik (tersimpan di Supabase). Klik Kirim WA atau link /wa otomatis menandai Sudah Dikirim." />
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGuestDeliveryFilter((prev) =>
+                          prev === 'ALL'
+                            ? 'BELUM_TERKIRIM'
+                            : prev === 'BELUM_TERKIRIM'
+                              ? 'Sudah Dikirim'
+                              : 'ALL'
+                        );
+                        setGuestCurrentPage(1);
+                      }}
+                      title={`Terkirim: ${guestDeliveryCounts.dikirim} • Diterima: ${guestDeliveryCounts.diterima} • Siap: ${guestDeliveryCounts.siap} • Belum: ${guestDeliveryCounts.belum}. Klik untuk filter cepat.`}
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-colors cursor-pointer ${
+                        guestDeliveryFilter === 'BELUM_TERKIRIM'
+                          ? 'bg-amber-50 text-amber-800 border-amber-300'
+                          : guestDeliveryFilter === 'Sudah Dikirim' ||
+                              guestDeliveryFilter === 'Sudah Diterima'
+                            ? 'bg-sky-50 text-sky-700 border-sky-300'
+                            : 'bg-stone-100 text-stone-700 border-stone-200 hover:bg-stone-200/70'
+                      }`}
+                    >
+                      <span>
+                        Terkirim {guestDeliveryCounts.sudahTerkirim}/{state.guests.length}
+                      </span>
+                    </button>
+                  </div>
                   <div className="flex items-center gap-1.5 min-w-0 max-w-full flex-wrap">
                     {filteredGuests.length > 0 && (
                       <>
@@ -9245,12 +9491,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       ]
                         .filter(Boolean)
                         .join(' · ');
+                      const currentDeliveryStatus = normalizeDeliveryStatus(
+                        guest.deliveryStatus
+                      );
+                      const sideBadge = getGuestSideBadgeMeta(guest.side);
                       const line2Full = [
                         guest.guestType,
                         guest.side,
-                        !isOnlineGuest && guest.deliveryStatus
-                          ? guest.deliveryStatus
-                          : '',
+                        currentDeliveryStatus,
                       ]
                         .filter(Boolean)
                         .join(' · ');
@@ -9312,6 +9560,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                 <span className="truncate">{guestHashToken}</span>
                               </button>
 
+                              {/* Badge Pihak / Kelompok */}
+                              <span
+                                title={`Pihak: ${guest.side || 'Mempelai Pria'}`}
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-bold shrink-0 ${sideBadge.className}`}
+                              >
+                                {sideBadge.shortLabel}
+                              </span>
+
                               {/* Badge Kehadiran & Flag Scan QR Terpadu */}
                               {(guest.rsvpStatus === 'Hadir' ||
                                 guest.attendanceStatus === 'Hadir di Lokasi') && (
@@ -9337,17 +9593,37 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             </div>
 
                             <div className="flex items-center gap-1.5 flex-wrap max-w-full shrink-0">
+                              <select
+                                aria-label={`Status kirim ${guest.guestName}`}
+                                value={currentDeliveryStatus}
+                                onChange={(e) =>
+                                  void handleQuickUpdateDeliveryStatus(
+                                    guest,
+                                    e.target.value as DeliveryStatus
+                                  )
+                                }
+                                title={`Status Kirim: ${currentDeliveryStatus} — Klik untuk ubah (WA / Undangan Fisik)`}
+                                className={`px-2.5 py-1.5 rounded-full border font-bold text-[11px] cursor-pointer transition-colors focus:outline-none ${getDeliveryStatusPillClass(
+                                  currentDeliveryStatus
+                                )}`}
+                              >
+                                <option value="Belum Disiapkan">Belum</option>
+                                <option value="Siap Kirim">Siap</option>
+                                <option value="Sudah Dikirim">Terkirim</option>
+                                <option value="Sudah Diterima">✓ Diterima</option>
+                              </select>
                               <a
                                 href={waData.waHref}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                onClick={() =>
+                                onClick={() => {
                                   recordAdminAnalyticsEvent(
                                     'SHARE_WA',
                                     guest,
                                     `Mengirim undangan via WhatsApp ke ${guest.guestName} (${guestHashToken})`
-                                  )
-                                }
+                                  );
+                                  void handleAutoMarkWaSent(guest);
+                                }}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs whitespace-nowrap"
                               >
                                 <Send className="w-3 h-3 shrink-0" /> Kirim WA
@@ -9439,6 +9715,30 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                   <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] sm:text-[11px] font-bold shrink-0">
                                     {guest.priority}
                                   </span>
+
+                                  {/* Pihak / Kelompok Tamu */}
+                                  <select
+                                    aria-label={`Pihak tamu ${guest.guestName}`}
+                                    value={guest.side || 'Mempelai Pria'}
+                                    onChange={async (e) => {
+                                      const nextSide = e.target.value as GuestSide;
+                                      await onUpsertGuest({
+                                        ...guest,
+                                        side: nextSide,
+                                        updatedBy: adminUser.username,
+                                      });
+                                      showToast(
+                                        `Pihak tamu "${guest.guestName}" diubah menjadi ${nextSide}.`
+                                      );
+                                    }}
+                                    className={`px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold border cursor-pointer max-w-full ${sideBadge.className}`}
+                                  >
+                                    <option value="Mempelai Pria">Mempelai Pria</option>
+                                    <option value="Mempelai Wanita">Mempelai Wanita</option>
+                                    <option value="Orang Tua Pria">Orang Tua Pria</option>
+                                    <option value="Orang Tua Wanita">Orang Tua Wanita</option>
+                                    <option value="Bersama">Bersama</option>
+                                  </select>
 
                                   {/* Penanda Cetak Undangan: Cetak Tebal | Cetak Biasa | Online */}
                                   <select
@@ -9688,6 +9988,16 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                 <span className="truncate">{guestHashToken}</span>
                               </button>
 
+                              {/* Badge Pihak / Kelompok */}
+                              <span
+                                title={`Pihak: ${guest.side || 'Mempelai Pria'}`}
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-bold shrink-0 ${
+                                  getGuestSideBadgeMeta(guest.side).className
+                                }`}
+                              >
+                                {getGuestSideBadgeMeta(guest.side).shortLabel}
+                              </span>
+
                               {/* Badge Kehadiran & Flag Scan QR Terpadu */}
                               {(guest.rsvpStatus === 'Hadir' ||
                                 guest.attendanceStatus === 'Hadir di Lokasi') && (
@@ -9774,8 +10084,28 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             </p>
                           </div>
 
-                          {/* Card 3-Column Inline Controls */}
-                          <div className="grid grid-cols-3 gap-1.5">
+                          {/* Card 2x2 Inline Controls (Status Kirim, Format, RSVP, Pax) */}
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <select
+                              aria-label={`Status kirim ${guest.guestName}`}
+                              value={normalizeDeliveryStatus(guest.deliveryStatus)}
+                              onChange={(e) =>
+                                void handleQuickUpdateDeliveryStatus(
+                                  guest,
+                                  e.target.value as DeliveryStatus
+                                )
+                              }
+                              title={`Status Kirim: ${normalizeDeliveryStatus(guest.deliveryStatus)}`}
+                              className={`w-full px-2 py-1 rounded-lg text-[10px] font-extrabold border cursor-pointer truncate ${getDeliveryStatusPillClass(
+                                guest.deliveryStatus
+                              )}`}
+                            >
+                              <option value="Belum Disiapkan">Belum</option>
+                              <option value="Siap Kirim">Siap Kirim</option>
+                              <option value="Sudah Dikirim">Terkirim</option>
+                              <option value="Sudah Diterima">✓ Diterima</option>
+                            </select>
+
                             <select
                               aria-label={`Penanda undangan ${guest.guestName}`}
                               value={currentFormat}
@@ -9889,13 +10219,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               href={waData.waHref}
                               target="_blank"
                               rel="noopener noreferrer"
-                              onClick={() =>
+                              onClick={() => {
                                 recordAdminAnalyticsEvent(
                                   'SHARE_WA',
                                   guest,
                                   `Mengirim undangan via WhatsApp ke ${guest.guestName} (${guestHashToken})`
-                                )
-                              }
+                                );
+                                void handleAutoMarkWaSent(guest);
+                              }}
                               className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs whitespace-nowrap"
                             >
                               <Send className="w-3 h-3 shrink-0" /> Kirim WA
@@ -25776,6 +26107,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   >
                     <option value="Mempelai Pria">Mempelai Pria</option>
                     <option value="Mempelai Wanita">Mempelai Wanita</option>
+                    <option value="Orang Tua Pria">Orang Tua Pria</option>
+                    <option value="Orang Tua Wanita">Orang Tua Wanita</option>
                     <option value="Bersama">Bersama</option>
                   </select>
                 </div>
@@ -25830,15 +26163,33 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 </div>
               </div>
 
-              {normalizeGuestFormat(editingGuest.invitationFormat) === 'Online' ? (
-                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-bold">🌐 Mode Undangan Online Aktif</span>
-                    <InfoTooltip text="Setelah disimpan, salin atau kirim link khusus tamu ini melalui tombol Link atau Kirim WA di daftar tamu." />
-                  </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-stone-700 mb-1 truncate">
+                    Status Kirim (WA / Fisik)
+                  </label>
+                  <select
+                    value={normalizeDeliveryStatus(editingGuest.deliveryStatus)}
+                    onChange={(e) =>
+                      setEditingGuest({
+                        ...editingGuest,
+                        deliveryStatus: e.target.value as DeliveryStatus,
+                      })
+                    }
+                    className="w-full px-2.5 py-2 rounded-lg border border-stone-300 bg-white"
+                  >
+                    <option value="Belum Disiapkan">Belum Disiapkan</option>
+                    <option value="Siap Kirim">Siap Kirim</option>
+                    <option value="Sudah Dikirim">Sudah Dikirim</option>
+                    <option value="Sudah Diterima">Sudah Diterima</option>
+                  </select>
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {normalizeGuestFormat(editingGuest.invitationFormat) === 'Online' ? (
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-1.5 self-end">
+                    <span className="font-bold">🌐 Mode Undangan Online</span>
+                    <InfoTooltip text="Status kirim otomatis menjadi Sudah Dikirim saat tombol Kirim WA atau link /wa diklik." />
+                  </div>
+                ) : (
                   <div>
                     <label className="block font-medium text-stone-700 mb-1 truncate">
                       Alamat Kirim
@@ -25853,28 +26204,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       className="w-full px-3 py-2 rounded-lg border border-stone-300"
                     />
                   </div>
-                  <div>
-                    <label className="block font-medium text-stone-700 mb-1 truncate">
-                      Status Kirim
-                    </label>
-                    <select
-                      value={editingGuest.deliveryStatus || 'Belum Disiapkan'}
-                      onChange={(e) =>
-                        setEditingGuest({
-                          ...editingGuest,
-                          deliveryStatus: e.target.value as DeliveryStatus,
-                        })
-                      }
-                      className="w-full px-2.5 py-2 rounded-lg border border-stone-300 bg-white"
-                    >
-                      <option value="Belum Disiapkan">Belum Disiapkan</option>
-                      <option value="Siap Kirim">Siap Kirim</option>
-                      <option value="Sudah Dikirim">Sudah Dikirim</option>
-                      <option value="Sudah Diterima">Sudah Diterima</option>
-                    </select>
-                  </div>
-                </div>
-              )}
+                )}
+              </div>
 
               <div>
                 <label className="block font-medium text-stone-700 mb-1 truncate">
@@ -26185,6 +26516,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               targetGuest,
                               `Mengirim pesan & link undangan WA ke ${targetGuest.guestName}`
                             );
+                            void handleAutoMarkWaSent(targetGuest);
                           }}
                           className="px-5 sm:px-6 py-2 rounded-full bg-gradient-to-r from-[#C5A059] to-[#B68D40] hover:from-[#B68D40] hover:to-[#9A742B] text-white font-bold text-xs flex items-center gap-1.5 shadow-xs"
                         >

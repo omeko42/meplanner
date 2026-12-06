@@ -1,8 +1,9 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextFetchEvent, NextRequest, NextResponse } from 'next/server';
 import { isAllowedOrigin } from '@/lib/env';
 import {
+  markGuestWaDeliveredInCloud,
   resolveInvitationOgPayload,
-  resolveWhatsAppRedirectUrlByHash,
+  resolveWhatsAppRedirectResultByHash,
 } from '@/lib/ogInvitationMetadata';
 
 const LINK_PREVIEW_BOT_REGEX =
@@ -65,7 +66,7 @@ function escapeHtmlAttr(value: string): string {
     .replace(/>/g, '&gt;');
 }
 
-export async function middleware(req: NextRequest) {
+export async function middleware(req: NextRequest, event: NextFetchEvent) {
   const { pathname, searchParams } = req.nextUrl;
 
   // Reject cross-origin state-changing API requests. API routes still perform
@@ -112,9 +113,14 @@ export async function middleware(req: NextRequest) {
         : searchParams.get('u') || searchParams.get('code') || '';
 
   if (isShortWaRoute && !isBot && !forceOgPreview && waHashSegment) {
-    const waRedirectUrl = await resolveWhatsAppRedirectUrlByHash(waHashSegment);
-    if (waRedirectUrl) {
-      return withSecurityHeaders(NextResponse.redirect(waRedirectUrl, 302));
+    const waResult = await resolveWhatsAppRedirectResultByHash(waHashSegment);
+    if (waResult?.redirectUrl) {
+      if (waResult.shouldMarkDelivered && searchParams.get('notrack') !== '1') {
+        event.waitUntil(
+          markGuestWaDeliveredInCloud(waResult.clientId, waResult.guestId)
+        );
+      }
+      return withSecurityHeaders(NextResponse.redirect(waResult.redirectUrl, 302));
     }
   }
 
