@@ -238,7 +238,10 @@ import {
   MotionStylePresetId,
   playMotionSfx,
 } from '@/lib/motionFormatEngine';
-import { MotionCurtainTransition } from '@/components/MotionFormatStage';
+import {
+  MotionCurtainTransition,
+  useMotionAdminTabTransition,
+} from '@/components/MotionFormatStage';
 
 export type AdminModuleTab =
   | 'readiness'
@@ -2267,6 +2270,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   );
   const [isPreviewingMotionCurtain, setIsPreviewingMotionCurtain] =
     useState(false);
+  const adminMainRef = useRef<HTMLElement | null>(null);
+  useMotionAdminTabTransition(adminMainRef, activeTab);
 
   // Form state for adding & editing Love Story & Gallery Photo items inside the inline editor
   const [newStoryForm, setNewStoryForm] = useState<Omit<LoveStoryItem, 'id'>>({
@@ -7768,7 +7773,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       )}
 
       {/* MAIN CONTENT CONTAINER */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-24 sm:pb-8 space-y-5 sm:space-y-6 min-w-0">
+      <main
+        ref={adminMainRef}
+        className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-24 sm:pb-8 space-y-5 sm:space-y-6 min-w-0"
+      >
         {/* =====================================================================
             MODUL 1: READINESS TRACKER (EXECUTIVE DASHBOARD)
            ===================================================================== */}

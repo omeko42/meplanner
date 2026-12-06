@@ -1,0 +1,762 @@
+/**
+ * MotionFormat v3 Procedural Canvas 2D Art Engines for MEPlan
+ *
+ * Authentic ports of:
+ * 1. `assets/gaya/wayang/scene.html` — Sunggingan 4-step shaded Gunungan (Kayon)
+ *    front (`GUN_DEPAN`) & flame back (`GUN_BELAKANG`) with real `destination-out`
+ *    openwork tatahan cutouts, Batik Parang bands, & flickering Blencong oil-lamp light.
+ * 2. `assets/gaya/kertas-malam/scene.html` — Torn-edge paper craft (`sobek`),
+ *    white paper fiber rim (`#EEE6D2`), 8fps stop-motion `boil`, paper crescent moon,
+ *    and shooting stars.
+ */
+
+import { nz, rng } from '@/lib/motionFormatEngine';
+
+const PI = Math.PI;
+const TAU = PI * 2;
+
+/* ========================================================================== */
+/* 1. WAYANG GUNUNGAN (KAYON) PROCEDURAL ENGINE                               */
+/* ========================================================================== */
+
+const P_WAYANG = {
+  tinta: '#1B0F09',
+  emas: ['#FFF1BE', '#F2C95A', '#C8922A', '#7A5216'],
+  merah: ['#F7906A', '#D8472D', '#A3271C', '#5E120C'],
+  hijau: ['#8AD4A4', '#4B9B6E', '#256143'],
+  hitam: ['#483428', '#2A1D15', '#120A06'],
+  tembaga: ['#F7B977', '#C8773A'],
+  gading: '#FAF0D6',
+};
+
+function sungLin(
+  c: CanvasRenderingContext2D,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  colors: string[]
+): CanvasGradient {
+  const g = c.createLinearGradient(x0, y0, x1, y1);
+  const n = colors.length;
+  colors.forEach((w, i) => {
+    g.addColorStop(i / n, w);
+    g.addColorStop(Math.min(1, (i + 1) / n - 0.002), w);
+  });
+  return g;
+}
+
+function sungRad(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r0: number,
+  r1: number,
+  colors: string[]
+): CanvasGradient {
+  const g = c.createRadialGradient(x, y, Math.max(0, r0), x, y, Math.max(r0 + 1, r1));
+  const n = colors.length;
+  colors.forEach((w, i) => {
+    g.addColorStop(i / n, w);
+    g.addColorStop(Math.min(1, (i + 1) / n - 0.002), w);
+  });
+  return g;
+}
+
+function jalur(
+  c: CanvasRenderingContext2D,
+  pts: Array<[number, number]>,
+  close = true
+) {
+  c.beginPath();
+  pts.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])));
+  if (close) c.closePath();
+}
+
+function halus(
+  c: CanvasRenderingContext2D,
+  pts: Array<[number, number]>,
+  close = true
+) {
+  const n = pts.length;
+  c.beginPath();
+  c.moveTo(pts[0][0], pts[0][1]);
+  const m = close ? n : n - 1;
+  for (let i = 0; i < m; i++) {
+    const p0 = pts[(i - 1 + n) % n];
+    const p1 = pts[i];
+    const p2 = pts[(i + 1) % n];
+    const p3 = pts[(i + 2) % n];
+    const a = close || i > 0 ? p0 : p1;
+    const d = close || i < n - 2 ? p3 : p2;
+    c.bezierCurveTo(
+      p1[0] + (p2[0] - a[0]) / 6,
+      p1[1] + (p2[1] - a[1]) / 6,
+      p2[0] - (d[0] - p1[0]) / 6,
+      p2[1] - (d[1] - p1[1]) / 6,
+      p2[0],
+      p2[1]
+    );
+  }
+  if (close) c.closePath();
+}
+
+function bez(
+  p0: [number, number],
+  p1: [number, number],
+  p2: [number, number],
+  p3: [number, number],
+  n = 20
+): Array<[number, number]> {
+  const o: Array<[number, number]> = [];
+  for (let i = 0; i <= n; i++) {
+    const s = i / n;
+    const u = 1 - s;
+    o.push([
+      u * u * u * p0[0] +
+        3 * u * u * s * p1[0] +
+        3 * u * s * s * p2[0] +
+        s * s * s * p3[0],
+      u * u * u * p0[1] +
+        3 * u * u * s * p1[1] +
+        3 * u * s * s * p2[1] +
+        s * s * s * p3[1],
+    ]);
+  }
+  return o;
+}
+
+function garis(
+  c: CanvasRenderingContext2D,
+  pts: Array<[number, number]>,
+  w: number,
+  color: string | CanvasGradient
+) {
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  c.lineWidth = w;
+  c.strokeStyle = color;
+  jalur(c, pts, false);
+  c.stroke();
+}
+
+function tatah(c: CanvasRenderingContext2D, fn: () => void) {
+  c.save();
+  c.globalCompositeOperation = 'destination-out';
+  c.fillStyle = '#000';
+  c.strokeStyle = '#000';
+  fn();
+  c.restore();
+}
+
+function bulat(c: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  c.beginPath();
+  c.arc(x, y, Math.max(0.1, r), 0, TAU);
+  c.fill();
+}
+
+function biji(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rx: number,
+  ry: number,
+  a = 0
+) {
+  c.beginPath();
+  c.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), a, 0, TAU);
+  c.fill();
+}
+
+function deret(
+  c: CanvasRenderingContext2D,
+  pts: Array<[number, number]>,
+  jarak: number,
+  r: number,
+  bentuk?: 'biji'
+) {
+  let sisa = jarak * 0.5;
+  for (let i = 1; i < pts.length; i++) {
+    const [a, b] = [pts[i - 1], pts[i]];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const an = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    let d = sisa;
+    for (; d < L; d += jarak) {
+      const x = a[0] + ((b[0] - a[0]) * d) / L;
+      const y = a[1] + ((b[1] - a[1]) * d) / L;
+      if (bentuk === 'biji') biji(c, x, y, r * 1.7, r * 0.75, an);
+      else bulat(c, x, y, r);
+    }
+    sisa = d - L;
+  }
+}
+
+function bentukGunungan(c: CanvasRenderingContext2D, k = 1) {
+  const p = (x: number, y: number): [number, number] => [x * k, -550 + (y + 550) * k];
+  c.beginPath();
+  let q = p(0, -1100);
+  c.moveTo(q[0], q[1]);
+  const C = (a: [number, number], b: [number, number], d: [number, number]) => {
+    const A = p(a[0], a[1]);
+    const B = p(b[0], b[1]);
+    const D = p(d[0], d[1]);
+    c.bezierCurveTo(A[0], A[1], B[0], B[1], D[0], D[1]);
+  };
+  C([150, -930], [390, -660], [372, -400]);
+  C([366, -230], [330, -130], [300, -70]);
+  q = p(300, 0);
+  c.lineTo(q[0], q[1]);
+  q = p(-300, 0);
+  c.lineTo(q[0], q[1]);
+  q = p(-300, -70);
+  c.lineTo(q[0], q[1]);
+  C([-330, -130], [-366, -230], [-372, -400]);
+  C([-390, -660], [-150, -930], [0, -1100]);
+  c.closePath();
+}
+
+function cabangSpiral(arah: number, y0: number, pj: number, naik: number) {
+  const s = arah;
+  return bez(
+    [0, y0],
+    [s * pj * 0.45, y0 - naik * 1.2],
+    [s * pj * 1.05, y0 - naik * 0.3],
+    [s * pj * 0.82, y0 + naik * 0.25],
+    16
+  ).concat(
+    bez(
+      [s * pj * 0.82, y0 + naik * 0.25],
+      [s * pj * 0.66, y0 + naik * 0.5],
+      [s * pj * 0.56, y0 + naik * 0.05],
+      [s * pj * 0.66, y0 - naik * 0.05],
+      8
+    ).slice(1)
+  );
+}
+
+export interface CachedSprite {
+  canvas: HTMLCanvasElement;
+  w: number;
+  h: number;
+  ox: number;
+  oy: number;
+}
+
+function buildSprite(
+  w: number,
+  h: number,
+  ox: number,
+  oy: number,
+  fn: (c: CanvasRenderingContext2D) => void,
+  sk = 1
+): CachedSprite {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(w * sk);
+  canvas.height = Math.ceil(h * sk);
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.scale(sk, sk);
+    ctx.translate(ox, oy);
+    fn(ctx);
+  }
+  return { canvas, w, h, ox, oy };
+}
+
+let cachedGunungan: {
+  front: CachedSprite;
+  back: CachedSprite;
+} | null = null;
+
+/**
+ * Lazily paints and caches the authentic MotionFormat v3 Wayang Gunungan
+ * (both ornate Pohon Hayat front & Golden Flame back with real destination-out tatahan).
+ */
+export function getGununganSprites(): {
+  front: CachedSprite;
+  back: CachedSprite;
+} | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedGunungan) return cachedGunungan;
+
+  const P = P_WAYANG;
+  const front = buildSprite(
+    800,
+    1160,
+    400,
+    1130,
+    (c) => {
+      // Layered sunggingan border: gold -> crimson flame -> royal indigo
+      bentukGunungan(c, 1);
+      c.fillStyle = sungLin(c, 0, -1100, 0, 0, P.emas);
+      c.fill();
+      c.lineWidth = 5;
+      c.strokeStyle = P.tinta;
+      c.stroke();
+
+      bentukGunungan(c, 0.955);
+      c.fillStyle = sungRad(c, 0, -420, 200, 760, [
+        P.merah[1],
+        P.merah[2],
+        P.merah[3],
+      ]);
+      c.fill();
+
+      bentukGunungan(c, 0.905);
+      c.fillStyle = sungLin(c, 0, -1000, 0, -60, [
+        '#2B3D6E',
+        '#22325C',
+        '#1A274A',
+        '#121C38',
+      ]);
+      c.fill();
+
+      // Genuine light-transmitting tatahan dot lattice
+      tatah(c, () => {
+        c.save();
+        bentukGunungan(c, 0.89);
+        c.clip();
+        for (let y = -1060; y < 0; y += 28) {
+          for (let x = -360; x < 360; x += 28) {
+            const xx = x + (((y / 28) | 0) % 2 ? 14 : 0);
+            if (Math.abs(xx) < 22 && y < -330) continue;
+            bulat(c, xx, y, 3.6);
+          }
+        }
+        c.restore();
+      });
+
+      // Outer flame border tatahan
+      tatah(c, () => {
+        c.save();
+        bentukGunungan(c, 0.93);
+        c.lineWidth = 7;
+        c.setLineDash([3, 15]);
+        c.lineCap = 'round';
+        c.stroke();
+        c.restore();
+      });
+
+      // Royal Gapura Kraton gate at the base
+      c.fillStyle = sungLin(c, 0, -60, 0, 0, P.emas);
+      c.fillRect(-300, -62, 600, 62);
+      c.strokeStyle = P.tinta;
+      c.lineWidth = 4;
+      c.strokeRect(-300, -62, 600, 62);
+
+      c.fillStyle = sungLin(c, -220, 0, 220, 0, [
+        P.merah[2],
+        P.merah[1],
+        P.merah[1],
+        P.merah[2],
+      ]);
+      jalur(c, [
+        [-220, -62],
+        [-220, -250],
+        [220, -250],
+        [220, -62],
+      ]);
+      c.fill();
+      c.stroke();
+
+      [
+        [-260, -250],
+        [-200, -300],
+        [-140, -345],
+      ].forEach(([x, y]) => {
+        c.fillStyle = sungLin(c, 0, y - 30, 0, y, P.emas);
+        jalur(c, [
+          [x, y],
+          [-x, y],
+          [-x + 40, y - 45],
+          [x - 40, y - 45],
+        ]);
+        c.fill();
+        c.stroke();
+      });
+
+      c.fillStyle = sungLin(c, 0, -400, 0, -345, P.emas);
+      jalur(c, [
+        [-60, -390],
+        [0, -440],
+        [60, -390],
+        [60, -370],
+        [-60, -370],
+      ]);
+      c.fill();
+      c.stroke();
+
+      // Double golden Kraton doors
+      c.fillStyle = '#120A06';
+      jalur(c, [
+        [-80, -62],
+        [-80, -190],
+        [0, -225],
+        [80, -190],
+        [80, -62],
+      ]);
+      c.fill();
+      c.fillStyle = sungLin(c, -80, 0, 0, 0, P.emas);
+      jalur(c, [
+        [-74, -66],
+        [-74, -186],
+        [-6, -216],
+        [-6, -66],
+      ]);
+      c.fill();
+      c.fillStyle = sungLin(c, 80, 0, 0, 0, P.emas);
+      jalur(c, [
+        [74, -66],
+        [74, -186],
+        [6, -216],
+        [6, -66],
+      ]);
+      c.fill();
+
+      // Gapura tatahan perforations
+      tatah(c, () => {
+        [-150, -120, -90].forEach((y) => {
+          for (let x = -200; x <= 200; x += 40) {
+            if (Math.abs(x) > 90) bulat(c, x, y, 5.2);
+          }
+        });
+        deret(c, [[-290, -30], [290, -30]], 24, 5);
+        [-1, 1].forEach((s) => {
+          bulat(c, s * 40, -150, 6);
+          bulat(c, s * 40, -110, 6);
+        });
+      });
+
+      // Pohon Hayat (Tree of Life) golden trunk
+      c.strokeStyle = P.tinta;
+      c.lineWidth = 34;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(0, -440);
+      c.lineTo(0, -1010);
+      c.stroke();
+      c.strokeStyle = sungLin(c, -14, 0, 14, 0, [
+        P.emas[2],
+        P.emas[1],
+        P.emas[0],
+        P.emas[1],
+      ]);
+      c.lineWidth = 26;
+      c.beginPath();
+      c.moveTo(0, -440);
+      c.lineTo(0, -1010);
+      c.stroke();
+
+      // Spiral foliage branches + leaves + red blossoms
+      const cab: Array<[number, number, number]> = [
+        [-480, 300, 70],
+        [-570, 290, 60],
+        [-660, 270, 55],
+        [-750, 240, 50],
+        [-840, 190, 44],
+        [-925, 130, 36],
+        [-990, 70, 26],
+      ];
+      cab.forEach(([y, pj, n], i) =>
+        [-1, 1].forEach((s) => {
+          const pts = cabangSpiral(s, y, pj, n);
+          garis(c, pts, 15, P.tinta);
+          garis(c, pts, 10, i % 2 ? P.emas[1] : P.hijau[1]);
+          pts.forEach((p, j) => {
+            if (j % 3 || j < 3) return;
+            const nextP = pts[Math.min(pts.length - 1, j + 1)];
+            const an = Math.atan2(nextP[1] - p[1], nextP[0] - p[0]);
+            c.save();
+            c.translate(p[0], p[1]);
+            c.rotate(an - (PI / 2) * (j % 2 ? 1 : -1) * 0.8);
+            c.fillStyle = sungLin(
+              c,
+              0,
+              0,
+              0,
+              -34,
+              j % 2
+                ? [P.hijau[0], P.hijau[1], P.hijau[2]]
+                : [P.emas[0], P.emas[1], P.emas[2]]
+            );
+            c.beginPath();
+            c.ellipse(0, -20, 10, 22, 0, 0, TAU);
+            c.fill();
+            c.strokeStyle = P.tinta;
+            c.lineWidth = 2.5;
+            c.stroke();
+            c.restore();
+          });
+          const e = pts[pts.length - 1];
+          c.fillStyle = P.merah[1];
+          bulat(c, e[0], e[1], 10);
+          c.fillStyle = P.emas[0];
+          bulat(c, e[0], e[1], 4);
+        })
+      );
+
+      // Trunk & leaf tatahan
+      tatah(c, () => {
+        deret(c, [[0, -460], [0, -1000]], 26, 4.8);
+      });
+
+      // Twin golden birds at the summit (lovebirds symbol for wedding!)
+      [-1, 1].forEach((s) => {
+        c.fillStyle = sungLin(c, s * 60, -1010, s * 130, -960, P.emas);
+        halus(c, [
+          [s * 40, -990],
+          [s * 90, -1030],
+          [s * 140, -1010],
+          [s * 120, -985],
+          [s * 150, -960],
+          [s * 90, -965],
+        ]);
+        c.fill();
+        c.strokeStyle = P.tinta;
+        c.lineWidth = 3;
+        c.stroke();
+      });
+
+      // Center ornamental lotus medallion (festive wedding adaptation)
+      c.save();
+      c.translate(0, -610);
+      c.fillStyle = sungRad(c, 0, 0, 8, 86, [P.emas[0], P.emas[1], P.emas[2], P.merah[2]]);
+      for (let i = 0; i < 8; i++) {
+        c.save();
+        c.rotate((i * TAU) / 8);
+        c.beginPath();
+        c.ellipse(0, -46, 20, 38, 0, 0, TAU);
+        c.fill();
+        c.strokeStyle = P.tinta;
+        c.lineWidth = 3;
+        c.stroke();
+        c.restore();
+      }
+      c.fillStyle = sungRad(c, 0, 0, 4, 34, [P.emas[0], P.emas[1], P.merah[1]]);
+      bulat(c, 0, 0, 34);
+      c.strokeStyle = P.tinta;
+      c.lineWidth = 3.5;
+      c.stroke();
+      tatah(c, () => {
+        bulat(c, 0, 0, 10);
+      });
+      c.restore();
+
+      // Inner gold filigree rim
+      bentukGunungan(c, 0.905);
+      c.strokeStyle = P.emas[1];
+      c.lineWidth = 3.2;
+      c.stroke();
+    },
+    0.85
+  );
+
+  // Back of Gunungan: Golden flames on royal crimson (shown when Y-axis spins past 90deg!)
+  const back = buildSprite(
+    800,
+    1160,
+    400,
+    1130,
+    (c) => {
+      bentukGunungan(c, 1);
+      c.fillStyle = sungLin(c, 0, -1100, 0, 0, P.emas);
+      c.fill();
+      c.lineWidth = 5;
+      c.strokeStyle = P.tinta;
+      c.stroke();
+
+      bentukGunungan(c, 0.93);
+      c.fillStyle = sungLin(c, 0, -1060, 0, -20, [
+        P.merah[0],
+        P.merah[1],
+        P.merah[2],
+        P.merah[3],
+      ]);
+      c.fill();
+
+      c.save();
+      bentukGunungan(c, 0.93);
+      c.clip();
+      for (let i = -5; i <= 5; i++) {
+        const x = i * 64;
+        const tg = 1040 - Math.abs(i) * 70;
+        const pts: Array<[number, number]> = [];
+        for (let k = 0; k <= 20; k++) {
+          const s = k / 20;
+          pts.push([x + Math.sin(s * 9 + i) * 26 * (1 - s * 0.4), -20 - s * tg]);
+        }
+        garis(c, pts, 40 - Math.abs(i) * 2, P.tinta);
+        garis(
+          c,
+          pts,
+          32 - Math.abs(i) * 2,
+          sungLin(c, 0, -20, 0, -20 - tg, [
+            P.emas[2],
+            P.emas[1],
+            P.emas[0],
+            P.tembaga[0],
+          ])
+        );
+        tatah(c, () => deret(c, pts, 32, 5, 'biji'));
+      }
+      c.restore();
+
+      tatah(c, () => {
+        c.save();
+        bentukGunungan(c, 0.965);
+        c.lineWidth = 7;
+        c.setLineDash([3, 15]);
+        c.lineCap = 'round';
+        c.stroke();
+        c.restore();
+      });
+    },
+    0.85
+  );
+
+  cachedGunungan = { front, back };
+  return cachedGunungan;
+}
+
+/** Flickering Blencong oil-lamp curve (direct port of `lampu(t)` in wayang/scene.html) */
+export const blencongFlicker = (t: number): number =>
+  0.82 +
+  0.07 * Math.sin(t * 11.3) +
+  0.05 * Math.sin(t * 23.7 + 1.3) +
+  0.04 * Math.sin(t * 5.1 + 0.4) +
+  0.02 * nz(t * 3, 9);
+
+/** Draws a Batik Parang band (top/bottom plangitan frame) */
+export function drawParangBand(
+  c: CanvasRenderingContext2D,
+  x0: number,
+  x1: number,
+  y: number,
+  h: number,
+  baseColor = '#2A0D09',
+  motifColor = '#C8922A'
+) {
+  c.save();
+  c.beginPath();
+  c.rect(x0, y, x1 - x0, h);
+  c.clip();
+  c.fillStyle = baseColor;
+  c.fillRect(x0, y, x1 - x0, h);
+  c.strokeStyle = motifColor;
+  c.lineWidth = Math.max(2, h * 0.14);
+  c.lineCap = 'round';
+  const s = Math.max(24, h * 0.95);
+  for (let x = x0 - h * 2; x < x1 + h; x += s) {
+    c.beginPath();
+    c.moveTo(x, y + h);
+    c.bezierCurveTo(
+      x + s * 0.2,
+      y + h * 0.55,
+      x + s * 0.55,
+      y + h * 0.75,
+      x + s * 0.7,
+      y + h * 0.3
+    );
+    c.bezierCurveTo(
+      x + s * 0.8,
+      y,
+      x + s * 1.05,
+      y + h * 0.1,
+      x + s * 1.1,
+      y
+    );
+    c.stroke();
+    c.fillStyle = motifColor;
+    bulat(c, x + s * 0.42, y + h * 0.32, h * 0.085);
+  }
+  // Thin golden borders
+  c.fillStyle = '#F2C95A';
+  c.fillRect(x0, y, x1 - x0, 2);
+  c.fillRect(x0, y + h - 2, x1 - x0, 2);
+  c.restore();
+}
+
+/** Draws spinning 3D Gunungan (front/back auto-flips at cos(phi) < 0) */
+export function drawSpinningGunungan(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  scale: number,
+  phi: number,
+  angle: number,
+  alpha = 1
+) {
+  const sprites = getGununganSprites();
+  if (!sprites) return;
+  const cs = Math.cos(phi);
+  const sx = Math.max(0.03, Math.abs(cs)) * scale;
+  const sprite = cs >= 0 ? sprites.front : sprites.back;
+
+  c.save();
+  c.globalAlpha = alpha;
+  c.translate(x, y);
+  if (angle) c.rotate(angle);
+  c.scale(sx, scale);
+  c.drawImage(sprite.canvas, -sprite.ox, -sprite.oy, sprite.w, sprite.h);
+  c.restore();
+}
+
+/* ========================================================================== */
+/* 2. KOLASE KERTAS MALAM (TORN PAPER CRAFT + 8FPS BOIL) ENGINE               */
+/* ========================================================================== */
+
+/** 8fps stop-motion jitter (direct port of `boil(t, id)` in kertas-malam.md) */
+export function paperBoil(
+  t: number,
+  id: number,
+  strength = 1
+): { dx: number; dy: number; rot: number } {
+  const step = Math.floor(t * 8);
+  const r = rng(step * 97 + id * 31 + 13);
+  return {
+    dx: (r() - 0.5) * 2.6 * strength,
+    dy: (r() - 0.5) * 2.6 * strength,
+    rot: (r() - 0.5) * 0.012 * strength,
+  };
+}
+
+/** Draws a torn-edge paper polygon with white paper fiber rim (`#EEE6D2`) & drop shadow */
+export function drawTornPaperLayer(
+  c: CanvasRenderingContext2D,
+  pts: Array<[number, number]>,
+  fillColor: string,
+  seed: number,
+  tearAmp = 5
+) {
+  const r = rng(seed);
+  const torn: Array<[number, number]> = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    const dist = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const steps = Math.max(2, Math.min(28, Math.floor(dist / 26)));
+    for (let s = 0; s < steps; s++) {
+      const k = s / steps;
+      const nx = a[0] + (b[0] - a[0]) * k;
+      const ny = a[1] + (b[1] - a[1]) * k;
+      const jitter = s === 0 ? 0 : (r() - 0.5) * tearAmp * 2;
+      torn.push([nx + jitter * 0.45, ny + jitter]);
+    }
+  }
+
+  c.save();
+  c.shadowColor = 'rgba(4, 7, 24, 0.52)';
+  c.shadowOffsetX = 6;
+  c.shadowOffsetY = 9;
+  c.shadowBlur = 14;
+
+  // Exposed white paper fiber rim
+  jalur(c, torn, true);
+  c.lineWidth = 4.5;
+  c.strokeStyle = '#EEE6D2';
+  c.stroke();
+
+  c.shadowColor = 'transparent';
+  c.fillStyle = fillColor;
+  c.fill();
+  c.restore();
+}
