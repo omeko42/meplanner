@@ -233,6 +233,12 @@ import {
   SupabaseStorageCapacityReport,
   upsertCommercialPaymentToSupabase,
 } from '@/lib/supabaseCloud';
+import {
+  MOTION_STYLE_PRESETS,
+  MotionStylePresetId,
+  playMotionSfx,
+} from '@/lib/motionFormatEngine';
+import { MotionCurtainTransition } from '@/components/MotionFormatStage';
 
 export type AdminModuleTab =
   | 'readiness'
@@ -2259,6 +2265,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [expandedBgCardKey, setExpandedBgCardKey] = useState<string | null>(
     null
   );
+  const [isPreviewingMotionCurtain, setIsPreviewingMotionCurtain] =
+    useState(false);
 
   // Form state for adding & editing Love Story & Gallery Photo items inside the inline editor
   const [newStoryForm, setNewStoryForm] = useState<Omit<LoveStoryItem, 'id'>>({
@@ -16465,6 +16473,176 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         })}
                       </div>
                     </div>
+
+                    {/* 0. MotionFormat v3 Engine (Gaya Transisi, Animasi & SFX) */}
+                    {(() => {
+                      const activeMotionPreset: MotionStylePresetId =
+                        settingsForm.motionStylePreset || 'AUTO';
+                      const activeMotionMeta =
+                        MOTION_STYLE_PRESETS.find((p) => p.id === activeMotionPreset) ||
+                        MOTION_STYLE_PRESETS[0];
+                      const isMotionSfxOn = settingsForm.motionSfxEnabled !== false;
+
+                      return (
+                        <div className={`p-3.5 sm:p-4 rounded-xl ${activeManagerTheme.pageBg} border border-[#D4AF37]/40 space-y-3 transition-colors`}>
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedBgCardKey(
+                                  expandedBgCardKey === 'motion_format'
+                                    ? null
+                                    : 'motion_format'
+                                )
+                              }
+                              className="flex items-center gap-1.5 min-w-0 text-left flex-1 group cursor-pointer"
+                            >
+                              <Sparkles className="w-4 h-4 text-[#B68D40] shrink-0" />
+                              <p className="font-bold text-xs sm:text-sm text-stone-800 group-hover:text-[#8B6914] truncate transition-colors">
+                                Gaya MotionFormat (Transisi &amp; Animasi)
+                              </p>
+                              <ChevronDown
+                                className={`w-4 h-4 text-stone-400 group-hover:text-[#8B6914] shrink-0 transition-transform duration-200 ${
+                                  expandedBgCardKey === 'motion_format'
+                                    ? 'rotate-180 text-[#8B6914]'
+                                    : ''
+                                }`}
+                              />
+                            </button>
+                            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                              <span className={`px-2 py-0.5 rounded-full border ${activeManagerTheme.badgeIdle} text-[10px] font-extrabold`}>
+                                {activeMotionMeta.label}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={activeMotionPreset === 'OFF' || isPreviewingMotionCurtain}
+                                onClick={() => {
+                                  if (isMotionSfxOn) {
+                                    playMotionSfx('whoosh', { volume: 0.2 });
+                                    playMotionSfx('kilau', { volume: 0.16, delayMs: 420 });
+                                  }
+                                  setIsPreviewingMotionCurtain(true);
+                                }}
+                                className="px-2.5 py-1 rounded-lg border border-[#D4AF37]/50 bg-[#FAF3E3] hover:bg-[#F3E5C8] text-[#8B6914] text-[11px] font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                                title="Lihat langsung animasi tirai Buka Undangan sesuai gaya yang dipilih"
+                              >
+                                Tes Transisi
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedBgCardKey(
+                                    expandedBgCardKey === 'motion_format'
+                                      ? null
+                                      : 'motion_format'
+                                  )
+                                }
+                                className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all ${
+                                  expandedBgCardKey === 'motion_format'
+                                    ? 'bg-gradient-to-r from-[#C5A059] to-[#B68D40] text-white border-[#B68D40]'
+                                    : 'bg-white hover:bg-[#FAF3E3] text-[#8B6914] border-[#D4AF37]/45'
+                                }`}
+                              >
+                                {expandedBgCardKey === 'motion_format' ? 'Tutup' : 'Buka'}
+                              </button>
+                            </div>
+                          </div>
+
+                          {expandedBgCardKey === 'motion_format' && (
+                            <div className="space-y-3 pt-2 border-t border-stone-200/60">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                                {MOTION_STYLE_PRESETS.map((preset) => {
+                                  const isSelected = activeMotionPreset === preset.id;
+                                  return (
+                                    <button
+                                      key={preset.id}
+                                      type="button"
+                                      onClick={async () => {
+                                        const nextSettings: WeddingSettings = {
+                                          ...state.settings,
+                                          ...settingsForm,
+                                          motionStylePreset: preset.id,
+                                          updatedBy: adminUser.username,
+                                        };
+                                        await commitImmediateSettings(nextSettings);
+                                        if (isMotionSfxOn && preset.id !== 'OFF') {
+                                          playMotionSfx('klik', { volume: 0.16 });
+                                        }
+                                        showToast(
+                                          `Gaya MotionFormat diubah ke "${preset.label}" & tersimpan ke Cloud.`
+                                        );
+                                      }}
+                                      className={`p-2.5 rounded-xl border text-left transition-all ${
+                                        isSelected
+                                          ? 'bg-[#FAF3E3] border-[#B68D40] ring-1 ring-[#D4AF37]/50 shadow-2xs'
+                                          : 'bg-white border-stone-200 hover:border-[#D4AF37]/50 hover:bg-stone-50'
+                                      }`}
+                                    >
+                                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                                        <span className="font-bold text-xs text-stone-900">
+                                          {preset.label}
+                                        </span>
+                                        <span className="flex items-center gap-1 shrink-0">
+                                          {preset.swatches.map((hex, sIdx) => (
+                                            <span
+                                              key={sIdx}
+                                              className="w-3 h-3 rounded-full border border-stone-300/80"
+                                              style={{ backgroundColor: hex }}
+                                            />
+                                          ))}
+                                        </span>
+                                      </div>
+                                      <p className="text-[11px] text-stone-600 leading-snug">
+                                        {preset.desc}
+                                      </p>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+
+                              <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-white border border-stone-200/80">
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold text-stone-800">
+                                    Efek Suara Interaksi (SFX)
+                                  </p>
+                                  <p className="text-[11px] text-stone-500">
+                                    Suara halus saat buka undangan, salin rekening &amp; kirim RSVP (otomatis patuh tombol Mute).
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const nextVal = !isMotionSfxOn;
+                                    const nextSettings: WeddingSettings = {
+                                      ...state.settings,
+                                      ...settingsForm,
+                                      motionSfxEnabled: nextVal,
+                                      updatedBy: adminUser.username,
+                                    };
+                                    await commitImmediateSettings(nextSettings);
+                                    if (nextVal) {
+                                      playMotionSfx('klik', { volume: 0.16 });
+                                    }
+                                    showToast(
+                                      nextVal
+                                        ? 'SFX Interaksi MotionFormat diaktifkan.'
+                                        : 'SFX Interaksi MotionFormat dimatikan (hanya musik latar).'
+                                    );
+                                  }}
+                                  className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border shrink-0 transition-all ${
+                                    isMotionSfxOn
+                                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                      : 'bg-stone-100 border-stone-200 text-stone-600'
+                                  }`}
+                                >
+                                  {isMotionSfxOn ? 'Aktif' : 'Senyap'}
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {/* 1. Palet Tema Warna Undangan & Planner (Collapsible) */}
                     <div className={`p-3.5 sm:p-4 rounded-xl ${activeManagerTheme.pageBg} border border-stone-200/80 space-y-3 transition-colors`}>
@@ -31034,6 +31212,16 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           })}
         </div>
       </nav>
+
+      <MotionCurtainTransition
+        active={isPreviewingMotionCurtain}
+        archetype={settingsForm.themeLayoutArchetype || 'EDITORIAL_CLASSIC'}
+        preset={settingsForm.motionStylePreset || 'AUTO'}
+        coupleLabel={`${settingsForm.groomNickname || 'Agung'} & ${settingsForm.brideNickname || 'Selo'}`}
+        subtitleLabel="Pratinjau Transisi MotionFormat"
+        onMidpoint={() => {}}
+        onComplete={() => setIsPreviewingMotionCurtain(false)}
+      />
     </div>
   );
 };

@@ -564,6 +564,14 @@ export interface WeddingSettings {
     | 'BOTANICAL_AIRY'
     | 'NUSANTARA_HERITAGE'
     | 'MODERN_BENTO';
+  motionStylePreset?:
+    | 'AUTO'
+    | 'ROYAL_GUNUNGAN'
+    | 'EDITORIAL_RIBBON'
+    | 'NIGHT_COLLAGE'
+    | 'MINIMAL_SOFT'
+    | 'OFF';
+  motionSfxEnabled?: boolean;
 
   // Package & Subscription Synchronization (Catalog <-> Manager <-> Public Invitation)
   subscriptionPackageId?:

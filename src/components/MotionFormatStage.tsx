@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import gsap from 'gsap';
 import {
   MotionArchetypeKey,
+  MotionStylePresetId,
   nz,
   prefersReducedMotion,
   resolveMotionPalette,
@@ -17,6 +18,7 @@ import {
 
 interface MotionAmbientCanvasProps {
   archetype?: MotionArchetypeKey;
+  preset?: MotionStylePresetId;
   /** Slightly richer glow on Cover vs subtle whisper on opened invitation */
   intensity?: 'cover' | 'page';
 }
@@ -34,16 +36,21 @@ interface DustParticle {
 
 export const MotionAmbientCanvas: React.FC<MotionAmbientCanvasProps> = ({
   archetype,
+  preset = 'AUTO',
   intensity = 'page',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const grainRef = useRef<HTMLDivElement | null>(null);
-  const palette = useMemo(() => resolveMotionPalette(archetype), [archetype]);
+  const isDisabled = preset === 'OFF';
+  const palette = useMemo(
+    () => resolveMotionPalette(archetype, preset),
+    [archetype, preset]
+  );
 
   // Procedural seeded film grain (ported from MotionFormat core.html `grainOn`)
   useEffect(() => {
     const grainEl = grainRef.current;
-    if (!grainEl || prefersReducedMotion()) return;
+    if (isDisabled || !grainEl || prefersReducedMotion()) return;
     try {
       const size = 180;
       const off = document.createElement('canvas');
@@ -70,12 +77,12 @@ export const MotionAmbientCanvas: React.FC<MotionAmbientCanvasProps> = ({
     } catch {
       // Ignore canvas error in restricted environments
     }
-  }, [intensity, palette.grainOpacity]);
+  }, [intensity, isDisabled, palette.grainOpacity]);
 
   // Organic deterministic particle canvas using MotionFormat `nz(t, seed)`
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || prefersReducedMotion()) return;
+    if (isDisabled || !canvas || prefersReducedMotion()) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -93,8 +100,14 @@ export const MotionAmbientCanvas: React.FC<MotionAmbientCanvasProps> = ({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const isMobile = width < 768;
-      const baseCount =
-        intensity === 'cover' ? (isMobile ? 18 : 30) : isMobile ? 12 : 20;
+      const scaleFactor = preset === 'MINIMAL_SOFT' ? 0.55 : 1;
+      const baseCount = Math.max(
+        6,
+        Math.round(
+          (intensity === 'cover' ? (isMobile ? 18 : 30) : isMobile ? 12 : 20) *
+            scaleFactor
+        )
+      );
       const rand = rng(intensity === 'cover' ? 1912 : 2026);
       particles = Array.from({ length: baseCount }, (_, idx) => ({
         x0: rand() * width,
@@ -146,8 +159,14 @@ export const MotionAmbientCanvas: React.FC<MotionAmbientCanvasProps> = ({
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
         const driftX = nz(t * 0.45, p.seed) * 28;
-        const x = ((p.x0 + t * p.vx + driftX) % (width + 40) + (width + 40)) % (width + 40) - 20;
-        const y = ((p.y0 - t * p.vy) % (height + 40) + (height + 40)) % (height + 40) - 20;
+        const x =
+          (((p.x0 + t * p.vx + driftX) % (width + 40)) + (width + 40)) %
+            (width + 40) -
+          20;
+        const y =
+          (((p.y0 - t * p.vy) % (height + 40)) + (height + 40)) %
+            (height + 40) -
+          20;
         const twinkle = 0.55 + 0.45 * Math.sin(t * 1.8 + p.seed * 2.1);
 
         ctx.save();
@@ -168,7 +187,9 @@ export const MotionAmbientCanvas: React.FC<MotionAmbientCanvasProps> = ({
       window.removeEventListener('resize', setup);
       window.cancelAnimationFrame(rafId);
     };
-  }, [intensity, palette]);
+  }, [intensity, isDisabled, palette, preset]);
+
+  if (isDisabled) return null;
 
   return (
     <>
@@ -202,15 +223,17 @@ interface MotionWordsProps {
   blurPx?: number;
   /** Whether to trigger immediately on mount or when scrolled into view */
   trigger?: 'mount' | 'scroll';
+  disabled?: boolean;
 }
 
 export const MotionWords: React.FC<MotionWordsProps> = ({
   text,
   className,
   delay = 0.08,
-  stagger = 0.065,
+  stagger = 0.075,
   blurPx = 10,
   trigger = 'mount',
+  disabled = false,
 }) => {
   const rootRef = useRef<HTMLSpanElement | null>(null);
   const words = useMemo(
@@ -224,7 +247,7 @@ export const MotionWords: React.FC<MotionWordsProps> = ({
 
   useEffect(() => {
     const root = rootRef.current;
-    if (!root || prefersReducedMotion()) return;
+    if (disabled || !root || prefersReducedMotion()) return;
     const targets = root.querySelectorAll<HTMLElement>('.mf-wi');
     if (targets.length === 0) return;
 
@@ -249,7 +272,7 @@ export const MotionWords: React.FC<MotionWordsProps> = ({
             opacity: 1,
             filter: 'blur(0px)',
             scaleY: 1,
-            duration: 0.62,
+            duration: 0.72,
             delay,
             ease: 'power3.out',
             stagger,
@@ -280,7 +303,7 @@ export const MotionWords: React.FC<MotionWordsProps> = ({
       observer?.disconnect();
       ctx?.revert();
     };
-  }, [text, delay, stagger, blurPx, trigger]);
+  }, [text, delay, stagger, blurPx, trigger, disabled]);
 
   return (
     <span ref={rootRef} className={className}>
@@ -299,13 +322,19 @@ export const MotionWords: React.FC<MotionWordsProps> = ({
 };
 
 /* ========================================================================== */
-/* 3. MotionCurtainTransition — 3-Ribbon Diagonal Sweep (12-transisi.html)    */
+/* 3. MotionCurtainTransition — 3-Beat Luxurious Cinema Curtain (~2.05s)      */
+/*    Beat 1: 3 diagonal ribbons glide IN and blanket screen smoothly         */
+/*    Beat 2: Golden Gunungan / Monogram / Starlight Crest blooms & holds     */
+/*            while Cover -> Opened swaps cleanly underneath (0 flash!)       */
+/*    Beat 3: Ribbons peel gracefully OUT to reveal the Opened Hero           */
 /* ========================================================================== */
 
 interface MotionCurtainTransitionProps {
   active: boolean;
   archetype?: MotionArchetypeKey;
+  preset?: MotionStylePresetId;
   coupleLabel?: string;
+  subtitleLabel?: string;
   onMidpoint: () => void;
   onComplete: () => void;
 }
@@ -313,12 +342,15 @@ interface MotionCurtainTransitionProps {
 export const MotionCurtainTransition: React.FC<MotionCurtainTransitionProps> = ({
   active,
   archetype,
+  preset = 'AUTO',
   coupleLabel,
+  subtitleLabel,
   onMidpoint,
   onComplete,
 }) => {
   const [mounted, setMounted] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const veilRef = useRef<HTMLDivElement | null>(null);
   const r1Ref = useRef<HTMLDivElement | null>(null);
   const r2Ref = useRef<HTMLDivElement | null>(null);
   const r3Ref = useRef<HTMLDivElement | null>(null);
@@ -328,7 +360,10 @@ export const MotionCurtainTransition: React.FC<MotionCurtainTransitionProps> = (
   onMidpointRef.current = onMidpoint;
   onCompleteRef.current = onComplete;
 
-  const palette = useMemo(() => resolveMotionPalette(archetype), [archetype]);
+  const palette = useMemo(
+    () => resolveMotionPalette(archetype, preset),
+    [archetype, preset]
+  );
 
   useEffect(() => {
     setMounted(true);
@@ -337,86 +372,180 @@ export const MotionCurtainTransition: React.FC<MotionCurtainTransitionProps> = (
   useEffect(() => {
     if (!active || !mounted) return;
 
-    if (prefersReducedMotion()) {
+    if (palette.transitionMode === 'none' || prefersReducedMotion()) {
       onMidpointRef.current();
-      const t = window.setTimeout(() => onCompleteRef.current(), 80);
+      const t = window.setTimeout(() => onCompleteRef.current(), 60);
       return () => window.clearTimeout(t);
     }
 
-    const ribbons = [r1Ref.current, r2Ref.current, r3Ref.current].filter(
-      Boolean
-    ) as HTMLDivElement[];
-    if (ribbons.length === 0) return;
-
     let midFired = false;
-    const vw = window.innerWidth || 1200;
-    const ribbonW = Math.max(vw * 0.72, 420);
-    const startX = -(ribbonW + vw * 0.35);
-    const endX = vw + ribbonW * 0.45;
+    const fireMidpoint = () => {
+      if (!midFired) {
+        midFired = true;
+        onMidpointRef.current();
+      }
+    };
 
     const ctx = gsap.context(() => {
-      gsap.set(ribbons, {
-        width: ribbonW,
-        skewX: -16,
-        x: startX,
-      });
-      if (crestRef.current) {
-        gsap.set(crestRef.current, { opacity: 0, scale: 0.86 });
-      }
-
       const tl = gsap.timeline({
         onComplete: () => {
-          if (!midFired) {
-            midFired = true;
-            onMidpointRef.current();
-          }
+          fireMidpoint();
           onCompleteRef.current();
         },
       });
 
-      // MotionFormat 12-transisi 3-ribbon staggered diagonal sweep
+      if (palette.transitionMode === 'soft_veil' && veilRef.current) {
+        gsap.set(veilRef.current, { opacity: 0 });
+        if (crestRef.current) {
+          gsap.set(crestRef.current, {
+            opacity: 0,
+            scale: 0.92,
+            y: 12,
+            filter: 'blur(6px)',
+          });
+        }
+
+        tl.to(veilRef.current, {
+          opacity: 0.98,
+          duration: 0.5,
+          ease: 'power2.inOut',
+        });
+        if (crestRef.current) {
+          tl.to(
+            crestRef.current,
+            {
+              opacity: 1,
+              scale: 1,
+              y: 0,
+              filter: 'blur(0px)',
+              duration: 0.45,
+              ease: 'power3.out',
+            },
+            0.28
+          );
+        }
+        tl.call(fireMidpoint, undefined, 0.72);
+        if (crestRef.current) {
+          tl.to(
+            crestRef.current,
+            {
+              opacity: 0,
+              scale: 1.04,
+              y: -8,
+              filter: 'blur(4px)',
+              duration: 0.34,
+              ease: 'power2.in',
+            },
+            1.05
+          );
+        }
+        tl.to(
+          veilRef.current,
+          {
+            opacity: 0,
+            duration: 0.58,
+            ease: 'power2.out',
+          },
+          1.18
+        );
+        return;
+      }
+
+      // 3-Beat Diagonal Ribbon Cinema Sweep (~2.05s total — unmistakable & silky!)
+      const ribbons = [r3Ref.current, r2Ref.current, r1Ref.current].filter(
+        Boolean
+      ) as HTMLDivElement[];
+      if (ribbons.length === 0) return;
+
+      const vw = window.innerWidth || 1200;
+      const vh = window.innerHeight || 800;
+      const skewOffset = Math.tan((14 * Math.PI) / 180) * vh * 0.55;
+      const ribbonW = vw + skewOffset * 2 + 120;
+      const startX = -(ribbonW + 120);
+      const centerX = -(skewOffset + 60);
+      const endX = vw + skewOffset + 140;
+
+      gsap.set(ribbons, {
+        width: ribbonW,
+        skewX: -14,
+        x: startX,
+      });
+      if (crestRef.current) {
+        gsap.set(crestRef.current, {
+          opacity: 0,
+          scale: 0.88,
+          y: 16,
+          filter: 'blur(8px)',
+        });
+      }
+
+      // Beat 1 (0.00s -> 0.76s): Back accent -> Gold accent -> Main deep velvet ribbon glide IN
       ribbons.forEach((el, i) => {
         tl.to(
           el,
           {
-            x: endX,
-            duration: 0.92,
-            ease: 'power3.inOut',
+            x: centerX,
+            duration: 0.64,
+            ease: 'power3.out',
           },
-          i * 0.055
+          i * 0.085
         );
       });
 
-      // Gentle gold monogram / Gunungan silhouette flash at exact cover->opened swap
+      // Beat 2 (0.48s -> 1.24s): Golden Crest + Couple Title blooms in & holds while scene swaps cleanly
       if (crestRef.current) {
         tl.to(
           crestRef.current,
-          { opacity: 1, scale: 1, duration: 0.24, ease: 'power2.out' },
-          0.22
-        ).to(
-          crestRef.current,
-          { opacity: 0, scale: 1.08, duration: 0.26, ease: 'power2.in' },
-          0.52
+          {
+            opacity: 1,
+            scale: 1,
+            y: 0,
+            filter: 'blur(0px)',
+            duration: 0.44,
+            ease: 'power3.out',
+          },
+          0.46
         );
       }
 
-      // Swap Cover -> Opened right when center ribbon fully blankets screen
-      tl.call(
-        () => {
-          if (!midFired) {
-            midFired = true;
-            onMidpointRef.current();
-          }
-        },
-        undefined,
-        0.44
-      );
+      // Swap Cover -> Opened right while main curtain cleanly blankets screen
+      tl.call(fireMidpoint, undefined, 0.86);
+
+      // Crest glides gracefully away right before ribbons peel open
+      if (crestRef.current) {
+        tl.to(
+          crestRef.current,
+          {
+            opacity: 0,
+            scale: 1.05,
+            y: -12,
+            filter: 'blur(6px)',
+            duration: 0.3,
+            ease: 'power2.in',
+          },
+          1.18
+        );
+      }
+
+      // Beat 3 (1.28s -> 2.08s): Ribbons peel away to the right in reverse order (main first -> gold -> highlight)
+      const peelOrder = [...ribbons].reverse();
+      peelOrder.forEach((el, i) => {
+        tl.to(
+          el,
+          {
+            x: endX,
+            duration: 0.66,
+            ease: 'power3.inOut',
+          },
+          1.28 + i * 0.08
+        );
+      });
     }, wrapRef);
 
     return () => {
       ctx.revert();
     };
-  }, [active, mounted]);
+  }, [active, mounted, palette.transitionMode]);
 
   if (!mounted || !active) return null;
 
@@ -426,35 +555,49 @@ export const MotionCurtainTransition: React.FC<MotionCurtainTransitionProps> = (
       aria-hidden="true"
       className="fixed inset-0 z-[125] overflow-hidden pointer-events-none"
     >
-      {/* 3 Staggered Diagonal Ribbons (MotionFormat 12-transisi) */}
-      <div
-        ref={r3Ref}
-        className="absolute top-[-10%] bottom-[-10%] left-0 shadow-2xl"
-        style={{ background: palette.ribbons[2] }}
-      />
-      <div
-        ref={r2Ref}
-        className="absolute top-[-10%] bottom-[-10%] left-0 shadow-2xl"
-        style={{ background: palette.ribbons[1] }}
-      />
-      <div
-        ref={r1Ref}
-        className="absolute top-[-10%] bottom-[-10%] left-0 shadow-2xl"
-        style={{ background: palette.ribbons[0] }}
-      />
+      {palette.transitionMode === 'soft_veil' ? (
+        <div
+          ref={veilRef}
+          className="absolute inset-0"
+          style={{
+            background: `radial-gradient(circle at 50% 42%, ${palette.ribbons[0]} 0%, ${palette.ribbons[1]} 100%)`,
+          }}
+        />
+      ) : (
+        <>
+          {/* 3 Staggered Full-Coverage Diagonal Ribbons (MotionFormat 12-transisi) */}
+          <div
+            ref={r3Ref}
+            className="absolute top-[-12%] bottom-[-12%] left-0 shadow-2xl"
+            style={{ background: palette.ribbons[2] }}
+          />
+          <div
+            ref={r2Ref}
+            className="absolute top-[-12%] bottom-[-12%] left-0 shadow-2xl"
+            style={{ background: palette.ribbons[1] }}
+          />
+          <div
+            ref={r1Ref}
+            className="absolute top-[-12%] bottom-[-12%] left-0 shadow-2xl"
+            style={{
+              background: `radial-gradient(circle at 50% 40%, ${palette.ribbons[0]} 0%, #0d0907 100%)`,
+            }}
+          />
+        </>
+      )}
 
-      {/* Midpoint Heritage / Monogram Crest */}
+      {/* Midpoint Showcase Crest (Gunungan / Starlight / Editorial Monogram) */}
       <div
         ref={crestRef}
         className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center"
       >
-        {palette.showHeritageCrest && (
+        {palette.crestVariant === 'gunungan' && (
           <svg
             viewBox="0 0 120 150"
-            className="w-16 h-20 sm:w-20 sm:h-24 mb-2 drop-shadow-[0_6px_24px_rgba(212,175,55,0.55)]"
+            className="w-20 h-24 sm:w-24 sm:h-28 mb-3 drop-shadow-[0_8px_28px_rgba(212,175,55,0.6)]"
             fill="none"
           >
-            {/* Minimalist Gunungan (Kayon) gold filigree silhouette inspired by MotionFormat Wayang */}
+            {/* Gunungan (Kayon) gold filigree silhouette inspired by MotionFormat Wayang */}
             <path
               d="M60 6 C46 28 20 56 14 96 C12 114 22 132 60 142 C98 132 108 114 106 96 C100 56 74 28 60 6 Z"
               stroke={palette.crestGold}
@@ -466,24 +609,78 @@ export const MotionCurtainTransition: React.FC<MotionCurtainTransitionProps> = (
               stroke={palette.crestGold}
               strokeWidth="1.2"
               strokeDasharray="3 3"
-              opacity="0.85"
+              opacity="0.88"
             />
             <path
               d="M60 36 L60 122 M60 62 C48 56 40 64 38 74 M60 62 C72 56 80 64 82 74 M60 84 C46 80 38 90 36 100 M60 84 C74 80 82 90 84 100"
               stroke={palette.crestGold}
               strokeWidth="1.4"
               strokeLinecap="round"
-              opacity="0.9"
+              opacity="0.92"
             />
-            <circle cx="60" cy="48" r="3" fill={palette.crestGold} />
+            <circle cx="60" cy="48" r="3.2" fill={palette.crestGold} />
           </svg>
         )}
+
+        {palette.crestVariant === 'stars' && (
+          <svg
+            viewBox="0 0 120 120"
+            className="w-16 h-16 sm:w-20 sm:h-20 mb-3 drop-shadow-[0_6px_24px_rgba(232,193,103,0.65)]"
+            fill="none"
+          >
+            {/* Kertas Malam crescent & four-point starlight emblem */}
+            <path
+              d="M74 28 A32 32 0 1 0 92 78 A24 24 0 1 1 74 28 Z"
+              stroke={palette.crestGold}
+              strokeWidth="2.2"
+              fill="rgba(232, 193, 103, 0.16)"
+            />
+            <path
+              d="M84 22 L87 31 L96 34 L87 37 L84 46 L81 37 L72 34 L81 31 Z"
+              fill={palette.crestGold}
+            />
+            <circle cx="32" cy="30" r="2.2" fill={palette.crestGold} opacity="0.85" />
+            <circle cx="94" cy="64" r="1.8" fill={palette.crestGold} opacity="0.75" />
+          </svg>
+        )}
+
+        {palette.crestVariant === 'monogram' && (
+          <div
+            className="w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 flex items-center justify-center mb-3 shadow-lg"
+            style={{
+              borderColor: palette.crestGold,
+              backgroundColor: 'rgba(212, 175, 55, 0.12)',
+            }}
+          >
+            <div
+              className="w-10 h-10 sm:w-12 sm:h-12 rounded-full border border-dashed flex items-center justify-center"
+              style={{ borderColor: palette.crestGold }}
+            >
+              <span
+                className="font-editorial italic text-lg sm:text-xl font-bold"
+                style={{ color: palette.crestGold }}
+              >
+                {(coupleLabel || 'M').trim().charAt(0)}
+              </span>
+            </div>
+          </div>
+        )}
+
         {coupleLabel && (
           <p
-            className="font-editorial italic text-xl sm:text-3xl font-bold tracking-wide drop-shadow-md"
+            className="font-editorial italic text-2xl sm:text-4xl font-bold tracking-wide drop-shadow-md"
             style={{ color: palette.crestGold }}
           >
             {coupleLabel}
+          </p>
+        )}
+
+        {subtitleLabel && (
+          <p
+            className="mt-1.5 text-[10px] sm:text-xs uppercase tracking-[0.28em] font-semibold opacity-80"
+            style={{ color: palette.crestGold }}
+          >
+            {subtitleLabel}
           </p>
         )}
       </div>
@@ -517,11 +714,11 @@ export function useMotionSectionChoreography(
       revealed.add(sec);
       const tween = gsap.fromTo(
         sec,
-        { y: 26, opacity: 0.01 },
+        { y: 28, opacity: 0.01 },
         {
           y: 0,
           opacity: 1,
-          duration: 0.72,
+          duration: 0.78,
           ease: 'power3.out',
           clearProps: 'transform,opacity',
         }
@@ -529,7 +726,6 @@ export function useMotionSectionChoreography(
       activeTweens.push(tween);
     };
 
-    // Only stage sections that are currently below the viewport fold
     const viewportH = window.innerHeight || 800;
     const toObserve: HTMLElement[] = [];
 
@@ -538,7 +734,7 @@ export function useMotionSectionChoreography(
       if (rect.top < viewportH * 0.92) {
         revealSection(sec);
       } else {
-        gsap.set(sec, { opacity: 0.01, y: 26 });
+        gsap.set(sec, { opacity: 0.01, y: 28 });
         toObserve.push(sec);
       }
     });
@@ -568,7 +764,6 @@ export function useMotionSectionChoreography(
       toObserve.forEach(revealSection);
     }
 
-    // Safety net: ensure no section can ever stay hidden on weird mobile scroll jumps
     const safetyTimer = window.setTimeout(() => {
       toObserve.forEach((sec) => {
         if (!revealed.has(sec)) {
@@ -611,12 +806,12 @@ export function useMotionCoverEntrance(
       if (card) {
         gsap.fromTo(
           card,
-          { y: 22, opacity: 0.01, scale: 0.975 },
+          { y: 24, opacity: 0.01, scale: 0.975 },
           {
             y: 0,
             opacity: 1,
             scale: 1,
-            duration: 0.68,
+            duration: 0.76,
             ease: 'power3.out',
             clearProps: 'transform,opacity',
           }
@@ -625,13 +820,13 @@ export function useMotionCoverEntrance(
       if (cta) {
         gsap.fromTo(
           cta,
-          { y: 14, opacity: 0.01, scale: 0.94 },
+          { y: 16, opacity: 0.01, scale: 0.94 },
           {
             y: 0,
             opacity: 1,
             scale: 1,
-            duration: 0.56,
-            delay: 0.28,
+            duration: 0.62,
+            delay: 0.34,
             ease: 'back.out(1.5)',
             clearProps: 'transform,opacity',
           }
@@ -644,4 +839,3 @@ export function useMotionCoverEntrance(
     };
   }, [coverRef, enabled]);
 }
-

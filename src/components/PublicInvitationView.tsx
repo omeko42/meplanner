@@ -2097,10 +2097,13 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
   );
   const [shareCopiedToast, setShareCopiedToast] = useState(false);
   const hasTrackedPageViewRef = useRef(false);
+  const motionStylePreset = settings.motionStylePreset || 'AUTO';
+  const motionSfxEnabled = settings.motionSfxEnabled !== false;
+  const isMotionActive = motionStylePreset !== 'OFF';
   const invitationContainerRef = useRef<HTMLDivElement>(null);
   const coverStageRef = useRef<HTMLDivElement>(null);
-  useMotionCoverEntrance(coverStageRef, !isOpened);
-  useMotionSectionChoreography(invitationContainerRef, isOpened);
+  useMotionCoverEntrance(coverStageRef, !isOpened && isMotionActive);
+  useMotionSectionChoreography(invitationContainerRef, isOpened && isMotionActive);
 
   useEffect(() => {
     if (externalLang) {
@@ -3395,8 +3398,15 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       weddingMusicPlayer.start();
     }
     setIsPlayingMusic(true);
-    playMotionSfx('whoosh', { volume: 0.2, muted: isMusicMuted });
-    playMotionSfx('kilau', { volume: 0.16, muted: isMusicMuted, delayMs: 260 });
+    playMotionSfx('whoosh', {
+      volume: 0.2,
+      muted: !motionSfxEnabled || isMusicMuted,
+    });
+    playMotionSfx('kilau', {
+      volume: 0.16,
+      muted: !motionSfxEnabled || isMusicMuted,
+      delayMs: 420,
+    });
     setIsOpeningTransition(true);
   };
 
@@ -3966,7 +3976,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
   const handleCopyAccount = (id: string, numberStr: string) => {
     navigator.clipboard.writeText(numberStr);
-    playMotionSfx('klik', { volume: 0.16, muted: isMusicMuted });
+    playMotionSfx('klik', { volume: 0.16, muted: !motionSfxEnabled || isMusicMuted });
     setCopiedAccountId(id);
     setTimeout(() => setCopiedAccountId(null), 2500);
   };
@@ -4119,7 +4129,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       if (res.ok && data?.success && data.orderRef) {
         recordedOrderRef = data.orderRef;
         savedToCloud = Boolean(data.cloudSaved);
-        playMotionSfx('ding', { volume: 0.18, muted: isMusicMuted });
+        playMotionSfx('ding', { volume: 0.18, muted: !motionSfxEnabled || isMusicMuted });
         if (giftRsvpChoice) {
           setRsvpStatus(giftRsvpChoice);
           if (giftRsvpChoice === 'Hadir') {
@@ -4267,7 +4277,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
         turnstileToken: rsvpTurnstileToken || undefined,
       });
       setRsvpSubmittedSuccess(true);
-      playMotionSfx('ding', { volume: 0.18, muted: isMusicMuted });
+      playMotionSfx('ding', { volume: 0.18, muted: !motionSfxEnabled || isMusicMuted });
       setRsvpMessage('');
       setRsvpTurnstileToken('');
       setRsvpTurnstileResetKey((k) => k + 1);
@@ -4476,7 +4486,9 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     <MotionCurtainTransition
       active={isOpeningTransition}
       archetype={layoutArchetype}
+      preset={motionStylePreset}
       coupleLabel={displayTitleShort}
+      subtitleLabel={coverPrimaryDate || undefined}
       onMidpoint={() => {
         setIsOpened(true);
         if (typeof window !== 'undefined') {
@@ -4500,7 +4512,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
           isOpeningTransition ? 'pointer-events-none' : ''
         }`}
       >
-        <MotionAmbientCanvas archetype={layoutArchetype} intensity="cover" />
+        <MotionAmbientCanvas
+          archetype={layoutArchetype}
+          preset={motionStylePreset}
+          intensity="cover"
+        />
         {showPetals && <FloatingPetalsAmbient />}
 
         {/* Cover Gate Background Layer + Light Airy Editorial Veil */}
@@ -4636,7 +4652,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
               {/* Center Editorial Content */}
               <div className="relative z-20 my-auto space-y-4 sm:space-y-5 max-w-lg mx-auto py-4">
                 <h1 className="font-editorial italic text-4xl sm:text-6xl font-bold tracking-wide text-white drop-shadow-md leading-tight break-words">
-                  <MotionWords text={displayTitleShort} delay={0.1} stagger={0.07} />
+                  <MotionWords text={displayTitleShort} delay={0.1} stagger={0.07} disabled={!isMotionActive} />
                 </h1>
 
                 <p className="text-xs sm:text-base text-white/90 font-medium tracking-wide">
@@ -4792,7 +4808,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
                   {/* Editorial Magazine Title Masthead */}
                   <h1 className="font-editorial text-3xl sm:text-5xl font-bold tracking-tight text-stone-900 uppercase leading-tight mb-4 break-words">
-                    <MotionWords text={displayTitleShort} delay={0.1} stagger={0.07} />
+                    <MotionWords text={displayTitleShort} delay={0.1} stagger={0.07} disabled={!isMotionActive} />
                   </h1>
 
                   {/* Thick White Polaroid Photo Frame in Center of Cover */}
@@ -4855,7 +4871,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                         : 'font-script text-4xl sm:text-6xl font-normal tracking-normal'
                     } text-stone-900 leading-normal mb-3 sm:mb-4 break-words py-2`}
                   >
-                    <MotionWords text={displayTitleShort} delay={0.1} stagger={0.07} />
+                    <MotionWords text={displayTitleShort} delay={0.1} stagger={0.07} disabled={!isMotionActive} />
                   </h1>
 
                   {layoutArchetype === 'NUSANTARA_HERITAGE' && (
@@ -4956,7 +4972,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       data-inv-archetype={layoutArchetype}
       className="min-h-screen relative bg-[#FFFDF9] text-stone-800 pt-14 sm:pt-16 pb-28 sm:pb-24 overflow-x-clip selection:bg-[#D4AF37]/25 selection:text-stone-900"
     >
-      <MotionAmbientCanvas archetype={layoutArchetype} intensity="page" />
+      <MotionAmbientCanvas
+        archetype={layoutArchetype}
+        preset={motionStylePreset}
+        intensity="page"
+      />
       {showPetals && <FloatingPetalsAmbient />}
 
       {/* FIXED CUSTOM WALLPAPER / PAGE BACKGROUND LAYER WITH ADJUSTABLE PEARL VEIL */}
@@ -5359,7 +5379,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
                 {/* 3. Couple / Host Short Names in Grand Javanese Royal Gold Serif at the Top */}
                 <h1 className="text-4xl sm:text-6xl font-editorial italic font-bold text-[#6b4226] tracking-wide leading-tight mb-2 break-words">
-                  <MotionWords text={displayTitleShort} delay={0.18} stagger={0.065} />
+                  <MotionWords text={displayTitleShort} delay={0.55} stagger={0.075} disabled={!isMotionActive} />
                 </h1>
                 {displayTitleFull !== displayTitleShort && (
                   <p className="text-xs sm:text-sm font-semibold text-[#8b5a2b]/90 mb-3 break-words">
@@ -5534,7 +5554,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                   </span>
 
                   <h1 className="font-editorial italic text-3xl sm:text-5xl font-bold text-white drop-shadow-md tracking-wide leading-tight mb-1.5 break-words">
-                    <MotionWords text={displayTitleShort} delay={0.18} stagger={0.065} />
+                    <MotionWords text={displayTitleShort} delay={0.55} stagger={0.075} disabled={!isMotionActive} />
                   </h1>
                   {displayTitleFull !== displayTitleShort && (
                     <p className="text-xs sm:text-sm font-medium text-white/85 mb-3 break-words">
@@ -5686,7 +5706,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                 {lang === 'ID' ? 'EDISI SPESIAL PERAYAAN' : 'THE CELEBRATION OF'}
               </p>
               <h1 className="max-w-3xl mx-auto font-editorial text-4xl sm:text-6xl font-bold text-stone-900 tracking-tight uppercase leading-tight mb-2 break-words">
-                <MotionWords text={displayTitleShort} delay={0.18} stagger={0.065} />
+                <MotionWords text={displayTitleShort} delay={0.55} stagger={0.075} disabled={!isMotionActive} />
               </h1>
               {displayTitleFull !== displayTitleShort && (
                 <p className="text-xs sm:text-sm font-semibold text-stone-600 mb-3 break-words">
@@ -5830,7 +5850,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
                 {/* Couple Short Names in Romantic Script / Serif ABOVE Cathedral Arch */}
                 <h1 className="max-w-3xl mx-auto font-editorial italic text-4xl sm:text-6xl font-bold text-stone-900 tracking-wide leading-tight mb-2 break-words">
-                  <MotionWords text={displayTitleShort} delay={0.18} stagger={0.065} />
+                  <MotionWords text={displayTitleShort} delay={0.55} stagger={0.075} disabled={!isMotionActive} />
                 </h1>
                 {displayTitleFull !== displayTitleShort && (
                   <p className="text-xs sm:text-sm font-semibold text-stone-600 mb-3 break-words">
@@ -5995,7 +6015,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                 {/* Center Editorial Content */}
                 <div className="relative z-20 my-auto space-y-4 sm:space-y-5 max-w-2xl mx-auto py-6">
                   <h1 className="font-editorial italic text-4xl sm:text-6xl font-bold tracking-wide text-white drop-shadow-md leading-tight break-words">
-                    <MotionWords text={displayTitleShort} delay={0.18} stagger={0.065} />
+                    <MotionWords text={displayTitleShort} delay={0.55} stagger={0.075} disabled={!isMotionActive} />
                   </h1>
 
                   <p className="text-xs sm:text-base text-white/90 font-medium tracking-wide">

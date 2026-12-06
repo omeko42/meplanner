@@ -82,6 +82,10 @@ import {
   applyCatalogThemeToSettings,
 } from '@/data/showcaseDummyClients';
 import { PublicInvitationView } from '@/components/PublicInvitationView';
+import {
+  MotionWords,
+  useMotionSectionChoreography,
+} from '@/components/MotionFormatStage';
 
 const IDEMPOTENT_TX_STORAGE_KEY = 'mwm_active_idempotent_tx_v1';
 
@@ -1745,6 +1749,8 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
   const [copiedPaymentKey, setCopiedPaymentKey] = useState<string | null>(null);
   const [isPlannerMenuOpen, setIsPlannerMenuOpen] = useState(false);
   const plannerMenuRef = useRef<HTMLDivElement | null>(null);
+  const landingMainRef = useRef<HTMLElement | null>(null);
+  useMotionSectionChoreography(landingMainRef, true);
 
   useEffect(() => {
     if (!isPlannerMenuOpen) return;
@@ -5935,7 +5941,7 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
       </header>
 
       {/* MAIN CONTENT: EITHER FULL-AUTO 3-STEP PAYMENT WIZARD OR MAIN LANDING PAGE */}
-      <main className="flex-1 min-w-0">
+      <main ref={landingMainRef} className="flex-1 min-w-0">
         {isCheckoutPageOpen ? (
           /* DEDICATED 2-COLUMN FULL-AUTO 3-STEP PAYMENT GATEWAY WIZARD */
           <section className="py-8 sm:py-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 min-w-0">
@@ -7147,9 +7153,16 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                   </p>
 
                   <h1 className="font-editorial text-3xl sm:text-5xl lg:text-[50px] font-bold text-stone-950 leading-[1.1] tracking-tight">
-                    {lang === 'ID'
-                      ? 'Undangan digital eksklusif dan persiapan acara dalam satu tempat.'
-                      : 'Exclusive digital invitations and event planning in one place.'}
+                    <MotionWords
+                      text={
+                        lang === 'ID'
+                          ? 'Undangan digital eksklusif dan persiapan acara dalam satu tempat.'
+                          : 'Exclusive digital invitations and event planning in one place.'
+                      }
+                      delay={0.08}
+                      stagger={0.055}
+                      blurPx={8}
+                    />
                   </h1>
 
                   <p className="text-stone-600 text-[15px] leading-relaxed max-w-lg">
