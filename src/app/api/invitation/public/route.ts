@@ -12,7 +12,7 @@ import {
   computeGuestInvitationHash,
   resolveGuestByHashTokenAcrossWorkspaces,
 } from '@/lib/guestTokenHash';
-import { isGroupInvitationName } from '@/lib/groupGuestHelper';
+import { isGroupGuest } from '@/lib/groupGuestHelper';
 import type {
   GuestWish,
   WeddingDatabaseSchema,
@@ -221,9 +221,7 @@ export async function GET(req: NextRequest) {
           (w.invitationCode
             ? guestByCode.get(w.invitationCode.toLowerCase())
             : undefined);
-        const isGroupLinked = Boolean(
-          linkedGuest && isGroupInvitationName(linkedGuest.guestName)
-        );
+        const isGroupLinked = Boolean(linkedGuest && isGroupGuest(linkedGuest));
         const liveRsvp =
           (!isGroupLinked && linkedGuest?.rsvpStatus) || w.rsvpStatus;
         const livePax =

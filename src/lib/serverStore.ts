@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { isGroupInvitationName } from '@/lib/groupGuestHelper';
+import { isGroupGuest } from '@/lib/groupGuestHelper';
 import {
   WeddingDatabaseSchema,
   WeddingSettings,
@@ -1353,7 +1353,7 @@ export const serverStore = {
     const tokenMatchedGuest = tokenMatchIdx >= 0 ? guestList[tokenMatchIdx] : undefined;
     const isGroupLinkSubmission = Boolean(
       tokenMatchedGuest &&
-        isGroupInvitationName(tokenMatchedGuest.guestName) &&
+        isGroupGuest(tokenMatchedGuest) &&
         tokenMatchedGuest.guestName.trim().toLowerCase() !== cleanName.toLowerCase()
     );
 
@@ -1799,7 +1799,7 @@ export const serverStore = {
     const codeMatchedGuest = codeMatchIdx >= 0 ? targetGuests[codeMatchIdx] : undefined;
     const isGroupGiftSender = Boolean(
       codeMatchedGuest &&
-        isGroupInvitationName(codeMatchedGuest.guestName) &&
+        isGroupGuest(codeMatchedGuest) &&
         codeMatchedGuest.guestName.trim().toLowerCase() !== record.guestName.trim().toLowerCase()
     );
 

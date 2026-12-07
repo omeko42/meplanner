@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import TurnstileWidget from '@/components/TurnstileWidget';
 import { TURNSTILE_PUBLIC_SITE_KEY } from '@/lib/turnstileClient';
-import { isGroupInvitationName } from '@/lib/groupGuestHelper';
+import { isGroupGuest, isGroupInvitationName } from '@/lib/groupGuestHelper';
 import {
   Heart,
   Calendar,
@@ -3215,11 +3215,12 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     return () => clearInterval(interval);
   }, [activeCountdownEvent, settings.weddingDatetime]);
 
-  const isGroupInvitation = useMemo(
-    () =>
-      isGroupInvitationName(effectiveMatchedGuest?.guestName || guestParamName),
-    [effectiveMatchedGuest?.guestName, guestParamName]
-  );
+  const isGroupInvitation = useMemo(() => {
+    if (effectiveMatchedGuest) {
+      return isGroupGuest(effectiveMatchedGuest);
+    }
+    return isGroupInvitationName(guestParamName);
+  }, [effectiveMatchedGuest, guestParamName]);
 
   useEffect(() => {
     if (effectiveMatchedGuest) {
@@ -4340,7 +4341,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
           (w.invitationCode
             ? guestByCode.get(w.invitationCode.toLowerCase())
             : undefined);
-        if (!linked || isGroupInvitationName(linked.guestName)) return w;
+        if (!linked || isGroupGuest(linked)) return w;
         const liveRsvp = linked.rsvpStatus || w.rsvpStatus;
         return {
           ...w,

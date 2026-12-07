@@ -131,6 +131,7 @@ import {
   TaskOwner,
   GuestType,
   GuestSide,
+  GuestInvitationScope,
   InvitationFormat,
   GuestPriority,
   DeliveryStatus,
@@ -167,6 +168,11 @@ import {
 type BackgroundSectionKey = 'cover' | 'hero' | 'page';
 import { DEFAULT_COMMERCIAL_PAYMENT_CHANNELS } from '@/data/seedData';
 import { computeGuestInvitationHash } from '@/lib/guestTokenHash';
+import {
+  isGroupGuest,
+  isGroupInvitationName,
+  resolveGuestInvitationScope,
+} from '@/lib/groupGuestHelper';
 import {
   formatRupiah,
   generateWhatsAppMessage,
@@ -864,6 +870,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [guestSubTab, setGuestSubTab] = useState<'list' | 'wishes'>('list');
   const [guestSearch, setGuestSearch] = useState('');
   const [guestSideFilter, setGuestSideFilter] = useState<GuestSide | 'ALL'>('ALL');
+  const [guestScopeFilter, setGuestScopeFilter] = useState<
+    GuestInvitationScope | 'ALL'
+  >('ALL');
   const [guestDeliveryFilter, setGuestDeliveryFilter] = useState<
     DeliveryStatus | 'ALL' | 'BELUM_TERKIRIM'
   >('ALL');
@@ -1235,6 +1244,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const filteredGuests = useMemo(() => {
     const filtered = state.guests.filter((g) => {
       if (guestSideFilter !== 'ALL' && g.side !== guestSideFilter) return false;
+      if (
+        guestScopeFilter !== 'ALL' &&
+        resolveGuestInvitationScope(g) !== guestScopeFilter
+      ) {
+        return false;
+      }
       if (guestDeliveryFilter === 'BELUM_TERKIRIM') {
         const normDel = normalizeDeliveryStatus(g.deliveryStatus);
         if (normDel !== 'Belum Disiapkan' && normDel !== 'Siap Kirim') return false;
@@ -1359,6 +1374,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     state.guests,
     state.settings.activeClientId,
     guestSideFilter,
+    guestScopeFilter,
     guestDeliveryFilter,
     guestTypeFilter,
     guestPriorityFilter,
@@ -9094,6 +9110,32 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         ],
                       },
                       {
+                        id: 'scope',
+                        label: 'Jenis Undangan',
+                        value: guestScopeFilter,
+                        onChange: (v) => {
+                          setGuestScopeFilter(v as GuestInvitationScope | 'ALL');
+                          setGuestCurrentPage(1);
+                        },
+                        options: [
+                          {
+                            value: 'ALL',
+                            label: 'Semua Jenis',
+                            count: state.guests.length,
+                          },
+                          {
+                            value: 'PERSONAL',
+                            label: 'Personal',
+                            count: state.guests.filter((g) => !isGroupGuest(g)).length,
+                          },
+                          {
+                            value: 'GROUP',
+                            label: 'Grup / Komunitas',
+                            count: state.guests.filter((g) => isGroupGuest(g)).length,
+                          },
+                        ],
+                      },
+                      {
                         id: 'delivery',
                         label: 'Status Kirim',
                         value: guestDeliveryFilter,
@@ -9683,6 +9725,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               >
                                 {sideBadge.shortLabel}
                               </span>
+                              {isGroupGuest(guest) && (
+                                <span
+                                  title="Undangan Grup: anggota bisa isi nama masing-masing saat RSVP & Kirim Kado"
+                                  className="inline-flex items-center px-2 py-0.5 rounded-full border bg-violet-50 text-violet-700 border-violet-200 text-[10px] font-bold shrink-0"
+                                >
+                                  Grup
+                                </span>
+                              )}
 
                               {/* Badge Kehadiran & Flag Scan QR Terpadu */}
                               {(guest.rsvpStatus === 'Hadir' ||
@@ -9854,6 +9904,35 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                     <option value="Orang Tua Pria">Orang Tua Pria</option>
                                     <option value="Orang Tua Wanita">Orang Tua Wanita</option>
                                     <option value="Bersama">Bersama</option>
+                                  </select>
+
+                                  {/* Tag Jenis Undangan: Personal | Grup (1-klik) */}
+                                  <select
+                                    aria-label={`Jenis undangan ${guest.guestName}`}
+                                    value={resolveGuestInvitationScope(guest)}
+                                    onChange={async (e) => {
+                                      const nextScope = e.target
+                                        .value as GuestInvitationScope;
+                                      await onUpsertGuest({
+                                        ...guest,
+                                        invitationScope: nextScope,
+                                        updatedBy: adminUser.username,
+                                      });
+                                      showToast(
+                                        `"${guest.guestName}" ditandai sebagai Undangan ${
+                                          nextScope === 'GROUP' ? 'Grup' : 'Personal'
+                                        }.`
+                                      );
+                                    }}
+                                    title="Personal: nama RSVP otomatis terisi. Grup: tiap anggota bebas menulis namanya sendiri."
+                                    className={`px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold border cursor-pointer max-w-full ${
+                                      isGroupGuest(guest)
+                                        ? 'bg-violet-50 text-violet-700 border-violet-200'
+                                        : 'bg-stone-100 text-stone-700 border-stone-200'
+                                    }`}
+                                  >
+                                    <option value="PERSONAL">Personal</option>
+                                    <option value="GROUP">Grup</option>
                                   </select>
 
                                   {/* Penanda Cetak Undangan: Cetak Tebal | Cetak Biasa | Online */}
@@ -10113,6 +10192,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               >
                                 {getGuestSideBadgeMeta(guest.side).shortLabel}
                               </span>
+                              {isGroupGuest(guest) && (
+                                <span
+                                  title="Undangan Grup: anggota bisa isi nama masing-masing saat RSVP & Kirim Kado"
+                                  className="inline-flex items-center px-2 py-0.5 rounded-full border bg-violet-50 text-violet-700 border-violet-200 text-[10px] font-bold shrink-0"
+                                >
+                                  Grup
+                                </span>
+                              )}
 
                               {/* Badge Kehadiran & Flag Scan QR Terpadu */}
                               {(guest.rsvpStatus === 'Hadir' ||
@@ -26229,10 +26316,76 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   onChange={(e) =>
                     setEditingGuest({ ...editingGuest, guestName: e.target.value })
                   }
-                  placeholder="Contoh: Bpk. Ir. Budi Santoso & Ibu"
+                  placeholder="Contoh: Bpk. Ir. Budi Santoso & Ibu atau Alumni Megamendung"
                   className="w-full px-3.5 py-2.5 rounded-lg border border-stone-300 focus:border-[#B68D40] focus:outline-none font-semibold"
                 />
               </div>
+
+              {/* Jenis Undangan: Personal vs Grup */}
+              {(() => {
+                const effectiveScope = resolveGuestInvitationScope({
+                  guestName: editingGuest.guestName,
+                  invitationScope: editingGuest.invitationScope,
+                });
+                const isAutoDetectedGroup =
+                  !editingGuest.invitationScope &&
+                  isGroupInvitationName(editingGuest.guestName);
+                return (
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="flex items-center gap-1 font-bold text-stone-800">
+                        <span>Jenis Undangan</span>
+                        <InfoTooltip text="Personal: form RSVP & Kirim Kado otomatis terisi nama tamu. Grup: cover tetap menampilkan nama grup, tetapi tiap anggota bebas menulis nama pribadinya sendiri tanpa saling menimpa." />
+                      </span>
+                      {isAutoDetectedGroup && (
+                        <span className="text-[10px] font-bold text-violet-700 bg-violet-50 border border-violet-200 px-2 py-0.5 rounded-full">
+                          Terdeteksi otomatis: Grup
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(
+                        [
+                          {
+                            val: 'PERSONAL' as GuestInvitationScope,
+                            label: 'Personal',
+                            sub: '1 tamu / pasangan',
+                          },
+                          {
+                            val: 'GROUP' as GuestInvitationScope,
+                            label: 'Grup / Komunitas',
+                            sub: 'Bebas isi nama sendiri',
+                          },
+                        ]
+                      ).map((opt) => {
+                        const active = effectiveScope === opt.val;
+                        return (
+                          <button
+                            key={opt.val}
+                            type="button"
+                            onClick={() =>
+                              setEditingGuest({
+                                ...editingGuest,
+                                invitationScope: opt.val,
+                              })
+                            }
+                            className={`px-3 py-2 rounded-xl border text-left transition-all ${
+                              active
+                                ? opt.val === 'GROUP'
+                                  ? 'bg-violet-50 border-violet-400 text-violet-900 ring-1 ring-violet-300'
+                                  : 'bg-[#FAF3E3] border-[#B68D40] text-[#8B6914] ring-1 ring-[#D4AF37]/40'
+                                : 'bg-white border-stone-200 text-stone-700 hover:bg-stone-50'
+                            }`}
+                          >
+                            <div className="font-bold text-xs">{opt.label}</div>
+                            <div className="text-[10px] opacity-75">{opt.sub}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Quick Preset Chips for Guest Category & Priority */}
               <div className="p-4 rounded-xl bg-[#FAF8F5] border border-[#D4AF37]/30 space-y-2.5">
@@ -26572,9 +26725,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     1,
                     Number(editingGuest.pax) || 1
                   );
+                  const resolvedScope = resolveGuestInvitationScope({
+                    guestName: editingGuest.guestName.trim(),
+                    invitationScope: editingGuest.invitationScope,
+                  });
                   await onUpsertGuest({
                     ...editingGuest,
                     guestName: editingGuest.guestName.trim(),
+                    invitationScope: resolvedScope,
                     institution:
                       !editingGuest.institution ||
                       editingGuest.institution.trim() === '' ||

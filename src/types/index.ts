@@ -61,6 +61,8 @@ export type InvitationFormat =
   | 'Digital WA'
   | 'Cetak & Digital';
 
+export type GuestInvitationScope = 'PERSONAL' | 'GROUP';
+
 export type GuestPriority = 'P1 - VIP' | 'P2 - Utama' | 'P3 - Reguler';
 
 export type DeliveryStatus =
@@ -85,6 +87,7 @@ export interface WeddingGuest {
   invitationCode: string; // e.g., INV-0001
   invitationToken?: string; // Unique 21-char Base62 multi-client hash token (e.g., JHi4b3XgT2RQIDhZ9coLw)
   guestName: string;
+  invitationScope?: GuestInvitationScope;
   guestType: GuestType;
   side: GuestSide;
   institution: string;

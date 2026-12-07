@@ -9,7 +9,7 @@ import React, {
   Suspense,
 } from 'react';
 import { useSearchParams, usePathname } from 'next/navigation';
-import { isGroupInvitationName } from '@/lib/groupGuestHelper';
+import { isGroupGuest } from '@/lib/groupGuestHelper';
 import {
   Lock,
   User,
@@ -2773,7 +2773,7 @@ function WeddingAppContent() {
       const tokenGuest = tokenIdx >= 0 ? nextGuests[tokenIdx] : undefined;
       const isGroupSubmission = Boolean(
         tokenGuest &&
-          isGroupInvitationName(tokenGuest.guestName) &&
+          isGroupGuest(tokenGuest) &&
           tokenGuest.guestName.trim().toLowerCase() !== cleanName.toLowerCase()
       );
       if (isGroupSubmission && tokenGuest) {
