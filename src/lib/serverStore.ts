@@ -1418,7 +1418,9 @@ export const serverStore = {
         attendanceStatus: 'Belum Dicek',
         notes: isGroupLinkSubmission && tokenMatchedGuest
           ? `RSVP dari Undangan Grup: ${tokenMatchedGuest.guestName}`
-          : 'Konfirmasi mandiri melalui halaman Undangan Digital',
+          : cleanCode === 'global'
+            ? 'RSVP dari Undangan Global (Status WA / Medsos)'
+            : 'Konfirmasi mandiri melalui halaman Undangan Digital',
         wishes: payload.message || '',
         sessionChoice: payload.sessionChoice || 'Resepsi',
         createdAt: nowSlash,
@@ -1791,9 +1793,10 @@ export const serverStore = {
 
     const targetGuests = workspace ? workspace.guests : store.guests;
     const targetWishes = workspace ? workspace.wishes : store.wishes;
-    const codeMatchIdx = record.invitationCode
+    const cleanGiftInvCode = (record.invitationCode || '').trim().toLowerCase();
+    const codeMatchIdx = cleanGiftInvCode
       ? targetGuests.findIndex(
-          (g) => g.invitationCode?.toLowerCase() === record.invitationCode!.toLowerCase()
+          (g) => g.invitationCode?.toLowerCase() === cleanGiftInvCode
         )
       : -1;
     const codeMatchedGuest = codeMatchIdx >= 0 ? targetGuests[codeMatchIdx] : undefined;
@@ -1853,7 +1856,12 @@ export const serverStore = {
       };
       targetGuests[matchedGuestIdx] = updatedGuest;
       matchedGuest = updatedGuest;
-    } else if (isGroupGiftSender && validGiftRsvp) {
+    } else if (
+      (isGroupGiftSender ||
+        cleanGiftInvCode === 'global' ||
+        (!codeMatchedGuest && Boolean(validGiftRsvp))) &&
+      validGiftRsvp
+    ) {
       const maxCodeNum = targetGuests.reduce((max, g) => {
         const match = /INV-(\d+)/i.exec(g.invitationCode || '');
         const num = match ? parseInt(match[1], 10) : 0;
@@ -1878,8 +1886,10 @@ export const serverStore = {
         rsvpStatus: validGiftRsvp,
         attendanceStatus: 'Belum Dicek',
         notes: codeMatchedGuest
-          ? `Kado & RSVP dari Undangan Grup: ${codeMatchedGuest.guestName}`
-          : 'Kado & RSVP melalui Undangan Digital',
+          ? `RSVP & Kado dari Undangan Grup: ${codeMatchedGuest.guestName}`
+          : cleanGiftInvCode === 'global'
+            ? 'RSVP & Kado dari Undangan Global (Status WA / Medsos)'
+            : 'RSVP & Kado Digital mandiri melalui halaman Undangan',
         sessionChoice:
           validGiftRsvp === 'Hadir' && input.sessionChoice ? input.sessionChoice : 'Resepsi',
         createdAt: nowIso.slice(0, 10),

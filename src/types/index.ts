@@ -643,6 +643,7 @@ export interface WeddingSettings {
   musicAutoplay?: boolean; // default true
 
   // Superadmin & Multi-Client SaaS Commercial Settings
+  publicSlug?: string; // Clean global shareable invitation slug (e.g. "agung-selo" -> meplan.biz.id/agung-selo)
   clientGroups?: ClientGroupItem[];
   activeClientId?: string;
   clientWorkspaces?: Record<string, ClientWorkspaceData>;

@@ -13,6 +13,10 @@ import {
   resolveGuestByHashTokenAcrossWorkspaces,
 } from '@/lib/guestTokenHash';
 import { isGroupGuest } from '@/lib/groupGuestHelper';
+import {
+  buildGlobalVirtualGuest,
+  matchWorkspaceByPublicSlug,
+} from '@/lib/publicSlugHelper';
 import type {
   GuestWish,
   WeddingDatabaseSchema,
@@ -184,6 +188,7 @@ export async function GET(req: NextRequest) {
     }
 
     // 2. Deterministic hash token lookup across workspaces
+    let isGlobalLink = false;
     if (!matchedGuest) {
       const hashHit = resolveGuestByHashTokenAcrossWorkspaces(
         rawHash,
@@ -198,6 +203,18 @@ export async function GET(req: NextRequest) {
           workspaces.find((w) => w.clientId === hashHit.clientId) || null;
         matchedGuest = hashHit.guest;
         matchedHashToken = hashHit.hashToken;
+      }
+    }
+
+    // 3. Global public invitation slug lookup (e.g. /agung-selo for WA Status & Social Media)
+    if (!matchedGuest) {
+      const slugHit = matchWorkspaceByPublicSlug(rawHash, workspaces);
+      if (slugHit) {
+        const customTo = (req.nextUrl.searchParams.get('to') || '').trim().slice(0, 80);
+        matchedWorkspace = slugHit.workspace;
+        matchedGuest = buildGlobalVirtualGuest(slugHit.workspace.clientId, customTo);
+        matchedHashToken = slugHit.slug;
+        isGlobalLink = true;
       }
     }
 
@@ -247,6 +264,7 @@ export async function GET(req: NextRequest) {
         success: true,
         clientId: matchedWorkspace.clientId,
         hashToken: matchedHashToken,
+        isGlobalLink,
         guest: sanitizePublicGuest(matchedGuest),
         settings: sanitizePublicSettings(matchedWorkspace.settings),
         wishes: publicWishes,

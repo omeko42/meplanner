@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import TurnstileWidget from '@/components/TurnstileWidget';
 import { TURNSTILE_PUBLIC_SITE_KEY } from '@/lib/turnstileClient';
 import { isGroupGuest, isGroupInvitationName } from '@/lib/groupGuestHelper';
+import { isGlobalVirtualGuest } from '@/lib/publicSlugHelper';
 import {
   Heart,
   Calendar,
@@ -2664,13 +2665,16 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     );
     if (exactMatch) return exactMatch;
     if (cleanName.length >= 3) {
-      return (
+      const partial =
         guests.find((g) => {
+          if (isGlobalVirtualGuest(g)) return false;
           const gName = g.guestName.trim().toLowerCase();
           return gName.includes(cleanName) || cleanName.includes(gName);
-        }) || null
-      );
+        }) || null;
+      if (partial) return partial;
     }
+    const globalVirtual = guests.find((g) => isGlobalVirtualGuest(g));
+    if (globalVirtual) return globalVirtual;
     return null;
   }, [guests, guestParamCode, guestParamName, activeClientId]);
 
@@ -2753,7 +2757,13 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
   // Save matched guest pass in localStorage for seamless 1-scan venue check-in
   useEffect(() => {
-    if (!effectiveMatchedGuest || typeof window === 'undefined') return;
+    if (
+      !effectiveMatchedGuest ||
+      isGlobalVirtualGuest(effectiveMatchedGuest) ||
+      typeof window === 'undefined'
+    ) {
+      return;
+    }
     try {
       localStorage.setItem(
         `meplanner_guest_pass_${activeClientId}`,
@@ -2908,13 +2918,18 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
   };
 
   const guestCheckInHash = useMemo(() => {
-    if (effectiveMatchedGuest) {
+    if (effectiveMatchedGuest && !isGlobalVirtualGuest(effectiveMatchedGuest)) {
       return (
         effectiveMatchedGuest.invitationToken ||
         computeGuestInvitationHash(activeClientId, effectiveMatchedGuest)
       );
     }
-    if (guestParamCode?.trim()) return guestParamCode.trim();
+    if (
+      guestParamCode?.trim() &&
+      !(effectiveMatchedGuest && isGlobalVirtualGuest(effectiveMatchedGuest))
+    ) {
+      return guestParamCode.trim();
+    }
     return '';
   }, [effectiveMatchedGuest, activeClientId, guestParamCode]);
 
@@ -7398,8 +7413,13 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     </label>
                     {isGroupInvitation && (
                       <span className="text-[10px] font-semibold text-[#9A742B] truncate max-w-[180px]">
-                        {lang === 'ID' ? 'Grup: ' : 'Group: '}
-                        {effectiveMatchedGuest?.guestName || guestParamName}
+                        {effectiveMatchedGuest?.guestName || guestParamName
+                          ? `${lang === 'ID' ? 'Grup: ' : 'Group: '}${
+                              effectiveMatchedGuest?.guestName || guestParamName
+                            }`
+                          : lang === 'ID'
+                            ? 'Undangan Umum / Status'
+                            : 'Open Public Invite'}
                       </span>
                     )}
                   </div>
@@ -9336,8 +9356,13 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     </label>
                     {isGroupInvitation && (
                       <span className="text-[10px] font-semibold text-[#9A742B] truncate max-w-[175px]">
-                        {lang === 'ID' ? 'Grup: ' : 'Group: '}
-                        {effectiveMatchedGuest?.guestName || guestParamName}
+                        {effectiveMatchedGuest?.guestName || guestParamName
+                          ? `${lang === 'ID' ? 'Grup: ' : 'Group: '}${
+                              effectiveMatchedGuest?.guestName || guestParamName
+                            }`
+                          : lang === 'ID'
+                            ? 'Undangan Umum / Status'
+                            : 'Open Public Invite'}
                       </span>
                     )}
                   </div>

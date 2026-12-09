@@ -741,6 +741,7 @@ function WeddingAppContent() {
   const [resolvedPublicInvite, setResolvedPublicInvite] = useState<{
     clientId: string;
     hashToken: string;
+    isGlobalLink?: boolean;
     guest: WeddingGuest;
     settings: WeddingSettings;
     wishes: GuestWish[];
@@ -775,7 +776,10 @@ function WeddingAppContent() {
 
     let cancelled = false;
     setIsLoadingPublicInvite(true);
-    fetch(`/api/invitation/public?hash=${encodeURIComponent(targetHash)}`, {
+    const toQuery = urlGuestTo.trim()
+      ? `&to=${encodeURIComponent(urlGuestTo.trim())}`
+      : '';
+    fetch(`/api/invitation/public?hash=${encodeURIComponent(targetHash)}${toQuery}`, {
       cache: 'no-store',
     })
       .then(async (res) => {
@@ -792,6 +796,7 @@ function WeddingAppContent() {
         setResolvedPublicInvite({
           clientId: data.clientId || 'client-utama',
           hashToken: data.hashToken || targetHash,
+          isGlobalLink: Boolean(data.isGlobalLink),
           guest: data.guest as WeddingGuest,
           settings: data.settings as WeddingSettings,
           wishes: Array.isArray(data.wishes) ? (data.wishes as GuestWish[]) : [],
@@ -812,6 +817,7 @@ function WeddingAppContent() {
     };
   }, [
     urlGuestCode,
+    urlGuestTo,
     manualGuestLookup.code,
     adminUser,
     resolvedPublicInvite,
@@ -2457,6 +2463,17 @@ function WeddingAppContent() {
         settings: resolvedPublicInvite.settings,
         guests: [resolvedPublicInvite.guest],
         wishes: resolvedPublicInvite.wishes,
+      };
+    }
+    if (
+      adminUser &&
+      resolvedPublicInvite?.isGlobalLink &&
+      resolvedPublicInvite.clientId === activePublicClientId
+    ) {
+      const projected = projectStateForClient(state, activePublicClientId, clientGroups);
+      return {
+        ...projected,
+        guests: [resolvedPublicInvite.guest, ...projected.guests],
       };
     }
     if (isShowcaseDummyClientId(activePublicClientId)) {

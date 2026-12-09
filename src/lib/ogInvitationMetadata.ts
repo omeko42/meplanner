@@ -11,6 +11,7 @@ import {
   SHOWCASE_DUMMY_CLIENT_METAS,
   getShowcaseDummyClientState,
 } from '@/data/showcaseDummyClients';
+import { matchWorkspaceByPublicSlug } from '@/lib/publicSlugHelper';
 
 export const SITE_BASE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://meplan.biz.id'
@@ -81,6 +82,7 @@ interface LightweightCloudProjection {
   waTemplateVip?: string;
   waTemplates?: WeddingSettings['waTemplates'];
   scheduleEvents?: WeddingSettings['scheduleEvents'];
+  publicSlug?: string;
   clientWorkspaces?: WeddingDatabaseSchema['settings']['clientWorkspaces'];
 }
 
@@ -115,6 +117,7 @@ async function fetchLightweightCloudStateForOg(
       'waTemplateVip:data->settings->>waTemplateVip',
       'waTemplates:data->settings->waTemplates',
       'scheduleEvents:data->settings->scheduleEvents',
+      'publicSlug:data->settings->>publicSlug',
       'clientWorkspaces:data->settings->clientWorkspaces',
     ].join(',');
 
@@ -154,6 +157,7 @@ async function fetchLightweightCloudStateForOg(
           ...(row.waTemplateVip ? { waTemplateVip: row.waTemplateVip } : {}),
           ...(Array.isArray(row.waTemplates) ? { waTemplates: row.waTemplates } : {}),
           ...(Array.isArray(row.scheduleEvents) ? { scheduleEvents: row.scheduleEvents } : {}),
+          ...(row.publicSlug ? { publicSlug: row.publicSlug } : {}),
           ...(row.clientWorkspaces ? { clientWorkspaces: row.clientWorkspaces } : {}),
         },
       } as Partial<WeddingDatabaseSchema>;
@@ -382,6 +386,20 @@ export async function resolveInvitationOgPayload(
       cleanHash,
       cloudMatch.guest.guestName || cleanExplicitGuest || undefined
     );
+  }
+
+  // Global public slug match (e.g. /agung-selo -> WA Status / Social Media rich OG card!)
+  if (cleanHash) {
+    const slugHit =
+      matchWorkspaceByPublicSlug(cleanHash, cloudWorkspaces) ||
+      matchWorkspaceByPublicSlug(cleanHash, localWorkspaces);
+    if (slugHit) {
+      return formatOgCardFromWorkspace(
+        slugHit.workspace.settings,
+        slugHit.slug,
+        cleanExplicitGuest || undefined
+      );
+    }
   }
 
   // If explicit ?to=... parameter was provided without a hash match, use rootSettings

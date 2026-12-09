@@ -116,6 +116,10 @@ import {
   formatPackageTierLabel,
 } from '@/lib/humanLabels';
 import {
+  normalizePublicSlug,
+  resolveWorkspacePublicSlug,
+} from '@/lib/publicSlugHelper';
+import {
   WeddingDatabaseSchema,
   WeddingTask,
   WeddingGuest,
@@ -3379,6 +3383,87 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     isEditingSettingsRef.current = false;
     setSettingsFormInternal(nextSettings);
     await onUpdateSettings(nextSettings);
+  };
+
+  const effectiveGlobalSlug = useMemo(
+    () =>
+      resolveWorkspacePublicSlug(
+        activeWorkspaceClientId || 'client-utama',
+        settingsForm
+      ),
+    [activeWorkspaceClientId, settingsForm]
+  );
+
+  const [publicSlugDraft, setPublicSlugDraft] = useState<string>('');
+  useEffect(() => {
+    setPublicSlugDraft(effectiveGlobalSlug);
+  }, [effectiveGlobalSlug, activeWorkspaceClientId]);
+
+  const globalInvitationShareUrl = useMemo(() => {
+    const origin =
+      typeof window !== 'undefined' && window.location.origin
+        ? window.location.origin
+        : 'https://meplan.biz.id';
+    return `${origin}/${effectiveGlobalSlug}`;
+  }, [effectiveGlobalSlug]);
+
+  const handleCopyGlobalLink = () => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(globalInvitationShareUrl).catch(() => {});
+    }
+    showToast(`✓ Link Undangan Global disalin: ${globalInvitationShareUrl}`);
+  };
+
+  const handleCopyGlobalStatusText = () => {
+    const isSingle =
+      settingsForm.showSecondProfile === false ||
+      !settingsForm.brideNickname?.trim() ||
+      settingsForm.brideNickname.trim() === '-';
+    const eventTitle = isSingle
+      ? settingsForm.groomNickname || settingsForm.siteTitle || 'Acara Kami'
+      : `${settingsForm.groomNickname || 'Agung'} & ${
+          settingsForm.brideNickname || 'Selo'
+        }`;
+    const mainSched =
+      (Array.isArray(settingsForm.scheduleEvents)
+        ? settingsForm.scheduleEvents.find((e) => e.isMainEvent) ||
+          settingsForm.scheduleEvents[0]
+        : null) || null;
+    const dateText =
+      mainSched?.dateLabel || settingsForm.event2DateLabel || '';
+    const statusText = [
+      `Tanpa mengurangi rasa hormat, kami mengundang Bapak/Ibu/Saudara/i & sahabat semua untuk berkenan hadir serta memberikan doa restu pada acara ${eventTitle}${
+        dateText ? ` (${dateText})` : ''
+      }.`,
+      '',
+      `Info lengkap & konfirmasi kehadiran:`,
+      globalInvitationShareUrl,
+      '',
+      `Terima kasih banyak atas doa terbaiknya.`,
+    ].join('\n');
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(statusText).catch(() => {});
+    }
+    showToast('✓ Teks Status WA / Medsos + Link Global disalin!');
+  };
+
+  const handleSavePublicSlug = async () => {
+    const cleaned = normalizePublicSlug(publicSlugDraft);
+    if (!cleaned) {
+      showToast(
+        'Slug tidak valid. Gunakan minimal 3 huruf/angka/tanda hubung (contoh: agung-selo) dan bukan kata sistem.'
+      );
+      return;
+    }
+    const nextSettings: WeddingSettings = {
+      ...state.settings,
+      ...settingsForm,
+      publicSlug: cleaned,
+      updatedBy: adminUser.username,
+    };
+    await commitImmediateSettings(nextSettings);
+    setPublicSlugDraft(cleaned);
+    showToast(`✓ Link Undangan Global disimpan: /${cleaned}`);
   };
 
   // ============================================================================
@@ -9000,6 +9085,50 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </div>
             </div>
 
+            {/* Link Undangan Global untuk Status WA / Medsos (Otomatis Mode Grup) */}
+            <div className="bg-gradient-to-r from-[#FFFDF9] via-[#FAF6EE] to-[#FFFDF9] rounded-2xl p-3 sm:p-3.5 border border-[#D4AF37]/45 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-[11px] font-extrabold text-stone-900">
+                    Link Undangan Global (Status WA / Medsos)
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-amber-100/90 text-[#8B6914] border border-[#D4AF37]/40 text-[9px] font-extrabold uppercase tracking-wider">
+                    Mode Grup &bull; Bebas Isi Nama
+                  </span>
+                </div>
+                <p className="text-[11px] font-mono text-[#8B6914] font-bold truncate">
+                  {globalInvitationShareUrl}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                <button
+                  type="button"
+                  onClick={handleCopyGlobalLink}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Copy className="w-3 h-3" />
+                  <span>Salin Link</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyGlobalStatusText}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#FAF3E3] hover:bg-[#F3E5C8] border border-[#D4AF37]/60 text-[#8B6914] text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Send className="w-3 h-3" />
+                  <span>Teks Status WA</span>
+                </button>
+                <a
+                  href={globalInvitationShareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-stone-50 border border-stone-200 text-stone-700 text-[11px] font-bold transition-colors whitespace-nowrap"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>Buka</span>
+                </a>
+              </div>
+            </div>
+
             {/* Sub-tab & Filter Bar */}
             <div className="bg-white rounded-2xl p-3.5 sm:p-4 shadow-xs border border-stone-200 space-y-3">
               <div className="flex items-center justify-between flex-wrap gap-2">
@@ -10981,6 +11110,63 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           >
                             <span>🖥️</span>
                             <span>Buka Layar Penerima Tamu (Hari-H)</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Link Undangan Global & Custom Slug Editor */}
+                      <div className="rounded-xl bg-white/85 border border-[#D4AF37]/35 p-2.5 sm:p-3 flex flex-col md:flex-row md:items-center justify-between gap-2">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-[11px] font-extrabold text-stone-800">
+                              Link Publik Global (Status WA / IG / FB)
+                            </span>
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-[#8B6914] border border-[#D4AF37]/35">
+                              Otomatis Mode Grup
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <div className="flex items-center rounded-lg border border-stone-200 bg-[#FAF8F5] overflow-hidden max-w-full flex-1 min-w-[200px]">
+                              <span className="px-2 py-1.5 text-[11px] font-mono text-stone-400 bg-stone-100/80 border-r border-stone-200 shrink-0">
+                                meplan.biz.id/
+                              </span>
+                              <input
+                                type="text"
+                                value={publicSlugDraft}
+                                onChange={(e) => setPublicSlugDraft(e.target.value)}
+                                placeholder="agung-selo"
+                                className="w-full px-2 py-1.5 text-[11px] font-mono font-bold text-stone-800 bg-transparent focus:outline-none"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => void handleSavePublicSlug()}
+                              disabled={
+                                normalizePublicSlug(publicSlugDraft) === effectiveGlobalSlug
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#C5A059] hover:bg-[#B68D40] disabled:opacity-45 text-white text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              <Save className="w-3 h-3" />
+                              <span>Simpan</span>
+                            </button>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={handleCopyGlobalLink}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-white text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            <Copy className="w-3 h-3" />
+                            <span>Salin Link</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleCopyGlobalStatusText}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#FAF3E3] hover:bg-[#F3E5C8] border border-[#D4AF37]/50 text-[#8B6914] text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            <Send className="w-3 h-3" />
+                            <span>Teks Status WA</span>
                           </button>
                         </div>
                       </div>
