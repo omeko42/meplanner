@@ -326,19 +326,19 @@ const VENDOR_CATEGORIES: VendorCategory[] = [
 const BACKGROUND_PRESETS = [
   {
     label: 'Siluet Prewedding Senja (Default)',
-    url: 'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=2000&q=85',
+    url: '/media/showcase/wedding-ballroom.jpg',
   },
   {
     label: 'White Pearl & Floral Arch',
-    url: 'https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=2000&q=85',
+    url: '/media/showcase/wedding-rings.jpg',
   },
   {
     label: 'Romantis Outdoor Garden',
-    url: 'https://images.unsplash.com/photo-1520854221256-17451cc331bf?auto=format&fit=crop&w=2000&q=85',
+    url: '/media/showcase/wedding-couple.jpg',
   },
   {
     label: 'Minimalist Ivory Ballroom',
-    url: 'https://images.unsplash.com/photo-1465495976277-4387d4b0b4c6?auto=format&fit=crop&w=2000&q=85',
+    url: '/media/showcase/wedding-arch.jpg',
   },
 ];
 
@@ -27465,7 +27465,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       onChange={(e) =>
                         setSettingsForm({ ...settingsForm, coverBgUrl: e.target.value })
                       }
-                      placeholder="https://images.unsplash.com/... atau Upload"
+                      placeholder="/media/showcase/wedding-ballroom.jpg atau Upload"
                       className="w-full px-3.5 py-2 rounded-lg border border-stone-300"
                     />
                   </div>
@@ -27492,7 +27492,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       onChange={(e) =>
                         setSettingsForm({ ...settingsForm, heroPrewedUrl: e.target.value })
                       }
-                      placeholder="https://images.unsplash.com/... atau Upload"
+                      placeholder="/media/showcase/wedding-ballroom.jpg atau Upload"
                       className="w-full px-3.5 py-2 rounded-lg border border-stone-300"
                     />
                   </div>
@@ -27519,7 +27519,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       onChange={(e) =>
                         setSettingsForm({ ...settingsForm, pageBgUrl: e.target.value })
                       }
-                      placeholder="https://images.unsplash.com/... atau Upload"
+                      placeholder="/media/showcase/wedding-ballroom.jpg atau Upload"
                       className="w-full px-3.5 py-2 rounded-lg border border-stone-300"
                     />
                   </div>

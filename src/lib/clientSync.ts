@@ -3456,7 +3456,7 @@ export const DEFAULT_GALLERY_PHOTOS: GalleryPhotoItem[] = [
     title: 'Golden Sunset Silhouette',
     caption: 'Momen keemasan yang abadi dalam bingkai kasih dan doa.',
     imageUrl:
-      'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/wedding-ballroom.jpg',
     category: 'Prewedding',
   },
   {
@@ -3464,7 +3464,7 @@ export const DEFAULT_GALLERY_PHOTOS: GalleryPhotoItem[] = [
     title: 'Sacred Promises',
     caption: 'Melangkah berdua menuju hari bahagia yang telah dinantikan.',
     imageUrl:
-      'https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/wedding-rings.jpg',
     category: 'Momen Bersama',
   },
   {
@@ -3472,7 +3472,7 @@ export const DEFAULT_GALLERY_PHOTOS: GalleryPhotoItem[] = [
     title: 'Timeless Elegance',
     caption: 'Setiap detik bersama adalah anugerah terindah.',
     imageUrl:
-      'https://images.unsplash.com/photo-1583939003579-730e3918a45a?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/wedding-bouquet.jpg',
     category: 'Prewedding',
   },
   {
@@ -3480,7 +3480,7 @@ export const DEFAULT_GALLERY_PHOTOS: GalleryPhotoItem[] = [
     title: 'Forever Begins Here',
     caption: 'Menyatukan dua hati dalam satu ikatan suci selamanya.',
     imageUrl:
-      'https://images.unsplash.com/photo-1520854221256-17451cc331bf?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/wedding-couple.jpg',
     category: 'Momen Bersama',
   },
 ];

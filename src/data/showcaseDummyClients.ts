@@ -346,9 +346,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'EDITORIAL_CLASSIC',
     swatches: ['#D4AF37', '#FAF3E3', '#8B6914'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/wedding-rings.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/wedding-ballroom.jpg',
     accentHex: '#D4AF37',
     previewSubtitle: 'Resepsi Ballroom & Potret Klasik',
     description:
@@ -367,9 +367,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'BOTANICAL_AIRY',
     swatches: ['#5E8C6A', '#EBF3ED', '#23422C'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1519225421980-715cb0215aed?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/wedding-aisle.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1465495976277-4387d4b0b4c6?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/wedding-arch.jpg',
     accentHex: '#5E8C6A',
     previewSubtitle: 'Resepsi Taman & Outdoor Asri',
     description:
@@ -388,9 +388,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'BOTANICAL_AIRY',
     swatches: ['#D88290', '#FCECEF', '#8E3546'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/wedding-ballroom.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/wedding-rings.jpg',
     accentHex: '#D88290',
     previewSubtitle: 'Perayaan Intim & Hangat',
     description:
@@ -409,9 +409,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'POLAROID_MAGAZINE',
     swatches: ['#D88290', '#FFF7F9', '#A84456'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/wedding-ballroom.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1522673607200-164d1b6ce486?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/wedding-champagne.jpg',
     accentHex: '#D88290',
     previewSubtitle: 'Galeri Cerita & Potret Polaroid',
     description:
@@ -430,9 +430,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'POLAROID_MAGAZINE',
     swatches: ['#CC704E', '#F9EBE4', '#7D341A'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1465495976277-4387d4b0b4c6?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/wedding-arch.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1583939003579-730e3918a45a?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/wedding-bouquet.jpg',
     accentHex: '#CC704E',
     previewSubtitle: 'Kisah Perjalanan & Galeri Layar Penuh',
     description:
@@ -451,9 +451,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'EDITORIAL_CLASSIC',
     swatches: ['#D4AF37', '#FFFDF9', '#9A742B'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/wedding-ballroom.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1519225421980-715cb0215aed?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/wedding-aisle.jpg',
     accentHex: '#D4AF37',
     previewSubtitle: 'Resepsi Gedung & Ballroom Terang',
     description:
@@ -472,9 +472,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'NUSANTARA_HERITAGE',
     swatches: ['#B8862D', '#F7EFE0', '#4A2E07'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1544078751-58fee2d8a03b?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/wedding-arch.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/wedding-rings.jpg',
     accentHex: '#B8862D',
     previewSubtitle: 'Prosesi Panggih & Resepsi Adat',
     description:
@@ -493,9 +493,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'NUSANTARA_HERITAGE',
     swatches: ['#C89B3C', '#F8F1E1', '#5C3D09'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/wedding-ballroom.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1544078751-58fee2d8a03b?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/wedding-arch.jpg',
     accentHex: '#C89B3C',
     previewSubtitle: 'Pawiwahan Agung & Budaya Klasik',
     description:
@@ -514,9 +514,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'BOTANICAL_AIRY',
     swatches: ['#5A8BB0', '#EDF4F9', '#1D3E57'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1519225421980-715cb0215aed?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/wedding-aisle.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1515934751635-c81c6bc9a2d8?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/wedding-rings.jpg',
     accentHex: '#5A8BB0',
     previewSubtitle: 'Taman Bunga Biru & Ballroom',
     description:
@@ -539,9 +539,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'EDITORIAL_CLASSIC',
     swatches: ['#4A6984', '#ECF1F5', '#172836'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/wedding-ballroom.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1519671482749-fd09be7ccebf?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/event-gala-table.jpg',
     accentHex: '#4A6984',
     previewSubtitle: 'Resepsi Malam & Jamuan Kehormatan',
     description:
@@ -560,9 +560,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'POLAROID_MAGAZINE',
     swatches: ['#8C6245', '#F5EDE6', '#3E2616'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1519225421980-715cb0215aed?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/wedding-aisle.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1537633552985-df8429e8048b?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/wedding-aisle.jpg',
     accentHex: '#8C6245',
     previewSubtitle: 'Perayaan Hangat & Kekeluargaan',
     description:
@@ -581,9 +581,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'BOTANICAL_AIRY',
     swatches: ['#C87D55', '#F9EBE4', '#7D341A'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1465495976277-4387d4b0b4c6?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/wedding-arch.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1523438885200-e635ba2c371e?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/wedding-bouquet.jpg',
     accentHex: '#C87D55',
     previewSubtitle: 'Pernikahan Outdoor & Sederhana',
     description:
@@ -602,9 +602,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'MODERN_BENTO',
     swatches: ['#3B669E', '#EBF1F8', '#162F50'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/wedding-ballroom.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1507504031003-b417219a0fde?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/wedding-ballroom.jpg',
     accentHex: '#3B669E',
     previewSubtitle: 'Tata Letak Rapi & Fokus Potret',
     description:
@@ -623,9 +623,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'MODERN_BENTO',
     swatches: ['#4A6B53', '#EBF3ED', '#23422C'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1465495976277-4387d4b0b4c6?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/wedding-arch.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1509927083803-4bd519298ac4?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/wedding-couple.jpg',
     accentHex: '#4A6B53',
     previewSubtitle: 'Kebun Tropis & Nuansa Segar',
     description:
@@ -644,9 +644,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'POLAROID_MAGAZINE',
     swatches: ['#C86D7C', '#FCECEF', '#8E3546'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1522673607200-164d1b6ce486?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/wedding-champagne.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1520854221256-17451cc331bf?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/wedding-couple.jpg',
     accentHex: '#C86D7C',
     previewSubtitle: 'Perayaan Penuh Sukacita',
     description:
@@ -669,9 +669,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'BOTANICAL_AIRY',
     swatches: ['#D88290', '#FCECEF', '#8E3546'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1513151233558-d860c5398176?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/event-birthday-party.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1530103862676-de8c9debad1d?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/event-birthday-toast.jpg',
     accentHex: '#D88290',
     previewSubtitle: 'Perayaan Usia ke-17 & Tiup Lilin',
     description:
@@ -690,9 +690,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'POLAROID_MAGAZINE',
     swatches: ['#D4AF37', '#FAF3E3', '#8B6914'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1530103862676-de8c9debad1d?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/event-birthday-toast.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1513151233558-d860c5398176?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/event-birthday-party.jpg',
     accentHex: '#D4AF37',
     previewSubtitle: 'Makan Malam & Kumpul Sahabat',
     description:
@@ -711,9 +711,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'EDITORIAL_CLASSIC',
     swatches: ['#C5A059', '#FAF3E3', '#8B6914'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1530103862676-de8c9debad1d?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/event-birthday-toast.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1464349153735-7db50ed83c84?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/event-birthday-cake.jpg',
     accentHex: '#C5A059',
     previewSubtitle: 'Tasyakuran Keluarga Besar',
     description:
@@ -732,9 +732,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'BOTANICAL_AIRY',
     swatches: ['#5E8C6A', '#EBF3ED', '#23422C'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1530103862676-de8c9debad1d?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/event-birthday-toast.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1527529482837-4698179dc6ce?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/event-birthday-toast.jpg',
     accentHex: '#5E8C6A',
     previewSubtitle: 'Jamuan Taman & Kumpul Santai',
     description:
@@ -757,9 +757,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'EDITORIAL_CLASSIC',
     swatches: ['#D4AF37', '#FAF3E3', '#8B6914'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/event-graduation-2.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1627556704290-2b1f5853ff78?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/event-graduation-2.jpg',
     accentHex: '#D4AF37',
     previewSubtitle: 'Syukuran Kelulusan & Pengukuhan Gelar',
     description:
@@ -778,9 +778,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'MODERN_BENTO',
     swatches: ['#4A6B53', '#EBF3ED', '#23422C'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1627556704290-2b1f5853ff78?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/event-graduation-2.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/event-graduation-2.jpg',
     accentHex: '#4A6B53',
     previewSubtitle: 'Pelantikan Dokter, Spesialis & Profesi',
     description:
@@ -799,9 +799,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'MODERN_BENTO',
     swatches: ['#3B669E', '#EBF1F8', '#162F50'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/event-graduation-2.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/event-graduation-1.jpg',
     accentHex: '#3B669E',
     previewSubtitle: 'Sidang Terbuka & Jamuan Wisuda',
     description:
@@ -820,9 +820,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'POLAROID_MAGAZINE',
     swatches: ['#CC704E', '#F9EBE4', '#7D341A'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/event-graduation-2.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1627556704290-2b1f5853ff78?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/event-graduation-2.jpg',
     accentHex: '#CC704E',
     previewSubtitle: 'Makan Malam Syukuran Kelulusan',
     description:
@@ -850,9 +850,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'MODERN_BENTO',
     swatches: ['#284B7A', '#EBF1F8', '#162F50'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/event-corporate-2.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/event-corporate-1.jpg',
     accentHex: '#284B7A',
     previewSubtitle: 'Rapat Koordinasi & Forum Pimpinan',
     description:
@@ -876,9 +876,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'NUSANTARA_HERITAGE',
     swatches: ['#D4AF37', '#FAF3E3', '#8B6914'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/event-corporate-1.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/event-corporate-2.jpg',
     accentHex: '#D4AF37',
     previewSubtitle: 'Undangan Kedinasan & Serah Terima Jabatan',
     description:
@@ -897,9 +897,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'BOTANICAL_AIRY',
     swatches: ['#5E8C6A', '#EBF3ED', '#23422C'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/event-corporate-1.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/event-corporate-1.jpg',
     accentHex: '#5E8C6A',
     previewSubtitle: 'Seminar Nasional & Diskusi Panel',
     description:
@@ -918,9 +918,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'MODERN_BENTO',
     swatches: ['#3B669E', '#F1F5F9', '#162F50'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/event-corporate-2.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1591115765373-5207764f72e7?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/event-corporate-2.jpg',
     accentHex: '#3B669E',
     previewSubtitle: 'Peluncuran Produk & Temu Mitra Bisnis',
     description:
@@ -943,9 +943,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'MODERN_BENTO',
     swatches: ['#3B669E', '#EBF1F8', '#162F50'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/event-gala-dinner.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1519671482749-fd09be7ccebf?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/event-gala-table.jpg',
     accentHex: '#3B669E',
     previewSubtitle: 'Jamuan Makan Malam & Apresiasi Mitra',
     description:
@@ -964,9 +964,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'EDITORIAL_CLASSIC',
     swatches: ['#D4AF37', '#FAF3E3', '#8B6914'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1519671482749-fd09be7ccebf?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/event-gala-table.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/event-gala-dinner.jpg',
     accentHex: '#D4AF37',
     previewSubtitle: 'Perayaan Hari Jadi & Jamuan Kehormatan',
     description:
@@ -991,9 +991,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'POLAROID_MAGAZINE',
     swatches: ['#D88290', '#FCECEF', '#8E3546'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1519671482749-fd09be7ccebf?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/event-gala-table.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1555244162-803834f70033?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/event-gala-night.jpg',
     accentHex: '#D88290',
     previewSubtitle: 'Malam Perayaan & Jamuan Undangan Khusus',
     description:
@@ -1012,9 +1012,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'NUSANTARA_HERITAGE',
     swatches: ['#CC704E', '#F9EBE4', '#7D341A'],
     coverImageUrl:
-      'https://images.unsplash.com/photo-1555244162-803834f70033?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/event-gala-night.jpg',
     heroImageUrl:
-      'https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?auto=format&fit=crop&w=1600&q=85',
+      '/media/showcase/event-gala-table.jpg',
     accentHex: '#CC704E',
     previewSubtitle: 'Malam Penganugerahan & Apresiasi Tahunan',
     description:
@@ -2391,61 +2391,61 @@ export function getShowcaseDummyClientState(
 
   const defaultCover1 =
     meta.eventType === 'WEDDING'
-      ? 'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1400&q=85'
+      ? '/media/showcase/wedding-ballroom.jpg'
       : meta.eventType === 'BIRTHDAY'
-        ? 'https://images.unsplash.com/photo-1530103862676-de8c9debad1d?auto=format&fit=crop&w=1400&q=85'
+        ? '/media/showcase/event-birthday-toast.jpg'
         : meta.eventType === 'GRADUATION'
-          ? 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=1400&q=85'
+          ? '/media/showcase/event-graduation-2.jpg'
           : meta.eventType === 'MEETING'
-            ? 'https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=1400&q=85'
-            : 'https://images.unsplash.com/photo-1519671482749-fd09be7ccebf?auto=format&fit=crop&w=1400&q=85';
+            ? '/media/showcase/event-corporate-1.jpg'
+            : '/media/showcase/event-gala-table.jpg';
 
   const defaultHero1 =
     meta.eventType === 'WEDDING'
-      ? 'https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=1600&q=85'
+      ? '/media/showcase/wedding-rings.jpg'
       : meta.eventType === 'BIRTHDAY'
-        ? 'https://images.unsplash.com/photo-1464349153735-7db50ed83c84?auto=format&fit=crop&w=1600&q=85'
+        ? '/media/showcase/event-birthday-cake.jpg'
         : meta.eventType === 'GRADUATION'
-          ? 'https://images.unsplash.com/photo-1627556704290-2b1f5853ff78?auto=format&fit=crop&w=1600&q=85'
+          ? '/media/showcase/event-graduation-2.jpg'
           : meta.eventType === 'MEETING'
-            ? 'https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&w=1600&q=85'
-            : 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1600&q=85';
+            ? '/media/showcase/event-corporate-1.jpg'
+            : '/media/showcase/event-gala-dinner.jpg';
 
   const imgCover1 = matchedTheme?.coverImageUrl || defaultCover1;
   const imgHero1 = matchedTheme?.heroImageUrl || defaultHero1;
 
   const imgPage1 =
     meta.eventType === 'BIRTHDAY'
-      ? 'https://images.unsplash.com/photo-1513151233558-d860c5398176?auto=format&fit=crop&w=1600&q=85'
+      ? '/media/showcase/event-birthday-party.jpg'
       : meta.eventType === 'GRADUATION'
-        ? 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1600&q=85'
+        ? '/media/showcase/event-graduation-1.jpg'
         : meta.eventType === 'MEETING'
-          ? 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=1600&q=85'
+          ? '/media/showcase/event-corporate-2.jpg'
           : meta.eventType === 'GALA_DINNER'
-            ? 'https://images.unsplash.com/photo-1469371670807-013ccf25f16a?auto=format&fit=crop&w=1600&q=85'
-            : 'https://images.unsplash.com/photo-1520854221256-17451cc331bf?auto=format&fit=crop&w=1600&q=85';
+            ? '/media/showcase/wedding-champagne.jpg'
+            : '/media/showcase/wedding-couple.jpg';
 
   const imgAlt2 =
     meta.eventType === 'BIRTHDAY'
-      ? 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=1400&q=85'
+      ? '/media/showcase/portrait-female-2.jpg'
       : meta.eventType === 'GRADUATION'
-        ? 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=1400&q=85'
+        ? '/media/showcase/portrait-male-2.jpg'
         : meta.eventType === 'MEETING'
-          ? 'https://images.unsplash.com/photo-1556761175-5973dc0f32e7?auto=format&fit=crop&w=1400&q=85'
+          ? '/media/showcase/event-corporate-2.jpg'
           : meta.eventType === 'GALA_DINNER'
-            ? 'https://images.unsplash.com/photo-1511795409834-ef04bbd61622?auto=format&fit=crop&w=1400&q=85'
-            : 'https://images.unsplash.com/photo-1583939003579-730e3918a45a?auto=format&fit=crop&w=1400&q=85';
+            ? '/media/showcase/event-gala-table.jpg'
+            : '/media/showcase/wedding-bouquet.jpg';
 
   const imgAlt3 =
     meta.eventType === 'BIRTHDAY'
-      ? 'https://images.unsplash.com/photo-1513151233558-d860c5398176?auto=format&fit=crop&w=1400&q=85'
+      ? '/media/showcase/event-birthday-party.jpg'
       : meta.eventType === 'GRADUATION'
-        ? 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1400&q=85'
+        ? '/media/showcase/event-graduation-1.jpg'
         : meta.eventType === 'MEETING'
-          ? 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=1400&q=85'
+          ? '/media/showcase/event-corporate-2.jpg'
           : meta.eventType === 'GALA_DINNER'
-            ? 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=1400&q=85'
-            : 'https://images.unsplash.com/photo-1522673607200-164d1b6ce486?auto=format&fit=crop&w=1400&q=85';
+            ? '/media/showcase/event-gala-dinner.jpg'
+            : '/media/showcase/wedding-champagne.jpg';
 
   const slideLimit = isStarterTier ? 1 : isMidTier ? 2 : 3;
 
@@ -2556,7 +2556,7 @@ export function getShowcaseDummyClientState(
           groomParents:
             'Putri Tercinta dari Bapak Hendrawan Wijaya & Ibu Clarissa Maharani',
           groomPhotoUrl:
-            'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=800&q=85',
+            '/media/showcase/portrait-female-2.jpg',
           brideFullName: '',
           brideNickname: '',
           brideTitle: '',
@@ -2587,7 +2587,7 @@ export function getShowcaseDummyClientState(
             groomParents:
               'Putra dari Bapak Prof. Drs. Santoso Putra & Ibu Dra. Dewi Sartika',
             groomPhotoUrl:
-              'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=800&q=85',
+              '/media/showcase/portrait-male-2.jpg',
             brideFullName: '',
             brideNickname: '',
             brideTitle: '',
@@ -2617,7 +2617,7 @@ export function getShowcaseDummyClientState(
               groomOrigin: 'Jakarta',
               groomParents: 'Sekretariat Jenderal Korporat • Jakarta Pusat',
               groomPhotoUrl:
-                'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=800&q=85',
+                '/media/showcase/portrait-male-2.jpg',
               brideFullName: '',
               brideNickname: '',
               brideTitle: '',
@@ -2649,7 +2649,7 @@ export function getShowcaseDummyClientState(
                 groomParents:
                   'Menghormati Seluruh Mitra Strategis & Sahabat Kehormatan',
                 groomPhotoUrl:
-                  'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=800&q=85',
+                  '/media/showcase/portrait-male-2.jpg',
                 brideFullName: '',
                 brideNickname: '',
                 brideTitle: '',
@@ -2679,7 +2679,7 @@ export function getShowcaseDummyClientState(
                 groomParents:
                   'Putra Pertama dari Bapak Irjen Pol. (Purn.) Drs. Hendrawan Dirgantara & Ibu Hj. Ratna Kusuma',
                 groomPhotoUrl:
-                  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=800&q=85',
+                  '/media/showcase/portrait-male-2.jpg',
                 brideFullName: 'dr. Clarissa Aurelia Putri, Sp.DV',
                 brideNickname: 'Clarissa',
                 brideTitle: 'Mempelai Wanita',
@@ -2687,7 +2687,7 @@ export function getShowcaseDummyClientState(
                 brideParents:
                   'Putri Kedua dari Bapak Prof. dr. Haryanto Kusuma, Sp.JP(K) & Ibu drg. Sylvia Anggraini',
                 bridePhotoUrl:
-                  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=85',
+                  '/media/showcase/portrait-female-1.jpg',
                 quoteVerse:
                   'Dan di atas semuanya itu: kenakanlah kasih, sebagai pengikat yang mempersatukan dan menyempurnakan.',
                 quoteSource: 'Kolose 3 : 14',

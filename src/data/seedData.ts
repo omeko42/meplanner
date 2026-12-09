@@ -153,7 +153,7 @@ export const INITIAL_SETTINGS: WeddingSettings = {
   groomOrigin: 'Jakarta',
   groomInstagram: '',
   groomPhotoUrl:
-    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=900&q=85',
+    '/media/showcase/portrait-male-2.jpg',
 
   brideFullName: 'Clarissa Aurelia Wijaya, B.Bus., M.Sc.',
   brideNickname: 'Clarissa',
@@ -163,14 +163,14 @@ export const INITIAL_SETTINGS: WeddingSettings = {
   brideOrigin: 'Surabaya',
   brideInstagram: '',
   bridePhotoUrl:
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=900&q=85',
+    '/media/showcase/portrait-female-1.jpg',
 
   coverBgUrl:
-    'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1400&q=85',
+    '/media/showcase/wedding-ballroom.jpg',
   heroPrewedUrl:
-    'https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=1400&q=85',
+    '/media/showcase/wedding-rings.jpg',
   pageBgUrl:
-    'https://images.unsplash.com/photo-1519225421980-715cb0215aed?auto=format&fit=crop&w=1400&q=85',
+    '/media/showcase/wedding-aisle.jpg',
   bgOverlayOpacity: 45,
   bgBlurIntensity: 'sm',
   themePreset: 'pearl-champagne',
@@ -303,7 +303,7 @@ export const INITIAL_SETTINGS: WeddingSettings = {
       title: 'Golden Sunset Silhouette',
       caption: 'The Beginning',
       imageUrl:
-        'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=900&q=85',
+        '/media/showcase/wedding-ballroom.jpg',
       category: 'Prewedding',
     },
     {
@@ -311,7 +311,7 @@ export const INITIAL_SETTINGS: WeddingSettings = {
       title: 'Sacred Promises',
       caption: 'Momen Bersama',
       imageUrl:
-        'https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=900&q=85',
+        '/media/showcase/wedding-rings.jpg',
       category: 'Momen Bersama',
     },
   ],

@@ -561,7 +561,7 @@ const SIMULATION_EVENT_PRESETS: Record<
     quote:
       '"Dan di atas semuanya itu: kenakanlah kasih, sebagai pengikat yang mempersatukan dan menyempurnakan." — Kolose 3 : 14',
     heroImage:
-      'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/wedding-ballroom.jpg',
     profileCount: 2,
     frameStyle: 'ARCH_DOME',
     showFloral: true,
@@ -570,14 +570,14 @@ const SIMULATION_EVENT_PRESETS: Record<
       role: 'Mempelai Pria',
       parents: 'Putra dari Bapak Ir. H. Baskoro & Ibu Hj. Ratna Sari',
       photo:
-        'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=1400&q=85',
+        '/media/showcase/portrait-male-2.jpg',
     },
     host2: {
       name: 'dr. Clarissa Aurelia, Sp.DV',
       role: 'Mempelai Wanita',
       parents: 'Putri dari Bapak Prof. Dr. Hendra Wijaya & Ibu Dra. Sylvia',
       photo:
-        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=1400&q=85',
+        '/media/showcase/portrait-female-1.jpg',
     },
     eventTitle: 'Pemberkatan & Grand Resepsi',
     eventDate: 'Sabtu, 24 Oktober 2026 • 18.30 WIB',
@@ -622,15 +622,15 @@ const SIMULATION_EVENT_PRESETS: Record<
     ],
     galleryPhotos: [
       {
-        url: 'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1400&q=85',
+        url: '/media/showcase/wedding-ballroom.jpg',
         caption: 'The Royal Ballroom Editorial Portrait — Rayhan & Clarissa',
       },
       {
-        url: 'https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=1400&q=85',
+        url: '/media/showcase/wedding-rings.jpg',
         caption: 'Golden Hour Vows &Sacred Rings Ceremony',
       },
       {
-        url: 'https://images.unsplash.com/photo-1465495976277-4387d4b0b4c6?auto=format&fit=crop&w=1400&q=85',
+        url: '/media/showcase/wedding-arch.jpg',
         caption: 'Classic Heritage Garden Prewedding Suite',
       },
     ],
@@ -682,7 +682,7 @@ const SIMULATION_EVENT_PRESETS: Record<
     quote:
       '"Mensyukuri setiap langkah perjalanan usia baru bersama keluarga dan sahabat tercinta."',
     heroImage:
-      'https://images.unsplash.com/photo-1530103862676-de8c9debad1d?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/event-birthday-toast.jpg',
     profileCount: 1,
     frameStyle: 'CIRCLE',
     showFloral: true,
@@ -691,7 +691,7 @@ const SIMULATION_EVENT_PRESETS: Record<
       role: 'The Celebrant • Sweet 17th',
       parents: 'Putri Tercinta dari Bapak Pratama & Ibu Indah',
       photo:
-        'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=1400&q=85',
+        '/media/showcase/portrait-female-2.jpg',
     },
     eventTitle: 'Birthday Dinner & Candle Ceremony',
     eventDate: 'Minggu, 15 November 2026 • 19.00 WIB',
@@ -736,15 +736,15 @@ const SIMULATION_EVENT_PRESETS: Record<
     ],
     galleryPhotos: [
       {
-        url: 'https://images.unsplash.com/photo-1530103862676-de8c9debad1d?auto=format&fit=crop&w=1400&q=85',
+        url: '/media/showcase/event-birthday-toast.jpg',
         caption: 'Sweet 17th Editorial Spotlight — Aurelia Putri',
       },
       {
-        url: 'https://images.unsplash.com/photo-1513151233558-d860c5398176?auto=format&fit=crop&w=1400&q=85',
+        url: '/media/showcase/event-birthday-party.jpg',
         caption: 'Golden Confetti & 17 Candles Wish Ceremony',
       },
       {
-        url: 'https://images.unsplash.com/photo-1464349153735-7db50ed83c84?auto=format&fit=crop&w=1400&q=85',
+        url: '/media/showcase/event-birthday-cake.jpg',
         caption: 'The Glasshouse Rooftop Soirée Ambience',
       },
     ],
@@ -795,7 +795,7 @@ const SIMULATION_EVENT_PRESETS: Record<
     quote:
       '"Sebuah awal pengabdian baru dari perjalanan panjang menuntut ilmu."',
     heroImage:
-      'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/event-graduation-1.jpg',
     profileCount: 1,
     frameStyle: 'ARCH_DOME',
     showFloral: false,
@@ -804,7 +804,7 @@ const SIMULATION_EVENT_PRESETS: Record<
       role: 'Wisudawan • Cum Laude',
       parents: 'Putra dari Bapak Drs. Santoso & Ibu Dewi',
       photo:
-        'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=1400&q=85',
+        '/media/showcase/portrait-male-2.jpg',
     },
     eventTitle: 'Tasyakuran Kelulusan & Ramah Tamah',
     eventDate: 'Sabtu, 28 November 2026 • 12.00 WIB',
@@ -849,15 +849,15 @@ const SIMULATION_EVENT_PRESETS: Record<
     ],
     galleryPhotos: [
       {
-        url: 'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?auto=format&fit=crop&w=1400&q=85',
+        url: '/media/showcase/event-graduation-1.jpg',
         caption: 'Grand Convocation & Medical Oath Ceremony',
       },
       {
-        url: 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?auto=format&fit=crop&w=1400&q=85',
+        url: '/media/showcase/event-graduation-2.jpg',
         caption: 'Cum Laude Academic Portrait — dr. Kevin Pratama',
       },
       {
-        url: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1400&q=85',
+        url: '/media/showcase/event-graduation-1.jpg',
         caption: 'Family Tribute & Colleagues Celebration',
       },
     ],
@@ -908,7 +908,7 @@ const SIMULATION_EVENT_PRESETS: Record<
     quote:
       '"Sinergi kepemimpinan dan akselerasi transformasi menuju tata kelola berstandar global."',
     heroImage:
-      'https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/event-corporate-1.jpg',
     profileCount: 1,
     frameStyle: 'EDITORIAL_RECT',
     showFloral: false,
@@ -917,7 +917,7 @@ const SIMULATION_EVENT_PRESETS: Record<
       role: 'Penyelenggara Utama',
       parents: 'Dewan Transformasi Digital & Mitra Strategis Nasional',
       photo:
-        'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=1400&q=85',
+        '/media/showcase/portrait-male-2.jpg',
     },
     eventTitle: 'Plenary Session & Executive Forum',
     eventDate: 'Kamis, 10 Desember 2026 • 08.30 WIB',
@@ -962,15 +962,15 @@ const SIMULATION_EVENT_PRESETS: Record<
     ],
     galleryPhotos: [
       {
-        url: 'https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=1400&q=85',
+        url: '/media/showcase/event-corporate-1.jpg',
         caption: 'Main Plenary Hall & Keynote Stage — JICC Senayan',
       },
       {
-        url: 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=1400&q=85',
+        url: '/media/showcase/event-corporate-2.jpg',
         caption: 'Executive Delegation & Strategic Panel Session',
       },
       {
-        url: 'https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&w=1400&q=85',
+        url: '/media/showcase/event-corporate-1.jpg',
         caption: 'National Digital Transformation MoU Signing',
       },
     ],
@@ -1021,7 +1021,7 @@ const SIMULATION_EVENT_PRESETS: Record<
     quote:
       '"Malam apresiasi tertinggi bagi para mitra strategis dan tamu kehormatan."',
     heroImage:
-      'https://images.unsplash.com/photo-1519671482749-fd09be7ccebf?auto=format&fit=crop&w=1400&q=85',
+      '/media/showcase/event-gala-table.jpg',
     profileCount: 1,
     frameStyle: 'EDITORIAL_RECT',
     showFloral: false,
@@ -1030,7 +1030,7 @@ const SIMULATION_EVENT_PRESETS: Record<
       role: 'Tuan Rumah Kehormatan',
       parents: 'Royal Sapphire Enterprise & Executive Philanthropy Council',
       photo:
-        'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=1400&q=85',
+        '/media/showcase/portrait-male-2.jpg',
     },
     eventTitle: 'Red Carpet, Fine Dining & Awarding Night',
     eventDate: 'Jumat, 18 Desember 2026 • 19.00 WIB',
@@ -1075,15 +1075,15 @@ const SIMULATION_EVENT_PRESETS: Record<
     ],
     galleryPhotos: [
       {
-        url: 'https://images.unsplash.com/photo-1519671482749-fd09be7ccebf?auto=format&fit=crop&w=1400&q=85',
+        url: '/media/showcase/event-gala-table.jpg',
         caption: 'The Ritz-Carlton Candlelight Grand Ballroom',
       },
       {
-        url: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1400&q=85',
+        url: '/media/showcase/event-gala-dinner.jpg',
         caption: 'Symphony Orchestra & Royal Sapphire Awarding Stage',
       },
       {
-        url: 'https://images.unsplash.com/photo-1555244162-803834f70033?auto=format&fit=crop&w=1400&q=85',
+        url: '/media/showcase/event-gala-night.jpg',
         caption: '5-Course Executive Michelin Curated Dining',
       },
     ],
@@ -1461,7 +1461,7 @@ const BLOG_ARTICLES: BlogArticleItem[] = [
     excerptEn:
       'Learn how to configure multi-session schedules (Matrimony & Reception), embed YouTube/Zoom Live Streaming, and download ready-to-share 9:16 Instagram Story cards.',
     imageUrl:
-      'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=900&q=80',
+      '/media/showcase/wedding-ballroom.jpg',
     highlightsId: [
       'Jadwal Rangkaian Multi-Sesi Fleksibel: Atur jam, lokasi gedung, titik koordinat Google Maps, dan dresscode terpisah untuk sesi Akad/Pemberkatan maupun Resepsi Malam.',
       'Embed Siaran Langsung (YouTube & Zoom Live): Tamu yang berhalangan hadir fisik dapat menonton siaran langsung acara Anda langsung dari dalam halaman undangan digital.',
@@ -1492,7 +1492,7 @@ const BLOG_ARTICLES: BlogArticleItem[] = [
     excerptEn:
       'Wedding preparation goes beyond venues and catering—it is about aligning life values, household budgets, and extended family boundaries.',
     imageUrl:
-      'https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=900&q=80',
+      '/media/showcase/wedding-rings.jpg',
     highlightsId: [
       'Visi Finansial & Transparansi: Bagaimana pembagian rekening tabungan, dana darurat, dan batas pagu biaya resepsi agar bebas utang?',
       'Komunikasi & Resolusi Konflik: Bagaimana cara menyepakati keputusan besar saat ada perbedaan pendapat antara pasangan atau orang tua?',
@@ -1523,7 +1523,7 @@ const BLOG_ARTICLES: BlogArticleItem[] = [
     excerptEn:
       'Long queues at physical guestbooks frustrate VVIP guests. Discover why digital Guest Reception check-in is the new gold standard.',
     imageUrl:
-      'https://images.unsplash.com/photo-1519671482749-fd09be7ccebf?auto=format&fit=crop&w=900&q=80',
+      '/media/showcase/event-gala-table.jpg',
     highlightsId: [
       'Jumlah Tamu di Atas 100 Orang: Buku tamu manual memicu penumpukan di pintu masuk ballroom pada jam puncak acara.',
       'Kehadiran Pejabat / Tamu VVIP: Deteksi instan lencana P1-VIP di Layar Penerima Tamu agar tim protokol langsung mengarahkan ke meja kehormatan.',
@@ -1554,7 +1554,7 @@ const BLOG_ARTICLES: BlogArticleItem[] = [
     excerptEn:
       'Avoid surprise hidden charges right before your event day. Make sure these 11 critical points are locked into your vendor contracts.',
     imageUrl:
-      'https://images.unsplash.com/photo-1465495976277-4387d4b0b4c6?auto=format&fit=crop&w=900&q=80',
+      '/media/showcase/wedding-arch.jpg',
     highlightsId: [
       'Rincian Spesifikasi Item & Jam Kerja: Pastikan durasi sewa ballroom, jam loading dekorasi, dan jumlah kru dokumentasi tertulis rinci.',
       'Kebijakan Perubahan Tanggal (Force Majeure) & Pembatalan: Ketahui syarat refund atau reschedule sejak awal.',
@@ -1585,7 +1585,7 @@ const BLOG_ARTICLES: BlogArticleItem[] = [
     excerptEn:
       'Sending digital invitations requires warm etiquette. Explore auto-personalized WhatsApp templates tailored for VIP officials, family, and friends.',
     imageUrl:
-      'https://images.unsplash.com/photo-1515934751635-c81c6bc9a2d8?auto=format&fit=crop&w=900&q=80',
+      '/media/showcase/wedding-rings.jpg',
     highlightsId: [
       'Template Pejabat / Pimpinan / Perwira Tinggi: Menggunakan sapaan kehormatan formal, permohonan maaf bila berbagi via tautan digital, serta rincian waktu & dresscode.',
       'Template Keluarga Besar & Sesepuh: Menekankan permohonan doa restu dengan bahasa yang hangat dan penuh hormat.',
@@ -5074,9 +5074,9 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
       theme?.coverBgUrl ||
       theme?.thumbnailUrl ||
       activeDummyState.settings.coverBgUrl ||
-      'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=900&q=80';
+      '/media/showcase/wedding-ballroom.jpg';
     const fallbackImg =
-      'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=900&q=80';
+      '/media/showcase/wedding-ballroom.jpg';
 
     const eventTopBadge =
       theme?.eventType === 'BIRTHDAY'
@@ -5174,6 +5174,8 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                   alt={theme?.name || coupleLabel}
                   loading="lazy"
                   onError={(e) => {
+                    if (e.currentTarget.dataset.fbApplied) return;
+                    e.currentTarget.dataset.fbApplied = '1';
                     e.currentTarget.src = fallbackImg;
                   }}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
@@ -5310,6 +5312,8 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                 alt={theme?.name || coupleLabel}
                 loading="lazy"
                 onError={(e) => {
+                  if (e.currentTarget.dataset.fbApplied) return;
+                  e.currentTarget.dataset.fbApplied = '1';
                   e.currentTarget.src = fallbackImg;
                 }}
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
@@ -5431,6 +5435,8 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                 alt={theme?.name || coupleLabel}
                 loading="lazy"
                 onError={(e) => {
+                  if (e.currentTarget.dataset.fbApplied) return;
+                  e.currentTarget.dataset.fbApplied = '1';
                   e.currentTarget.src = fallbackImg;
                 }}
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
@@ -5536,6 +5542,8 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                 alt={theme?.name || coupleLabel}
                 loading="lazy"
                 onError={(e) => {
+                  if (e.currentTarget.dataset.fbApplied) return;
+                  e.currentTarget.dataset.fbApplied = '1';
                   e.currentTarget.src = fallbackImg;
                 }}
                 className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
@@ -5628,6 +5636,8 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
           alt={theme?.name || 'Invitation Preview'}
           loading="lazy"
           onError={(e) => {
+            if (e.currentTarget.dataset.fbApplied) return;
+            e.currentTarget.dataset.fbApplied = '1';
             e.currentTarget.src = fallbackImg;
           }}
           className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
@@ -8286,8 +8296,10 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                             alt={lang === 'ID' ? art.titleId : art.titleEn}
                             loading="lazy"
                             onError={(e) => {
+                              if (e.currentTarget.dataset.fbApplied) return;
+                              e.currentTarget.dataset.fbApplied = '1';
                               e.currentTarget.src =
-                                'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=900&q=80';
+                                '/media/showcase/wedding-ballroom.jpg';
                             }}
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                           />
@@ -8685,8 +8697,10 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                     : activeBlogArticle.titleEn
                 }
                 onError={(e) => {
+                  if (e.currentTarget.dataset.fbApplied) return;
+                  e.currentTarget.dataset.fbApplied = '1';
                   e.currentTarget.src =
-                    'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=900&q=80';
+                    '/media/showcase/wedding-ballroom.jpg';
                 }}
                 className="w-full h-full object-cover"
               />
