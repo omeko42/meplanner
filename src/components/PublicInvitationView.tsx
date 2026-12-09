@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import TurnstileWidget from '@/components/TurnstileWidget';
 import { TURNSTILE_PUBLIC_SITE_KEY } from '@/lib/turnstileClient';
 import { isGroupGuest, isGroupInvitationName } from '@/lib/groupGuestHelper';
-import { isGlobalVirtualGuest } from '@/lib/publicSlugHelper';
+import { isGlobalVirtualGuest } from '@/lib/globalInvitationKey';
 import {
   Heart,
   Calendar,
@@ -2992,21 +2992,29 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoCheckInParam, effectiveMatchedGuest, guestParamName]);
 
-  const resolvedGuestDisplayName =
-    effectiveMatchedGuest?.guestName ||
-    (guestParamName
-      ? guestParamName.trim()
-      : lang === 'ID'
-      ? 'Bapak/Ibu/Saudara/i Tamu Kehormatan'
-      : 'Honored Guest');
+  const isGlobalInviteLink = isGlobalVirtualGuest(effectiveMatchedGuest);
 
-  const heroGuestDisplayName =
-    effectiveMatchedGuest?.guestName ||
-    (guestParamName
-      ? guestParamName.trim()
-      : lang === 'ID'
+  const resolvedGuestDisplayName = isGlobalInviteLink
+    ? lang === 'ID'
+      ? 'Bapak/Ibu/Saudara/i Tamu Kehormatan'
+      : 'Honored Guest'
+    : effectiveMatchedGuest?.guestName ||
+      (guestParamName
+        ? guestParamName.trim()
+        : lang === 'ID'
+        ? 'Bapak/Ibu/Saudara/i Tamu Kehormatan'
+        : 'Honored Guest');
+
+  const heroGuestDisplayName = isGlobalInviteLink
+    ? lang === 'ID'
       ? 'Tamu Kehormatan'
-      : 'Honored Guest');
+      : 'Honored Guest'
+    : effectiveMatchedGuest?.guestName ||
+      (guestParamName
+        ? guestParamName.trim()
+        : lang === 'ID'
+        ? 'Tamu Kehormatan'
+        : 'Honored Guest');
 
   const guestRawInstitution = (
     effectiveMatchedGuest?.institution ||

@@ -11,7 +11,7 @@ import {
   SHOWCASE_DUMMY_CLIENT_METAS,
   getShowcaseDummyClientState,
 } from '@/data/showcaseDummyClients';
-import { matchWorkspaceByPublicSlug } from '@/lib/publicSlugHelper';
+import { matchWorkspaceByGlobalShareKey } from '@/lib/globalInvitationKey';
 
 export const SITE_BASE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://meplan.biz.id'
@@ -82,7 +82,9 @@ interface LightweightCloudProjection {
   waTemplateVip?: string;
   waTemplates?: WeddingSettings['waTemplates'];
   scheduleEvents?: WeddingSettings['scheduleEvents'];
-  publicSlug?: string;
+  weddingDatetime?: string;
+  globalShareToken?: string;
+  globalShareEnabled?: string | boolean;
   clientWorkspaces?: WeddingDatabaseSchema['settings']['clientWorkspaces'];
 }
 
@@ -117,7 +119,9 @@ async function fetchLightweightCloudStateForOg(
       'waTemplateVip:data->settings->>waTemplateVip',
       'waTemplates:data->settings->waTemplates',
       'scheduleEvents:data->settings->scheduleEvents',
-      'publicSlug:data->settings->>publicSlug',
+      'weddingDatetime:data->settings->>weddingDatetime',
+      'globalShareToken:data->settings->>globalShareToken',
+      'globalShareEnabled:data->settings->globalShareEnabled',
       'clientWorkspaces:data->settings->clientWorkspaces',
     ].join(',');
 
@@ -157,7 +161,11 @@ async function fetchLightweightCloudStateForOg(
           ...(row.waTemplateVip ? { waTemplateVip: row.waTemplateVip } : {}),
           ...(Array.isArray(row.waTemplates) ? { waTemplates: row.waTemplates } : {}),
           ...(Array.isArray(row.scheduleEvents) ? { scheduleEvents: row.scheduleEvents } : {}),
-          ...(row.publicSlug ? { publicSlug: row.publicSlug } : {}),
+          ...(row.weddingDatetime ? { weddingDatetime: row.weddingDatetime } : {}),
+          ...(row.globalShareToken ? { globalShareToken: row.globalShareToken } : {}),
+          ...(row.globalShareEnabled === false || row.globalShareEnabled === 'false'
+            ? { globalShareEnabled: false }
+            : {}),
           ...(row.clientWorkspaces ? { clientWorkspaces: row.clientWorkspaces } : {}),
         },
       } as Partial<WeddingDatabaseSchema>;
@@ -388,30 +396,19 @@ export async function resolveInvitationOgPayload(
     );
   }
 
-  // Global public slug match (e.g. /agung-selo -> WA Status / Social Media rich OG card!)
+  // Strict 21-char Base62 Global Share Key match (zero plain-text slug enumeration; ignores spoofed ?to=!)
   if (cleanHash) {
-    const slugHit =
-      matchWorkspaceByPublicSlug(cleanHash, cloudWorkspaces) ||
-      matchWorkspaceByPublicSlug(cleanHash, localWorkspaces);
-    if (slugHit) {
+    const globalHit = matchWorkspaceByGlobalShareKey(cleanHash, cloudWorkspaces);
+    if (globalHit) {
       return formatOgCardFromWorkspace(
-        slugHit.workspace.settings,
-        slugHit.slug,
-        cleanExplicitGuest || undefined
+        globalHit.workspace.settings,
+        globalHit.globalKey,
+        undefined
       );
     }
   }
 
-  // If explicit ?to=... parameter was provided without a hash match, use rootSettings
-  if (cleanExplicitGuest) {
-    return formatOgCardFromWorkspace(
-      rootSettings,
-      cleanHash,
-      cleanExplicitGuest
-    );
-  }
-
-  // Unrecognized/non-matching hash -> return MEPlanner Official Brand Card (never expose personal wedding)
+  // Unrecognized/non-matching token or raw ?to= without valid 21-char key -> return MEPlan Official Brand Card (never expose personal wedding)
   return buildOfficialBrandOgPayload(
     cleanHash
       ? `${SITE_BASE_URL}/${encodeURIComponent(cleanHash)}`

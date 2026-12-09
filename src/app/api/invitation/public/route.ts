@@ -15,8 +15,8 @@ import {
 import { isGroupGuest } from '@/lib/groupGuestHelper';
 import {
   buildGlobalVirtualGuest,
-  matchWorkspaceByPublicSlug,
-} from '@/lib/publicSlugHelper';
+  matchWorkspaceByGlobalShareKey,
+} from '@/lib/globalInvitationKey';
 import type {
   GuestWish,
   WeddingDatabaseSchema,
@@ -80,6 +80,7 @@ function sanitizePublicSettings(settings: WeddingSettings): WeddingSettings {
   delete safe.emailRoutingConfig;
   delete safe.autoArchiveConfig;
   delete safe.archiveExportedToEmail;
+  delete safe.globalShareToken;
   safe.googleSheetId = '';
   return safe;
 }
@@ -206,14 +207,16 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // 3. Global public invitation slug lookup (e.g. /agung-selo for WA Status & Social Media)
+    // 3. Strict 21-char Base62 Global Share Key lookup (never plain-text slugs; respects kill switch!)
     if (!matchedGuest) {
-      const slugHit = matchWorkspaceByPublicSlug(rawHash, workspaces);
-      if (slugHit) {
-        const customTo = (req.nextUrl.searchParams.get('to') || '').trim().slice(0, 80);
-        matchedWorkspace = slugHit.workspace;
-        matchedGuest = buildGlobalVirtualGuest(slugHit.workspace.clientId, customTo);
-        matchedHashToken = slugHit.slug;
+      const globalHit = matchWorkspaceByGlobalShareKey(rawHash, workspaces);
+      if (globalHit) {
+        matchedWorkspace = globalHit.workspace;
+        matchedGuest = buildGlobalVirtualGuest(
+          globalHit.workspace.clientId,
+          globalHit.globalKey
+        );
+        matchedHashToken = globalHit.globalKey;
         isGlobalLink = true;
       }
     }

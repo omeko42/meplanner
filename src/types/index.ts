@@ -643,7 +643,8 @@ export interface WeddingSettings {
   musicAutoplay?: boolean; // default true
 
   // Superadmin & Multi-Client SaaS Commercial Settings
-  publicSlug?: string; // Clean global shareable invitation slug (e.g. "agung-selo" -> meplan.biz.id/agung-selo)
+  globalShareToken?: string; // 21-char Base62 encrypted/CSPRNG global share key (replaces guessable slugs)
+  globalShareEnabled?: boolean; // Kill switch: set false to immediately revoke global status share link (404)
   clientGroups?: ClientGroupItem[];
   activeClientId?: string;
   clientWorkspaces?: Record<string, ClientWorkspaceData>;

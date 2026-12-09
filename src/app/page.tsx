@@ -776,10 +776,7 @@ function WeddingAppContent() {
 
     let cancelled = false;
     setIsLoadingPublicInvite(true);
-    const toQuery = urlGuestTo.trim()
-      ? `&to=${encodeURIComponent(urlGuestTo.trim())}`
-      : '';
-    fetch(`/api/invitation/public?hash=${encodeURIComponent(targetHash)}${toQuery}`, {
+    fetch(`/api/invitation/public?hash=${encodeURIComponent(targetHash)}`, {
       cache: 'no-store',
     })
       .then(async (res) => {

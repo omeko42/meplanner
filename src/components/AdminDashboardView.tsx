@@ -116,9 +116,10 @@ import {
   formatPackageTierLabel,
 } from '@/lib/humanLabels';
 import {
-  normalizePublicSlug,
-  resolveWorkspacePublicSlug,
-} from '@/lib/publicSlugHelper';
+  generateCryptographicGlobalKey,
+  isWorkspaceGlobalShareEnabled,
+  resolveWorkspaceGlobalShareKey,
+} from '@/lib/globalInvitationKey';
 import {
   WeddingDatabaseSchema,
   WeddingTask,
@@ -3385,36 +3386,44 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     await onUpdateSettings(nextSettings);
   };
 
-  const effectiveGlobalSlug = useMemo(
+  const effectiveGlobalShareKey = useMemo(
     () =>
-      resolveWorkspacePublicSlug(
+      resolveWorkspaceGlobalShareKey(
         activeWorkspaceClientId || 'client-utama',
         settingsForm
       ),
     [activeWorkspaceClientId, settingsForm]
   );
 
-  const [publicSlugDraft, setPublicSlugDraft] = useState<string>('');
-  useEffect(() => {
-    setPublicSlugDraft(effectiveGlobalSlug);
-  }, [effectiveGlobalSlug, activeWorkspaceClientId]);
+  const isGlobalShareActive = useMemo(
+    () => isWorkspaceGlobalShareEnabled(settingsForm),
+    [settingsForm]
+  );
 
   const globalInvitationShareUrl = useMemo(() => {
     const origin =
       typeof window !== 'undefined' && window.location.origin
         ? window.location.origin
         : 'https://meplan.biz.id';
-    return `${origin}/${effectiveGlobalSlug}`;
-  }, [effectiveGlobalSlug]);
+    return `${origin}/${effectiveGlobalShareKey}`;
+  }, [effectiveGlobalShareKey]);
 
   const handleCopyGlobalLink = () => {
+    if (!isGlobalShareActive) {
+      showToast('Link Undangan Global sedang dinonaktifkan. Aktifkan dulu sebelum dibagikan.');
+      return;
+    }
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       navigator.clipboard.writeText(globalInvitationShareUrl).catch(() => {});
     }
-    showToast(`✓ Link Undangan Global disalin: ${globalInvitationShareUrl}`);
+    showToast(`✓ Link Key Undangan Global disalin: ${globalInvitationShareUrl}`);
   };
 
   const handleCopyGlobalStatusText = () => {
+    if (!isGlobalShareActive) {
+      showToast('Link Undangan Global sedang dinonaktifkan. Aktifkan dulu sebelum dibagikan.');
+      return;
+    }
     const isSingle =
       settingsForm.showSecondProfile === false ||
       !settingsForm.brideNickname?.trim() ||
@@ -3444,26 +3453,36 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       navigator.clipboard.writeText(statusText).catch(() => {});
     }
-    showToast('✓ Teks Status WA / Medsos + Link Global disalin!');
+    showToast('✓ Teks Status WA / Medsos + Key Undangan Global disalin!');
   };
 
-  const handleSavePublicSlug = async () => {
-    const cleaned = normalizePublicSlug(publicSlugDraft);
-    if (!cleaned) {
-      showToast(
-        'Slug tidak valid. Gunakan minimal 3 huruf/angka/tanda hubung (contoh: agung-selo) dan bukan kata sistem.'
-      );
-      return;
-    }
+  const handleRotateGlobalShareKey = async () => {
+    const newKey = generateCryptographicGlobalKey();
     const nextSettings: WeddingSettings = {
       ...state.settings,
       ...settingsForm,
-      publicSlug: cleaned,
+      globalShareToken: newKey,
+      globalShareEnabled: true,
       updatedBy: adminUser.username,
     };
     await commitImmediateSettings(nextSettings);
-    setPublicSlugDraft(cleaned);
-    showToast(`✓ Link Undangan Global disimpan: /${cleaned}`);
+    showToast(`✓ Key Undangan Global baru aktif (/${newKey}). Key lama otomatis diblokir.`);
+  };
+
+  const handleToggleGlobalShare = async () => {
+    const nextEnabled = !isGlobalShareActive;
+    const nextSettings: WeddingSettings = {
+      ...state.settings,
+      ...settingsForm,
+      globalShareEnabled: nextEnabled,
+      updatedBy: adminUser.username,
+    };
+    await commitImmediateSettings(nextSettings);
+    showToast(
+      nextEnabled
+        ? '✓ Link Undangan Global (Key 21-Karakter) diaktifkan kembali.'
+        : '✓ Link Undangan Global dinonaktifkan (pengunjung akan mendapat 404).'
+    );
   };
 
   // ============================================================================
@@ -9085,47 +9104,83 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </div>
             </div>
 
-            {/* Link Undangan Global untuk Status WA / Medsos (Otomatis Mode Grup) */}
+            {/* Link Undangan Global Terenkripsi 21-Karakter (Status WA / Medsos) */}
             <div className="bg-gradient-to-r from-[#FFFDF9] via-[#FAF6EE] to-[#FFFDF9] rounded-2xl p-3 sm:p-3.5 border border-[#D4AF37]/45 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div className="min-w-0 space-y-0.5">
                 <div className="flex items-center gap-1.5 flex-wrap">
+                  <KeyRound className="w-3.5 h-3.5 text-[#8B6914] shrink-0" />
                   <span className="text-[11px] font-extrabold text-stone-900">
                     Link Undangan Global (Status WA / Medsos)
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-amber-100/90 text-[#8B6914] border border-[#D4AF37]/40 text-[9px] font-extrabold uppercase tracking-wider">
-                    Mode Grup &bull; Bebas Isi Nama
+                  <span
+                    className={`px-2 py-0.5 rounded-full border text-[9px] font-extrabold uppercase tracking-wider ${
+                      isGlobalShareActive
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : 'bg-rose-50 text-rose-700 border-rose-200'
+                    }`}
+                  >
+                    {isGlobalShareActive
+                      ? 'Key 21-Karakter • Mode Grup'
+                      : 'Nonaktif (404)'}
                   </span>
                 </div>
                 <p className="text-[11px] font-mono text-[#8B6914] font-bold truncate">
-                  {globalInvitationShareUrl}
+                  {isGlobalShareActive
+                    ? globalInvitationShareUrl
+                    : 'Link global dimatikan — aktifkan di Pengaturan atau klik Aktifkan'}
                 </p>
               </div>
               <div className="flex items-center gap-1.5 flex-wrap shrink-0">
                 <button
                   type="button"
                   onClick={handleCopyGlobalLink}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                  disabled={!isGlobalShareActive}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-40 text-white text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Copy className="w-3 h-3" />
-                  <span>Salin Link</span>
+                  <span>Salin Key Link</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleCopyGlobalStatusText}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#FAF3E3] hover:bg-[#F3E5C8] border border-[#D4AF37]/60 text-[#8B6914] text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                  disabled={!isGlobalShareActive}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#FAF3E3] hover:bg-[#F3E5C8] disabled:opacity-40 border border-[#D4AF37]/60 text-[#8B6914] text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Send className="w-3 h-3" />
                   <span>Teks Status WA</span>
                 </button>
-                <a
-                  href={globalInvitationShareUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-stone-50 border border-stone-200 text-stone-700 text-[11px] font-bold transition-colors whitespace-nowrap"
+                <button
+                  type="button"
+                  onClick={() => void handleRotateGlobalShareKey()}
+                  title="Buat key 21-karakter acak baru (link status lama otomatis tidak berlaku)"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-stone-50 border border-stone-200 text-stone-700 text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <ExternalLink className="w-3 h-3" />
-                  <span>Buka</span>
-                </a>
+                  <RefreshCw className="w-3 h-3" />
+                  <span>Putar Key</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleGlobalShare()}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                    isGlobalShareActive
+                      ? 'bg-white hover:bg-rose-50 border-stone-200 text-rose-700'
+                      : 'bg-emerald-600 hover:bg-emerald-700 border-emerald-700 text-white'
+                  }`}
+                >
+                  <Lock className="w-3 h-3" />
+                  <span>{isGlobalShareActive ? 'Matikan' : 'Aktifkan'}</span>
+                </button>
+                {isGlobalShareActive && (
+                  <a
+                    href={globalInvitationShareUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-stone-50 border border-stone-200 text-stone-700 text-[11px] font-bold transition-colors whitespace-nowrap"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    <span>Buka</span>
+                  </a>
+                )}
               </div>
             </div>
 
@@ -11114,59 +11169,71 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         </div>
                       </div>
 
-                      {/* Link Undangan Global & Custom Slug Editor */}
+                      {/* Link Undangan Global Terenkripsi (Key 21-Karakter + Rotasi + Kill Switch) */}
                       <div className="rounded-xl bg-white/85 border border-[#D4AF37]/35 p-2.5 sm:p-3 flex flex-col md:flex-row md:items-center justify-between gap-2">
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
+                            <KeyRound className="w-3.5 h-3.5 text-[#8B6914] shrink-0" />
                             <span className="text-[11px] font-extrabold text-stone-800">
-                              Link Publik Global (Status WA / IG / FB)
+                              Key Undangan Global (Status WA / IG / FB)
                             </span>
-                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-[#8B6914] border border-[#D4AF37]/35">
-                              Otomatis Mode Grup
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <div className="flex items-center rounded-lg border border-stone-200 bg-[#FAF8F5] overflow-hidden max-w-full flex-1 min-w-[200px]">
-                              <span className="px-2 py-1.5 text-[11px] font-mono text-stone-400 bg-stone-100/80 border-r border-stone-200 shrink-0">
-                                meplan.biz.id/
-                              </span>
-                              <input
-                                type="text"
-                                value={publicSlugDraft}
-                                onChange={(e) => setPublicSlugDraft(e.target.value)}
-                                placeholder="agung-selo"
-                                className="w-full px-2 py-1.5 text-[11px] font-mono font-bold text-stone-800 bg-transparent focus:outline-none"
-                              />
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => void handleSavePublicSlug()}
-                              disabled={
-                                normalizePublicSlug(publicSlugDraft) === effectiveGlobalSlug
-                              }
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#C5A059] hover:bg-[#B68D40] disabled:opacity-45 text-white text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                            <span
+                              className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${
+                                isGlobalShareActive
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                  : 'bg-rose-50 text-rose-700 border-rose-200'
+                              }`}
                             >
-                              <Save className="w-3 h-3" />
-                              <span>Simpan</span>
-                            </button>
+                              {isGlobalShareActive
+                                ? 'Aktif • 21-Char Key • Mode Grup'
+                                : 'Nonaktif'}
+                            </span>
                           </div>
+                          <p className="text-[11px] font-mono font-bold text-[#8B6914] truncate select-all">
+                            {isGlobalShareActive
+                              ? globalInvitationShareUrl
+                              : 'Link global dimatikan — tidak bisa dibuka publik'}
+                          </p>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
                           <button
                             type="button"
                             onClick={handleCopyGlobalLink}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-white text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                            disabled={!isGlobalShareActive}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 disabled:opacity-40 text-white text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
                           >
                             <Copy className="w-3 h-3" />
-                            <span>Salin Link</span>
+                            <span>Salin Key</span>
                           </button>
                           <button
                             type="button"
                             onClick={handleCopyGlobalStatusText}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#FAF3E3] hover:bg-[#F3E5C8] border border-[#D4AF37]/50 text-[#8B6914] text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                            disabled={!isGlobalShareActive}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#FAF3E3] hover:bg-[#F3E5C8] disabled:opacity-40 border border-[#D4AF37]/50 text-[#8B6914] text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
                           >
                             <Send className="w-3 h-3" />
                             <span>Teks Status WA</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleRotateGlobalShareKey()}
+                            title="Buat key CSPRNG 21-karakter baru & batalkan key lama"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-stone-50 border border-stone-200 text-stone-700 text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            <span>Putar Key</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleGlobalShare()}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                              isGlobalShareActive
+                                ? 'bg-white hover:bg-rose-50 border-stone-200 text-rose-700'
+                                : 'bg-emerald-600 hover:bg-emerald-700 border-emerald-700 text-white'
+                            }`}
+                          >
+                            <Lock className="w-3 h-3" />
+                            <span>{isGlobalShareActive ? 'Matikan' : 'Aktifkan'}</span>
                           </button>
                         </div>
                       </div>
