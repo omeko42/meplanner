@@ -128,33 +128,39 @@ function normalizeParsedState(
   ) {
     mergedSettings.brideNickname = INITIAL_SETTINGS.brideNickname;
   }
+  const isLegacyShowcaseImg = (u?: string) =>
+    Boolean(
+      u &&
+        (u.includes('images.unsplash.com') ||
+          /^\/media\/showcase\/(wedding-|event-|portrait-)/.test(u))
+    );
   if (
     !mergedSettings.groomPhotoUrl ||
-    mergedSettings.groomPhotoUrl.includes('images.unsplash.com')
+    isLegacyShowcaseImg(mergedSettings.groomPhotoUrl)
   ) {
     mergedSettings.groomPhotoUrl = INITIAL_SETTINGS.groomPhotoUrl;
   }
   if (
     !mergedSettings.bridePhotoUrl ||
-    mergedSettings.bridePhotoUrl.includes('images.unsplash.com')
+    isLegacyShowcaseImg(mergedSettings.bridePhotoUrl)
   ) {
     mergedSettings.bridePhotoUrl = INITIAL_SETTINGS.bridePhotoUrl;
   }
   if (
     !mergedSettings.coverBgUrl ||
-    mergedSettings.coverBgUrl.includes('images.unsplash.com')
+    isLegacyShowcaseImg(mergedSettings.coverBgUrl)
   ) {
     mergedSettings.coverBgUrl = INITIAL_SETTINGS.coverBgUrl;
   }
   if (
     !mergedSettings.heroPrewedUrl ||
-    mergedSettings.heroPrewedUrl.includes('images.unsplash.com')
+    isLegacyShowcaseImg(mergedSettings.heroPrewedUrl)
   ) {
     mergedSettings.heroPrewedUrl = INITIAL_SETTINGS.heroPrewedUrl;
   }
   if (
     !mergedSettings.pageBgUrl ||
-    mergedSettings.pageBgUrl.includes('images.unsplash.com')
+    isLegacyShowcaseImg(mergedSettings.pageBgUrl)
   ) {
     mergedSettings.pageBgUrl = INITIAL_SETTINGS.pageBgUrl;
   }
@@ -3456,7 +3462,7 @@ export const DEFAULT_GALLERY_PHOTOS: GalleryPhotoItem[] = [
     title: 'Golden Sunset Silhouette',
     caption: 'Momen keemasan yang abadi dalam bingkai kasih dan doa.',
     imageUrl:
-      '/media/showcase/wedding-ballroom.jpg',
+      '/media/showcase/art-wedding-champagne.jpg',
     category: 'Prewedding',
   },
   {
@@ -3464,7 +3470,7 @@ export const DEFAULT_GALLERY_PHOTOS: GalleryPhotoItem[] = [
     title: 'Sacred Promises',
     caption: 'Melangkah berdua menuju hari bahagia yang telah dinantikan.',
     imageUrl:
-      '/media/showcase/wedding-rings.jpg',
+      '/media/showcase/art-wedding-polaroid.jpg',
     category: 'Momen Bersama',
   },
   {
@@ -3472,7 +3478,7 @@ export const DEFAULT_GALLERY_PHOTOS: GalleryPhotoItem[] = [
     title: 'Timeless Elegance',
     caption: 'Setiap detik bersama adalah anugerah terindah.',
     imageUrl:
-      '/media/showcase/wedding-bouquet.jpg',
+      '/media/showcase/art-wedding-botanical.jpg',
     category: 'Prewedding',
   },
   {
@@ -3480,7 +3486,7 @@ export const DEFAULT_GALLERY_PHOTOS: GalleryPhotoItem[] = [
     title: 'Forever Begins Here',
     caption: 'Menyatukan dua hati dalam satu ikatan suci selamanya.',
     imageUrl:
-      '/media/showcase/wedding-couple.jpg',
+      '/media/showcase/art-wedding-blush.jpg',
     category: 'Momen Bersama',
   },
 ];

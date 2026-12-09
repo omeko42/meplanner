@@ -325,20 +325,20 @@ const VENDOR_CATEGORIES: VendorCategory[] = [
 
 const BACKGROUND_PRESETS = [
   {
-    label: 'Siluet Prewedding Senja (Default)',
-    url: '/media/showcase/wedding-ballroom.jpg',
+    label: 'Champagne Cathedral & Cincin Emas (Default)',
+    url: '/media/showcase/art-wedding-champagne.jpg',
   },
   {
-    label: 'White Pearl & Floral Arch',
-    url: '/media/showcase/wedding-rings.jpg',
+    label: 'Gunungan Wayang & Keraton Sogan',
+    url: '/media/showcase/art-wedding-wayang.jpg',
   },
   {
-    label: 'Romantis Outdoor Garden',
-    url: '/media/showcase/wedding-couple.jpg',
+    label: 'Konservatori Taman Hijau Sage',
+    url: '/media/showcase/art-wedding-botanical.jpg',
   },
   {
-    label: 'Minimalist Ivory Ballroom',
-    url: '/media/showcase/wedding-arch.jpg',
+    label: 'Album Polaroid & Segel Lilin Emas',
+    url: '/media/showcase/art-wedding-polaroid.jpg',
   },
 ];
 
@@ -17066,11 +17066,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                     const shouldUpdateCover =
                                       activeWorkspaceClientId !== 'client-utama' &&
                                       (!currentCover ||
-                                        currentCover.includes('images.unsplash.com'));
+                                        currentCover.includes('images.unsplash.com') ||
+                                        currentCover.startsWith('/media/showcase/'));
                                     const shouldUpdateHero =
                                       activeWorkspaceClientId !== 'client-utama' &&
                                       (!currentHero ||
-                                        currentHero.includes('images.unsplash.com'));
+                                        currentHero.includes('images.unsplash.com') ||
+                                        currentHero.startsWith('/media/showcase/'));
 
                                     const nextSettings: WeddingSettings = {
                                       ...state.settings,
@@ -27465,7 +27467,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       onChange={(e) =>
                         setSettingsForm({ ...settingsForm, coverBgUrl: e.target.value })
                       }
-                      placeholder="/media/showcase/wedding-ballroom.jpg atau Upload"
+                      placeholder="/media/showcase/art-wedding-champagne.jpg atau Upload"
                       className="w-full px-3.5 py-2 rounded-lg border border-stone-300"
                     />
                   </div>
@@ -27492,7 +27494,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       onChange={(e) =>
                         setSettingsForm({ ...settingsForm, heroPrewedUrl: e.target.value })
                       }
-                      placeholder="/media/showcase/wedding-ballroom.jpg atau Upload"
+                      placeholder="/media/showcase/art-wedding-champagne.jpg atau Upload"
                       className="w-full px-3.5 py-2 rounded-lg border border-stone-300"
                     />
                   </div>
@@ -27519,7 +27521,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       onChange={(e) =>
                         setSettingsForm({ ...settingsForm, pageBgUrl: e.target.value })
                       }
-                      placeholder="/media/showcase/wedding-ballroom.jpg atau Upload"
+                      placeholder="/media/showcase/art-wedding-champagne.jpg atau Upload"
                       className="w-full px-3.5 py-2 rounded-lg border border-stone-300"
                     />
                   </div>

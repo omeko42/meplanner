@@ -1382,6 +1382,7 @@ function healStalePlaceholderSettings(s: WeddingSettings): WeddingSettings {
       const isBrokenOrStale =
         !url ||
         url.includes('images.unsplash.com') ||
+        /^\/media\/showcase\/(wedding-|event-|portrait-)/.test(url) ||
         (url.includes('.supabase.co/') && url.endsWith('.svg')) ||
         url.includes('gallery_gal-default-3_cpwHxflTQJ8y.webp') ||
         url.includes('gallery_gal-default-4_6exmkMDAAW72.webp');

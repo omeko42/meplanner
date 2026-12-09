@@ -153,7 +153,7 @@ export const INITIAL_SETTINGS: WeddingSettings = {
   groomOrigin: 'Jakarta',
   groomInstagram: '',
   groomPhotoUrl:
-    '/media/showcase/portrait-male-2.jpg',
+    '/media/showcase/art-portrait-male.jpg',
 
   brideFullName: 'Clarissa Aurelia Wijaya, B.Bus., M.Sc.',
   brideNickname: 'Clarissa',
@@ -163,14 +163,14 @@ export const INITIAL_SETTINGS: WeddingSettings = {
   brideOrigin: 'Surabaya',
   brideInstagram: '',
   bridePhotoUrl:
-    '/media/showcase/portrait-female-1.jpg',
+    '/media/showcase/art-portrait-female.jpg',
 
   coverBgUrl:
-    '/media/showcase/wedding-ballroom.jpg',
+    '/media/showcase/art-wedding-champagne.jpg',
   heroPrewedUrl:
-    '/media/showcase/wedding-rings.jpg',
+    '/media/showcase/art-wedding-polaroid.jpg',
   pageBgUrl:
-    '/media/showcase/wedding-aisle.jpg',
+    '/media/showcase/art-wedding-botanical.jpg',
   bgOverlayOpacity: 45,
   bgBlurIntensity: 'sm',
   themePreset: 'pearl-champagne',
@@ -303,7 +303,7 @@ export const INITIAL_SETTINGS: WeddingSettings = {
       title: 'Golden Sunset Silhouette',
       caption: 'The Beginning',
       imageUrl:
-        '/media/showcase/wedding-ballroom.jpg',
+        '/media/showcase/art-wedding-champagne.jpg',
       category: 'Prewedding',
     },
     {
@@ -311,7 +311,7 @@ export const INITIAL_SETTINGS: WeddingSettings = {
       title: 'Sacred Promises',
       caption: 'Momen Bersama',
       imageUrl:
-        '/media/showcase/wedding-rings.jpg',
+        '/media/showcase/art-wedding-polaroid.jpg',
       category: 'Momen Bersama',
     },
   ],
