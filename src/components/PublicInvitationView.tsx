@@ -3950,7 +3950,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
             )}
 
             <a
-              href="https://github.com/omeko42/meplanner"
+              href="https://github.com/omeko42"
               target="_blank"
               rel="noopener noreferrer"
               title="Contribute"

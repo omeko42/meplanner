@@ -8542,7 +8542,7 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                   </div>
                   <div className="flex flex-wrap items-center gap-2.5">
                     <a
-                      href="https://github.com/omeko42/meplanner"
+                      href="https://github.com/omeko42"
                       target="_blank"
                       rel="noreferrer"
                       className="px-4 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#E6C76B] text-stone-950 font-semibold text-xs inline-flex items-center gap-1.5 transition-colors"
@@ -9314,7 +9314,7 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                   : 'Exclusive digital invitations, guest lists & RSVPs, and event planning at MEPlan.biz.id.'}
               </p>
               <a
-                href="https://github.com/omeko42/meplanner"
+                href="https://github.com/omeko42"
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 text-[12px] font-medium text-[#D4AF37] transition hover:text-[#E8CB6B]"
@@ -9382,7 +9382,7 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
               <ul className="space-y-2 text-[13px] text-zinc-400">
                 <li>
                   <a
-                    href="https://github.com/omeko42/meplanner"
+                    href="https://github.com/omeko42"
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 transition hover:text-white"

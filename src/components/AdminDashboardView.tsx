@@ -21005,7 +21005,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       </h4>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         <a
-                          href="https://github.com/omeko42/meplanner"
+                          href="https://github.com/omeko42"
                           target="_blank"
                           rel="noopener noreferrer"
                           className="p-3.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white border border-stone-800 flex flex-col justify-between gap-1.5 transition-all shadow-2xs"
@@ -25685,7 +25685,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 Undangan digital eksklusif, daftar tamu &amp; RSVP, dan persiapan acara di MEPlan.biz.id.
               </p>
               <a
-                href="https://github.com/omeko42/meplanner"
+                href="https://github.com/omeko42"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-[12px] font-medium text-[#D4AF37] transition hover:text-[#E8CB6B]"
@@ -25748,7 +25748,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               <ul className="space-y-2 text-[13px] text-zinc-400">
                 <li>
                   <a
-                    href="https://github.com/omeko42/meplanner"
+                    href="https://github.com/omeko42"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 transition hover:text-white"
