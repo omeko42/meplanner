@@ -39,6 +39,8 @@ import {
   Search,
   Globe,
   Download,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import {
   WeddingSettings,
@@ -2168,10 +2170,100 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
   const [activeGalleryIdx, setActiveGalleryIdx] = useState(0);
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
   const [isGalleryHovered, setIsGalleryHovered] = useState(false);
+  const galleryThumbStripRef = useRef<HTMLDivElement | null>(null);
+  const galleryThumbBtnRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const safeGalleryIdx =
     effectiveGalleryPhotos.length > 0
       ? activeGalleryIdx % effectiveGalleryPhotos.length
       : 0;
+
+  const galleryAspectRatio = settings.galleryAspectRatio || '16:9';
+  const galleryStageRatioMeta = useMemo(() => {
+    switch (galleryAspectRatio) {
+      case '3:2':
+        return {
+          stageClass: 'w-full aspect-[3/2]',
+          thumbClass: 'aspect-[3/2]',
+          stripClass: 'w-full',
+          forceContain: false,
+        };
+      case '4:3':
+        return {
+          stageClass: 'w-full max-w-4xl mx-auto aspect-[4/3]',
+          thumbClass: 'aspect-[4/3]',
+          stripClass: 'w-full max-w-4xl mx-auto',
+          forceContain: false,
+        };
+      case '1:1':
+        return {
+          stageClass: 'w-full max-w-[540px] mx-auto aspect-square',
+          thumbClass: 'aspect-square',
+          stripClass: 'w-full max-w-[600px] mx-auto',
+          forceContain: false,
+        };
+      case '4:5':
+        return {
+          stageClass: 'w-full max-w-[460px] mx-auto aspect-[4/5]',
+          thumbClass: 'aspect-[4/5]',
+          stripClass: 'w-full max-w-[540px] mx-auto',
+          forceContain: false,
+        };
+      case '9:16':
+        return {
+          stageClass: 'w-full max-w-[360px] mx-auto aspect-[9/16]',
+          thumbClass: 'aspect-[9/16]',
+          stripClass: 'w-full max-w-[460px] mx-auto',
+          forceContain: false,
+        };
+      case 'auto':
+        return {
+          stageClass: 'w-full aspect-[4/3] sm:aspect-[16/10]',
+          thumbClass: 'aspect-[4/3]',
+          stripClass: 'w-full',
+          forceContain: true,
+        };
+      case '16:9':
+      default:
+        return {
+          stageClass: 'w-full aspect-[16/9]',
+          thumbClass: 'aspect-[16/10]',
+          stripClass: 'w-full',
+          forceContain: false,
+        };
+    }
+  }, [galleryAspectRatio]);
+
+  const goPrevGalleryPhoto = () => {
+    if (effectiveGalleryPhotos.length <= 1) return;
+    setActiveGalleryIdx(
+      (prev) =>
+        (prev - 1 + effectiveGalleryPhotos.length) %
+        effectiveGalleryPhotos.length
+    );
+  };
+
+  const goNextGalleryPhoto = () => {
+    if (effectiveGalleryPhotos.length <= 1) return;
+    setActiveGalleryIdx((prev) => (prev + 1) % effectiveGalleryPhotos.length);
+  };
+
+  // Smoothly keep the active thumbnail centered in the single-row strip without scrolling the page vertically
+  useEffect(() => {
+    const strip = galleryThumbStripRef.current;
+    const activeBtn = galleryThumbBtnRefs.current[safeGalleryIdx];
+    if (!strip || !activeBtn) return;
+    const stripRect = strip.getBoundingClientRect();
+    const btnRect = activeBtn.getBoundingClientRect();
+    const targetLeft =
+      strip.scrollLeft +
+      (btnRect.left - stripRect.left) -
+      strip.clientWidth / 2 +
+      btnRect.width / 2;
+    strip.scrollTo({
+      left: Math.max(0, targetLeft),
+      behavior: 'smooth',
+    });
+  }, [safeGalleryIdx, effectiveGalleryPhotos.length]);
 
   const gallerySlideSeconds =
     typeof (settings as WeddingSettings & { gallerySlideDurationSeconds?: number })
@@ -6984,7 +7076,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                 onMouseLeave={() => setIsGalleryHovered(false)}
               >
                 <div
-                  className="group/stage relative w-full aspect-[16/9] rounded-2xl sm:rounded-3xl overflow-hidden border border-[#D4AF37]/35 bg-[#FAF8F5] shadow-[0_18px_50px_rgba(160,130,85,0.16)] select-none"
+                  className={`group/stage relative ${galleryStageRatioMeta.stageClass} rounded-2xl sm:rounded-3xl overflow-hidden border border-[#D4AF37]/35 bg-[#FAF8F5] shadow-[0_18px_50px_rgba(160,130,85,0.16)] select-none`}
                   onTouchStart={(e) => {
                     setTouchStartX(e.touches[0]?.clientX ?? null);
                   }}
@@ -6994,15 +7086,9 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     const diff = touchStartX - endX;
                     if (Math.abs(diff) > 40) {
                       if (diff > 0) {
-                        setActiveGalleryIdx(
-                          (prev) => (prev + 1) % effectiveGalleryPhotos.length
-                        );
+                        goNextGalleryPhoto();
                       } else {
-                        setActiveGalleryIdx(
-                          (prev) =>
-                            (prev - 1 + effectiveGalleryPhotos.length) %
-                            effectiveGalleryPhotos.length
-                        );
+                        goPrevGalleryPhoto();
                       }
                     }
                     setTouchStartX(null);
@@ -7028,7 +7114,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     {effectiveGalleryPhotos.map((photo, idx) => {
                       const isSlideActive = idx === safeGalleryIdx;
                       const slideFitMode = photo.adjustment?.fitMode;
-                      const isContainMode = slideFitMode === 'contain';
+                      const isContainMode =
+                        galleryStageRatioMeta.forceContain || slideFitMode === 'contain';
                       const adjustStyle = getPhotoAdjustStyle(photo.adjustment);
                       return (
                         <div
@@ -7119,20 +7206,49 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     })}
                   </div>
 
-                  {/* Subtle Translucent Timing Pill on Hover */}
-                  <div className="absolute top-3.5 sm:top-5 right-3.5 sm:right-5 z-20 pointer-events-none opacity-0 group-hover/stage:opacity-100 transition-opacity duration-500">
-                    <span
-                      title={
-                        lang === 'ID'
-                          ? `Transisi halus ${(galleryTransitionMs / 1000).toFixed(1)} detik • Auto-slide ${gallerySlideSeconds > 0 ? `${gallerySlideSeconds} detik` : 'Manual'}`
-                          : `Smooth ${(galleryTransitionMs / 1000).toFixed(1)}s transition • Auto-slide ${gallerySlideSeconds > 0 ? `${gallerySlideSeconds}s` : 'Manual'}`
-                      }
-                      className="px-2.5 py-1 rounded-full bg-stone-950/60 backdrop-blur-md border border-white/25 text-[#FAF3E3] text-[10px] font-semibold tracking-wide shadow-sm"
-                    >
-                      {(galleryTransitionMs / 1000).toFixed(1)}s &bull;{' '}
-                      {gallerySlideSeconds > 0 ? `${gallerySlideSeconds}s` : 'Manual'}
-                    </span>
-                  </div>
+                  {/* Top-Right Photo Index Pill (e.g. 3 / 6) */}
+                  {effectiveGalleryPhotos.length > 1 && (
+                    <div className="absolute top-3.5 sm:top-5 right-3.5 sm:right-5 z-20 pointer-events-none">
+                      <span
+                        title={
+                          lang === 'ID'
+                            ? `Foto ${safeGalleryIdx + 1} dari ${effectiveGalleryPhotos.length} • Rasio ${galleryAspectRatio}`
+                            : `Photo ${safeGalleryIdx + 1} of ${effectiveGalleryPhotos.length} • Ratio ${galleryAspectRatio}`
+                        }
+                        className="px-2.5 py-1 rounded-full bg-stone-950/60 backdrop-blur-md border border-white/25 text-[#FAF3E3] text-[10px] sm:text-xs font-bold tracking-wide shadow-sm"
+                      >
+                        {safeGalleryIdx + 1} / {effectiveGalleryPhotos.length}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Main Stage Prev / Next Looping Navigation Arrows */}
+                  {effectiveGalleryPhotos.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        aria-label={lang === 'ID' ? 'Foto sebelumnya' : 'Previous photo'}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          goPrevGalleryPhoto();
+                        }}
+                        className="absolute left-2.5 sm:left-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-stone-950/45 hover:bg-stone-950/75 text-white border border-white/25 backdrop-blur-md flex items-center justify-center shadow-lg transition-all opacity-90 sm:opacity-75 group-hover/stage:opacity-100 hover:scale-105 active:scale-95 cursor-pointer"
+                      >
+                        <ChevronLeft className="w-5 h-5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={lang === 'ID' ? 'Foto berikutnya' : 'Next photo'}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          goNextGalleryPhoto();
+                        }}
+                        className="absolute right-2.5 sm:right-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-stone-950/45 hover:bg-stone-950/75 text-white border border-white/25 backdrop-blur-md flex items-center justify-center shadow-lg transition-all opacity-90 sm:opacity-75 group-hover/stage:opacity-100 hover:scale-105 active:scale-95 cursor-pointer"
+                      >
+                        <ChevronRight className="w-5 h-5" />
+                      </button>
+                    </>
+                  )}
 
                   {/* Centered Small Dots Overlaid on Bottom of Photo */}
                   <div
@@ -7159,46 +7275,96 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                   </div>
                 </div>
 
-                {/* Interactive Thumbnail Strip Below Main Gallery Stage */}
+                {/* Single-Row Looping Interactive Thumbnail Carousel (Zero Empty Grid Gaps!) */}
                 {effectiveGalleryPhotos.length > 1 && (
-                  <div className="grid grid-cols-4 gap-2 sm:gap-3 pt-0.5">
-                    {effectiveGalleryPhotos.map((photo, idx) => {
-                      const isActive = idx === safeGalleryIdx;
-                      return (
-                        <button
-                          key={`thumb-${photo.id || idx}`}
-                          type="button"
-                          onClick={() => setActiveGalleryIdx(idx)}
-                          onDoubleClick={() => setSelectedPhoto(photo)}
-                          title={`${photo.title} (Klik untuk melihat, klik 2x untuk memperbesar)`}
-                          className={`group relative aspect-[16/10] rounded-2xl overflow-hidden transition-all duration-500 ease-out ${
-                            isActive
-                              ? 'ring-2 ring-[#D4AF37] border-2 border-white shadow-[0_8px_22px_rgba(197,160,89,0.32)] scale-[1.02]'
-                              : 'border border-white/80 opacity-75 hover:opacity-100 hover:scale-[1.01]'
-                          }`}
-                        >
-                          <img
-                            src={photo.imageUrl}
-                            alt={photo.title}
-                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                            style={{
-                              objectPosition: '50% 25%',
-                              ...getPhotoAdjustStyle(photo.adjustment),
+                  <div className={`relative ${galleryStageRatioMeta.stripClass} flex items-center gap-1.5 sm:gap-2.5 pt-0.5`}>
+                    <button
+                      type="button"
+                      aria-label={lang === 'ID' ? 'Geser galeri ke kiri' : 'Slide thumbnails left'}
+                      onClick={goPrevGalleryPhoto}
+                      className="shrink-0 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#FAF6EE] hover:bg-[#F3E5C8] border border-[#D4AF37]/45 text-[#8B6914] flex items-center justify-center shadow-2xs transition-all hover:scale-105 active:scale-95 cursor-pointer"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+
+                    <div
+                      ref={galleryThumbStripRef}
+                      className="flex-1 min-w-0 flex flex-nowrap items-center gap-2 sm:gap-3 overflow-x-auto scroll-smooth py-1 px-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    >
+                      {effectiveGalleryPhotos.map((photo, idx) => {
+                        const isActive = idx === safeGalleryIdx;
+                        const isCompactList = effectiveGalleryPhotos.length <= 4;
+                        return (
+                          <button
+                            key={`thumb-${photo.id || idx}`}
+                            ref={(el) => {
+                              galleryThumbBtnRefs.current[idx] = el;
                             }}
-                          />
-                          <div
-                            className={`absolute inset-0 transition-opacity duration-500 ${
+                            type="button"
+                            onClick={() => setActiveGalleryIdx(idx)}
+                            onDoubleClick={() => setSelectedPhoto(photo)}
+                            title={`${photo.title} (Klik untuk melihat, klik 2x untuk memperbesar)`}
+                            className={`group relative ${galleryStageRatioMeta.thumbClass} ${
+                              isCompactList
+                                ? 'flex-1 min-w-0'
+                                : 'w-[calc(33.333%-5.5px)] sm:w-[calc(25%-9px)] shrink-0'
+                            } rounded-xl sm:rounded-2xl overflow-hidden transition-all duration-500 ease-out cursor-pointer ${
                               isActive
-                                ? 'bg-gradient-to-t from-stone-950/80 via-stone-950/20 to-transparent'
-                                : 'bg-gradient-to-t from-stone-950/65 via-transparent to-transparent group-hover:from-stone-950/75'
+                                ? 'ring-2 ring-[#D4AF37] border-2 border-white shadow-[0_8px_22px_rgba(197,160,89,0.32)] scale-[1.02]'
+                                : 'border border-white/80 opacity-75 hover:opacity-100 hover:scale-[1.01]'
                             }`}
-                          />
-                          <span className="absolute bottom-1.5 left-2 right-2 text-[10px] font-semibold text-white truncate drop-shadow-xs text-left hidden sm:block">
-                            {photo.title}
-                          </span>
-                        </button>
-                      );
-                    })}
+                          >
+                            {galleryStageRatioMeta.forceContain && (
+                              <img
+                                src={photo.imageUrl}
+                                alt=""
+                                aria-hidden="true"
+                                className="absolute inset-0 w-full h-full object-cover blur-xl scale-125 opacity-65 pointer-events-none"
+                              />
+                            )}
+                            <img
+                              src={photo.imageUrl}
+                              alt={photo.title}
+                              className={`relative z-10 w-full h-full transition-transform duration-500 group-hover:scale-105 ${
+                                galleryStageRatioMeta.forceContain
+                                  ? 'object-contain object-center'
+                                  : 'object-cover'
+                              }`}
+                              style={
+                                galleryStageRatioMeta.forceContain
+                                  ? getPhotoAdjustStyle(photo.adjustment)
+                                  : {
+                                      objectPosition: '50% 25%',
+                                      ...getPhotoAdjustStyle(photo.adjustment),
+                                    }
+                              }
+                            />
+                            <div
+                              className={`absolute inset-0 z-10 transition-opacity duration-500 ${
+                                isActive
+                                  ? 'bg-gradient-to-t from-stone-950/80 via-stone-950/20 to-transparent'
+                                  : 'bg-gradient-to-t from-stone-950/65 via-transparent to-transparent group-hover:from-stone-950/75'
+                              }`}
+                            />
+                            <span className="absolute top-1.5 right-1.5 z-20 px-1.5 py-0.5 rounded-full bg-stone-950/55 text-[9px] font-bold text-[#FAF3E3] leading-none">
+                              {idx + 1}
+                            </span>
+                            <span className="absolute bottom-1.5 left-2 right-2 z-20 text-[10px] font-semibold text-white truncate drop-shadow-xs text-left hidden sm:block">
+                              {photo.title}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <button
+                      type="button"
+                      aria-label={lang === 'ID' ? 'Geser galeri ke kanan' : 'Slide thumbnails right'}
+                      onClick={goNextGalleryPhoto}
+                      className="shrink-0 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#FAF6EE] hover:bg-[#F3E5C8] border border-[#D4AF37]/45 text-[#8B6914] flex items-center justify-center shadow-2xs transition-all hover:scale-105 active:scale-95 cursor-pointer"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
                   </div>
                 )}
               </div>
@@ -10018,51 +10184,89 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       )}
 
       {/* PHOTO LIGHTBOX MODAL */}
-      {selectedPhoto && (
-        <div
-          className="fixed inset-0 z-50 bg-stone-950/75 backdrop-blur-md flex items-center justify-center p-4"
-          onClick={() => setSelectedPhoto(null)}
-        >
+      {selectedPhoto && (() => {
+        const totalPhotos = effectiveGalleryPhotos.length;
+        const lightboxIdx = effectiveGalleryPhotos.findIndex(
+          (p) =>
+            (p.id && p.id === selectedPhoto.id) ||
+            p.imageUrl === selectedPhoto.imageUrl
+        );
+        const stepLightbox = (delta: number) => {
+          if (totalPhotos <= 1) return;
+          const baseIdx = lightboxIdx >= 0 ? lightboxIdx : safeGalleryIdx;
+          const nextIdx = (baseIdx + delta + totalPhotos) % totalPhotos;
+          setActiveGalleryIdx(nextIdx);
+          setSelectedPhoto(effectiveGalleryPhotos[nextIdx]);
+        };
+        return (
           <div
-            className="max-w-2xl w-full bg-white rounded-3xl overflow-hidden border border-[#D4AF37]/40 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 bg-stone-950/75 backdrop-blur-md flex items-center justify-center p-4"
+            onClick={() => setSelectedPhoto(null)}
           >
-            <div className="relative w-full max-h-[72vh] bg-stone-950 overflow-hidden flex items-center justify-center">
-              <img
-                src={selectedPhoto.imageUrl}
-                alt={selectedPhoto.title}
-                className="w-full max-h-[72vh] object-contain mx-auto block"
-              />
-            </div>
-            <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
-              <div className="min-w-0">
-                {selectedPhoto.category && selectedPhoto.category.trim() !== '' && (
-                  <span className="text-[10px] uppercase tracking-widest text-[#9A742B] font-bold block mb-0.5">
-                    {selectedPhoto.category}
-                  </span>
-                )}
-                {selectedPhoto.title && selectedPhoto.title.trim() !== '' && (
-                  <h4 className="font-serif text-base sm:text-lg font-bold text-stone-900 truncate">
-                    {selectedPhoto.title}
-                  </h4>
-                )}
-                {selectedPhoto.caption && selectedPhoto.caption.trim() !== '' && (
-                  <p className="text-xs text-stone-600 mt-0.5 line-clamp-2">
-                    {selectedPhoto.caption}
-                  </p>
+            <div
+              className="max-w-2xl w-full bg-white rounded-3xl overflow-hidden border border-[#D4AF37]/40 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="relative w-full max-h-[72vh] bg-stone-950 overflow-hidden flex items-center justify-center">
+                <img
+                  src={selectedPhoto.imageUrl}
+                  alt={selectedPhoto.title}
+                  className="w-full max-h-[72vh] object-contain mx-auto block"
+                />
+                {totalPhotos > 1 && (
+                  <>
+                    <div className="absolute top-3 right-3 z-20 px-2.5 py-1 rounded-full bg-stone-950/65 backdrop-blur-md border border-white/20 text-[#FAF3E3] text-[11px] font-bold">
+                      {(lightboxIdx >= 0 ? lightboxIdx : safeGalleryIdx) + 1} / {totalPhotos}
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={lang === 'ID' ? 'Foto sebelumnya' : 'Previous photo'}
+                      onClick={() => stepLightbox(-1)}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-stone-950/55 hover:bg-stone-950/85 text-white border border-white/25 backdrop-blur-md flex items-center justify-center shadow-lg transition-all hover:scale-105 active:scale-95 cursor-pointer"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={lang === 'ID' ? 'Foto berikutnya' : 'Next photo'}
+                      onClick={() => stepLightbox(1)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-stone-950/55 hover:bg-stone-950/85 text-white border border-white/25 backdrop-blur-md flex items-center justify-center shadow-lg transition-all hover:scale-105 active:scale-95 cursor-pointer"
+                    >
+                      <ChevronRight className="w-5 h-5" />
+                    </button>
+                  </>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedPhoto(null)}
-                className="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs font-bold text-stone-700 shrink-0"
-              >
-                {lang === 'ID' ? 'Tutup' : 'Close'}
-              </button>
+              <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  {selectedPhoto.category && selectedPhoto.category.trim() !== '' && (
+                    <span className="text-[10px] uppercase tracking-widest text-[#9A742B] font-bold block mb-0.5">
+                      {selectedPhoto.category}
+                    </span>
+                  )}
+                  {selectedPhoto.title && selectedPhoto.title.trim() !== '' && (
+                    <h4 className="font-serif text-base sm:text-lg font-bold text-stone-900 truncate">
+                      {selectedPhoto.title}
+                    </h4>
+                  )}
+                  {selectedPhoto.caption && selectedPhoto.caption.trim() !== '' && (
+                    <p className="text-xs text-stone-600 mt-0.5 line-clamp-2">
+                      {selectedPhoto.caption}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPhoto(null)}
+                  className="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs font-bold text-stone-700 shrink-0 cursor-pointer"
+                >
+                  {lang === 'ID' ? 'Tutup' : 'Close'}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
       )}
       {motionCurtainNode}

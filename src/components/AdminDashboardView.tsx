@@ -14778,6 +14778,71 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                               </div>
                                             </div>
 
+                                            {/* 1b. Rasio Tampilan Bingkai Galeri (Tidak Hardcoded 16:9) */}
+                                            <div className="space-y-1.5">
+                                              <div className="flex items-center justify-between gap-2">
+                                                <label className="block text-[10px] font-bold text-stone-700">
+                                                  Rasio Tampilan Foto Galeri
+                                                </label>
+                                                <span className="px-1.5 py-0.5 rounded bg-[#FAF3E3] border border-[#D4AF37]/40 text-[#8B6914] font-extrabold text-[10px]">
+                                                  {(settingsForm.galleryAspectRatio ?? '16:9') === 'auto'
+                                                    ? 'Auto (Tanpa Potong)'
+                                                    : settingsForm.galleryAspectRatio ?? '16:9'}
+                                                </span>
+                                              </div>
+                                              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5">
+                                                {(
+                                                  [
+                                                    { key: '16:9', label: '16:9', sub: 'Layar Lebar' },
+                                                    { key: '3:2', label: '3:2', sub: 'Kamera 35mm' },
+                                                    { key: '4:3', label: '4:3', sub: 'Klasik' },
+                                                    { key: '1:1', label: '1:1', sub: 'Persegi' },
+                                                    { key: '4:5', label: '4:5', sub: 'Potret IG' },
+                                                    { key: '9:16', label: '9:16', sub: 'Vertikal' },
+                                                    { key: 'auto', label: 'Auto', sub: 'Rasio Asli' },
+                                                  ] as const
+                                                ).map((opt) => {
+                                                  const currentRatio =
+                                                    settingsForm.galleryAspectRatio ?? '16:9';
+                                                  const isActive = currentRatio === opt.key;
+                                                  return (
+                                                    <button
+                                                      key={opt.key}
+                                                      type="button"
+                                                      onClick={() => {
+                                                        const nextSettings: WeddingSettings = {
+                                                          ...state.settings,
+                                                          ...settingsForm,
+                                                          galleryAspectRatio: opt.key,
+                                                          updatedBy: adminUser.username,
+                                                        };
+                                                        void commitImmediateSettings(nextSettings);
+                                                        showToast(
+                                                          `✓ Rasio Galeri diubah ke ${opt.label} (${opt.sub}).`
+                                                        );
+                                                      }}
+                                                      className={`px-2 py-1.5 rounded-lg text-center transition-all border cursor-pointer ${
+                                                        isActive
+                                                          ? 'bg-gradient-to-r from-[#C5A059] to-[#B68D40] text-white border-[#9A742B] shadow-2xs'
+                                                          : 'bg-white text-stone-700 border-stone-200 hover:border-[#D4AF37] hover:bg-[#FAF3E3]/50'
+                                                      }`}
+                                                    >
+                                                      <span className="block text-[11px] font-extrabold leading-tight">
+                                                        {opt.label}
+                                                      </span>
+                                                      <span
+                                                        className={`block text-[9px] font-medium truncate ${
+                                                          isActive ? 'text-white/90' : 'text-stone-500'
+                                                        }`}
+                                                      >
+                                                        {opt.sub}
+                                                      </span>
+                                                    </button>
+                                                  );
+                                                })}
+                                              </div>
+                                            </div>
+
                                             {/* 2. 2-Column Controls for Timing */}
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                               {/* Column 1: Lama Tampil per Foto */}
@@ -18199,6 +18264,59 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                           </button>
                                         );
                                       })}
+                                    </div>
+
+                                    {/* Rasio Bingkai Galeri (16:9 / 3:2 / 4:3 / 1:1 / 4:5 / 9:16 / Auto) */}
+                                    <div className="space-y-1.5 pt-1">
+                                      <div className="flex items-center justify-between text-[10px] font-bold">
+                                        <span className="text-stone-700">
+                                          Rasio Bingkai Galeri
+                                        </span>
+                                        <span className="text-[#8B6914]">
+                                          {(settingsForm.galleryAspectRatio ?? '16:9') === 'auto'
+                                            ? 'Auto (Asli)'
+                                            : settingsForm.galleryAspectRatio ?? '16:9'}
+                                        </span>
+                                      </div>
+                                      <div className="grid grid-cols-4 sm:grid-cols-7 gap-1">
+                                        {(
+                                          [
+                                            { key: '16:9', label: '16:9' },
+                                            { key: '3:2', label: '3:2' },
+                                            { key: '4:3', label: '4:3' },
+                                            { key: '1:1', label: '1:1' },
+                                            { key: '4:5', label: '4:5' },
+                                            { key: '9:16', label: '9:16' },
+                                            { key: 'auto', label: 'Auto' },
+                                          ] as const
+                                        ).map((opt) => {
+                                          const active =
+                                            (settingsForm.galleryAspectRatio ?? '16:9') === opt.key;
+                                          return (
+                                            <button
+                                              key={opt.key}
+                                              type="button"
+                                              onClick={() => {
+                                                const nextSettings: WeddingSettings = {
+                                                  ...state.settings,
+                                                  ...settingsForm,
+                                                  galleryAspectRatio: opt.key,
+                                                  updatedBy: adminUser.username,
+                                                };
+                                                void commitImmediateSettings(nextSettings);
+                                                showToast(`✓ Rasio Galeri disimpan: ${opt.label}`);
+                                              }}
+                                              className={`px-2 py-1 rounded-lg text-[10px] font-extrabold border transition-all cursor-pointer ${
+                                                active
+                                                  ? 'bg-gradient-to-r from-[#C5A059] to-[#B68D40] text-white border-[#9A742B] shadow-2xs'
+                                                  : 'bg-[#FAF8F5] text-stone-700 border-stone-200 hover:border-[#D4AF37]'
+                                              }`}
+                                            >
+                                              {opt.label}
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
                                     </div>
 
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

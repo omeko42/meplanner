@@ -854,6 +854,8 @@ export function mergeFullDatabaseMultiDevice(
         cs.galleryTransitionDurationMs ?? nextSettings.galleryTransitionDurationMs;
       nextSettings.galleryTransitionStyle =
         cs.galleryTransitionStyle ?? nextSettings.galleryTransitionStyle;
+      nextSettings.galleryAspectRatio =
+        cs.galleryAspectRatio ?? nextSettings.galleryAspectRatio;
       nextSettings.qrisImageUrl = cs.qrisImageUrl ?? nextSettings.qrisImageUrl;
       nextSettings.photoAdjustments =
         cs.photoAdjustments || nextSettings.photoAdjustments;

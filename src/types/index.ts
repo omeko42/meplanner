@@ -542,6 +542,7 @@ export interface WeddingSettings {
   gallerySlideDurationSeconds?: number; // Duration each photo stays on screen before auto-transition (default 6s, 0 = manual/off)
   galleryTransitionDurationMs?: number; // Smoothing transition duration in milliseconds (default 1400ms)
   galleryTransitionStyle?: 'CROSSFADE' | 'ZOOM_DISSOLVE' | 'SMOOTH_SLIDE'; // default 'CROSSFADE'
+  galleryAspectRatio?: '16:9' | '3:2' | '4:3' | '1:1' | '4:5' | '9:16' | 'auto'; // Configurable gallery frame ratio (default '16:9')
 
   // Custom Background & Theme Settings
   backgroundSlides?: BackgroundSlideItem[]; // Unified 1-or-many background photos (auto-slideshows when >= 2)
