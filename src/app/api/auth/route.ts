@@ -943,17 +943,22 @@ export async function PUT(request: NextRequest) {
             {
               success: false,
               error:
-                'Akses ditolak (403 Forbidden). Anda tidak dapat memberikan hak akses Keuangan & Anggaran karena akun Anda sendiri tidak memegangnya.',
+                'Akses ditolak (403 Forbidden). Anda tidak dapat mencentang menu Anggaran karena akun Anda sendiri tidak memegangnya.',
             },
             { status: 403 }
           );
         }
-        if (nextPermissions.invitationSettings && !callerPerms.invitationSettings) {
+        if (
+          (nextPermissions.settingsContent && !callerPerms.settingsContent) ||
+          (nextPermissions.settingsTheme && !callerPerms.settingsTheme) ||
+          (nextPermissions.settingsSchedule && !callerPerms.settingsSchedule) ||
+          (nextPermissions.settingsDatabase && !callerPerms.settingsDatabase)
+        ) {
           return NextResponse.json(
             {
               success: false,
               error:
-                'Akses ditolak (403 Forbidden). Anda tidak dapat memberikan hak edit Konten Undangan karena akun Anda tidak memegangnya.',
+                'Akses ditolak (403 Forbidden). Anda tidak dapat memberikan akses sub-menu Pengaturan yang tidak Anda miliki.',
             },
             { status: 403 }
           );
@@ -998,6 +1003,116 @@ export async function PUT(request: NextRequest) {
           permissions: panitiaUser.permissions,
           isDefaultUser: false,
         },
+        data: fullState,
+      });
+    }
+
+    // 1B. Simpan Matriks Centang Cepat (Batch Update Hak Akses Per-Menu untuk Beberapa Anggota Tim Sekaligus)
+    if (action === 'BATCH_UPDATE_TEAM_PERMISSIONS') {
+      if (!canManageWorkspaceTeam(sessionUser)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              'Akses ditolak (403 Forbidden). Akun Anda tidak memiliki izin mengatur matriks akses tim.',
+          },
+          { status: 403 }
+        );
+      }
+
+      const rawUpdates = Array.isArray(body.updates) ? body.updates : [];
+      if (rawUpdates.length === 0) {
+        return NextResponse.json(
+          { success: false, error: 'Tidak ada perubahan izin yang dikirim.' },
+          { status: 400 }
+        );
+      }
+
+      const callerClientId = (sessionUser.clientId || 'client-utama').trim();
+      const dbAdmins = serverStore.getAdminUsers();
+      let updatedCount = 0;
+
+      for (const item of rawUpdates) {
+        const targetId = String(item?.id || '').trim();
+        if (!targetId || !item?.permissions || typeof item.permissions !== 'object') {
+          continue;
+        }
+        const target = dbAdmins.find((u) => u.id === targetId);
+        if (!target) continue;
+        if (target.isDefaultUser || target.role === 'SUPERADMIN') {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                'Akun Pemegang Key Utama / Superadmin dilindungi dan tidak dapat diubah lewat matriks tim.',
+            },
+            { status: 403 }
+          );
+        }
+        if (
+          sessionUser.role !== 'SUPERADMIN' &&
+          (target.clientId || 'client-utama').trim() !== callerClientId
+        ) {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                'Akses ditolak (403 Forbidden). Anda hanya dapat mengubah izin akun tim di ruang kerja klien Anda sendiri.',
+            },
+            { status: 403 }
+          );
+        }
+
+        const sanitized = sanitizeAdminUserPermissions(item.permissions);
+        if (!isPrivilegedDefaultOrSuperUser(sessionUser)) {
+          if (sanitized.finance && !callerPerms.finance) {
+            return NextResponse.json(
+              {
+                success: false,
+                error:
+                  'Akses ditolak (403 Forbidden). Anda tidak dapat mencentang menu Anggaran karena akun Anda tidak memegangnya.',
+              },
+              { status: 403 }
+            );
+          }
+          if (
+            (sanitized.settingsContent && !callerPerms.settingsContent) ||
+            (sanitized.settingsTheme && !callerPerms.settingsTheme) ||
+            (sanitized.settingsSchedule && !callerPerms.settingsSchedule) ||
+            (sanitized.settingsDatabase && !callerPerms.settingsDatabase)
+          ) {
+            return NextResponse.json(
+              {
+                success: false,
+                error:
+                  'Akses ditolak (403 Forbidden). Anda tidak dapat memberikan akses sub-menu Pengaturan yang tidak Anda miliki.',
+              },
+              { status: 403 }
+            );
+          }
+        }
+
+        serverStore.upsertPanitiaUser({
+          id: target.id,
+          username: target.username,
+          nama: target.nama,
+          jabatan: target.jabatan,
+          clientId: target.clientId,
+          clientName: target.clientName,
+          permissions: sanitized,
+        });
+        updatedCount += 1;
+      }
+
+      await serverStore.persistStateToSupabaseDirect();
+      const fullState = serverStore.getFullState(
+        !callerPerms.finance,
+        !callerPerms.workspaceAdmin
+      );
+      return NextResponse.json({
+        success: true,
+        updatedCount,
+        message: `Matriks hak akses untuk ${updatedCount} akun tim berhasil disimpan!`,
         data: fullState,
       });
     }

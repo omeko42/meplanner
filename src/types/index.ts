@@ -1051,12 +1051,16 @@ export type GuestAccessLevel = 'NONE' | 'CHECKIN_ONLY' | 'MANAGE';
 
 export interface AdminUserPermissions {
   checklist: boolean;
-  finance: boolean; // Anggaran, Vendor, Amplop Digital & Rekap Keuangan (Bendahara)
+  finance: boolean; // Anggaran, Vendor, Amplop Digital & Rekap Keuangan
   guests: GuestAccessLevel; // 'NONE' | 'CHECKIN_ONLY' | 'MANAGE'
   committee: boolean; // Ruang Panitia (Rundown, Susunan Tim, Denah, Naskah MC)
   committeeScopes?: CommitteePermissionScope[]; // Granular sub-scopes inside Ruang Panitia
-  invitationSettings: boolean; // Edit Konten Undangan, Tema, Foto, Musik & Jadwal
-  workspaceAdmin: boolean; // Admin IT / EO Khusus Client Ini (kelola akun tim & pass akses di client ini saja)
+  invitationSettings: boolean; // Aggregate: true if any of settingsContent / settingsTheme / settingsSchedule is granted
+  settingsContent?: boolean; // Pengaturan -> Konten Undangan (Profil, Kisah Kasih, Galeri, Amplop)
+  settingsTheme?: boolean; // Pengaturan -> Tema, Latar Foto/Video & Musik
+  settingsSchedule?: boolean; // Pengaturan -> Jadwal Acara, Maps & Countdown
+  settingsDatabase?: boolean; // Pengaturan -> Database, Cloud Sync & Export
+  workspaceAdmin: boolean; // Delegasi Kelola Akun Tim & Pass Ruang Panitia khusus di klien ini saja
 }
 
 export interface AdminUser {

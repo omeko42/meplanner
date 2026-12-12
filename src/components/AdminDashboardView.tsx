@@ -97,7 +97,7 @@ import {
 } from '@/lib/committeeHub';
 import {
   DEFAULT_LEGACY_PANITIA_PERMISSIONS,
-  TEAM_ROLE_PRESETS,
+  EMPTY_CUSTOM_PERMISSIONS,
   formatPermissionBadges,
   resolveUserPermissions,
 } from '@/lib/adminPermissions';
@@ -642,10 +642,40 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const canViewGuests = userPerms.guests !== 'NONE';
   const canManageGuests = userPerms.guests === 'MANAGE';
   const canViewCommittee = userPerms.committee || userPerms.workspaceAdmin;
-  const canEditInvitationSettings = userPerms.invitationSettings;
+  const canEditContent = Boolean(userPerms.settingsContent);
+  const canEditTheme = Boolean(userPerms.settingsTheme);
+  const canEditSchedule = Boolean(userPerms.settingsSchedule);
+  const canAccessDatabase = Boolean(userPerms.settingsDatabase);
+  const canEditInvitationSettings =
+    canEditContent || canEditTheme || canEditSchedule;
   const canManageTeam = userPerms.workspaceAdmin;
   const canViewSettingsTab =
-    !isPanitia || canEditInvitationSettings || canManageTeam;
+    !isPanitia ||
+    canEditContent ||
+    canEditTheme ||
+    canEditSchedule ||
+    canAccessDatabase ||
+    canManageTeam;
+  const firstAllowedSettingsTab:
+    | 'visibilitas'
+    | 'background'
+    | 'jadwal'
+    | 'keamanan'
+    | 'database'
+    | 'paket'
+    | 'bantuan' = canEditContent
+    ? 'visibilitas'
+    : canEditTheme
+      ? 'background'
+      : canEditSchedule
+        ? 'jadwal'
+        : canManageTeam
+          ? 'keamanan'
+          : canAccessDatabase
+            ? 'database'
+            : !isPanitia
+              ? 'paket'
+              : 'bantuan';
   const isDemoSandbox =
     String(adminUser.id || '').startsWith('demo_mgr_') ||
     lowerAdminUsername.startsWith('demo_');
@@ -2222,30 +2252,29 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   }, [isPanitia, keamananSubTab]);
   useEffect(() => {
     if (activeTab !== 'settings') return;
-    if (
-      !canEditInvitationSettings &&
-      (settingsMenuTab === 'visibilitas' ||
-        settingsMenuTab === 'background' ||
-        settingsMenuTab === 'jadwal')
-    ) {
-      setSettingsMenuTab(canManageTeam ? 'keamanan' : 'bantuan');
-    } else if (!canManageTeam && settingsMenuTab === 'keamanan') {
-      setSettingsMenuTab(canEditInvitationSettings ? 'visibilitas' : 'bantuan');
-    } else if (isPanitia && settingsMenuTab === 'paket') {
-      setSettingsMenuTab(
-        canEditInvitationSettings
-          ? 'visibilitas'
-          : canManageTeam
-            ? 'keamanan'
-            : 'bantuan'
-      );
+    if (settingsMenuTab === 'visibilitas' && !canEditContent) {
+      setSettingsMenuTab(firstAllowedSettingsTab);
+    } else if (settingsMenuTab === 'background' && !canEditTheme) {
+      setSettingsMenuTab(firstAllowedSettingsTab);
+    } else if (settingsMenuTab === 'jadwal' && !canEditSchedule) {
+      setSettingsMenuTab(firstAllowedSettingsTab);
+    } else if (settingsMenuTab === 'keamanan' && !canManageTeam) {
+      setSettingsMenuTab(firstAllowedSettingsTab);
+    } else if (settingsMenuTab === 'database' && !canAccessDatabase) {
+      setSettingsMenuTab(firstAllowedSettingsTab);
+    } else if (settingsMenuTab === 'paket' && isPanitia) {
+      setSettingsMenuTab(firstAllowedSettingsTab);
     }
   }, [
     activeTab,
     settingsMenuTab,
-    canEditInvitationSettings,
+    canEditContent,
+    canEditTheme,
+    canEditSchedule,
+    canAccessDatabase,
     canManageTeam,
     isPanitia,
+    firstAllowedSettingsTab,
   ]);
   const [visibilitasSubTab, setVisibilitasSubTab] = useState<'semua' | 'media'>('semua');
   const [isQuickStudioOpen, setIsQuickStudioOpen] = useState<boolean>(true);
@@ -3162,18 +3191,21 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [secSuperadminPassword, setSecSuperadminPassword] = useState('');
   const [isUpdatingSecurity, setIsUpdatingSecurity] = useState(false);
 
-  // State for adding/editing a Panitia / Team User with Granular Permissions
+  // State for adding/editing a Custom Team Account with Per-Menu Checkboxes
   const [panitiaEditId, setPanitiaEditId] = useState<string | undefined>(undefined);
   const [panitiaUsername, setPanitiaUsername] = useState('');
   const [panitiaNama, setPanitiaNama] = useState('');
   const [panitiaEmail, setPanitiaEmail] = useState('');
-  const [panitiaJabatan, setPanitiaJabatan] = useState('Tim Daftar Tamu & Panitia');
+  const [panitiaJabatan, setPanitiaJabatan] = useState('');
   const [panitiaClientId, setPanitiaClientId] = useState('client-utama');
   const [panitiaPassword, setPanitiaPassword] = useState('');
   const [panitiaPermissions, setPanitiaPermissions] = useState<AdminUserPermissions>(
-    () => ({ ...DEFAULT_LEGACY_PANITIA_PERMISSIONS })
+    () => ({ ...EMPTY_CUSTOM_PERMISSIONS })
   );
   const [isSavingPanitia, setIsSavingPanitia] = useState(false);
+  const [teamViewMode, setTeamViewMode] = useState<'list' | 'matrix'>('list');
+  const [matrixDrafts, setMatrixDrafts] = useState<Record<string, AdminUserPermissions>>({});
+  const [isSavingMatrix, setIsSavingMatrix] = useState(false);
 
   const openSettingsPopup = (
     modalType: NonNullable<typeof activeSettingsModal>
@@ -6533,9 +6565,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       setPanitiaUsername('');
       setPanitiaNama('');
       setPanitiaEmail('');
-      setPanitiaJabatan('Tim Daftar Tamu & Panitia');
+      setPanitiaJabatan('');
       setPanitiaPassword('');
-      setPanitiaPermissions({ ...DEFAULT_LEGACY_PANITIA_PERMISSIONS });
+      setPanitiaPermissions({ ...EMPTY_CUSTOM_PERMISSIONS });
       setActiveSettingsModal(null);
       if (onSyncStateAndUser && json.data) {
         onSyncStateAndUser(json.data);
@@ -6560,6 +6592,43 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       showToast('Gagal menghubungi server.');
     } finally {
       setIsSavingPanitia(false);
+    }
+  };
+
+  const handleSavePermissionMatrix = async () => {
+    const entries = Object.entries(matrixDrafts);
+    if (entries.length === 0) return;
+    setIsSavingMatrix(true);
+    try {
+      const res = await fetch('/api/auth', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'BATCH_UPDATE_TEAM_PERMISSIONS',
+          updates: entries.map(([id, permissions]) => ({ id, permissions })),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        showToast(json.error || 'Gagal menyimpan matriks hak akses.');
+        return;
+      }
+      setMatrixDrafts({});
+      if (onSyncStateAndUser && json.data) {
+        onSyncStateAndUser(json.data);
+      }
+      appendAuditLog({
+        actor: adminUser.username,
+        module: 'AKUN_PANITIA',
+        action: 'EDIT',
+        status: 'SUCCESS',
+        summary: `Memperbarui matriks hak akses untuk ${entries.length} akun tim`,
+      });
+      showToast(json.message || '✓ Matriks hak akses berhasil disimpan!');
+    } catch {
+      showToast('Gagal menghubungi server saat menyimpan matriks.');
+    } finally {
+      setIsSavingMatrix(false);
     }
   };
 
@@ -7726,13 +7795,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       onSelect: () => {
                         setActiveTab('settings');
                         if (settingsMenuTab === 'paket') {
-                          setSettingsMenuTab(
-                            canEditInvitationSettings
-                              ? 'visibilitas'
-                              : canManageTeam
-                                ? 'keamanan'
-                                : 'bantuan'
-                          );
+                          setSettingsMenuTab(firstAllowedSettingsTab);
                         }
                       },
                     },
@@ -11354,26 +11417,26 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     label: 'Konten Undangan',
                     title: 'Atur seksi undangan, kategori acara MEPlan, profil, kisah kasih, galeri & amplop digital',
                     icon: Eye,
-                    show: canEditInvitationSettings,
+                    show: canEditContent,
                   },
                   {
                     id: 'background' as const,
                     label: 'Tema & Latar',
                     title: 'Atur foto & video background interaktif (maks. 25 MB), katalog preset tema, efek blur, serta musik undangan',
                     icon: Sparkles,
-                    show: canEditInvitationSettings,
+                    show: canEditTheme,
                   },
                   {
                     id: 'jadwal' as const,
                     label: 'Jadwal Acara',
                     title: 'Kelola daftar rangkaian acara, lokasi Google Maps & waktu hitung mundur (Countdown)',
                     icon: Calendar,
-                    show: canEditInvitationSettings,
+                    show: canEditSchedule,
                   },
                   {
                     id: 'keamanan' as const,
                     label: 'Akun & Akses',
-                    title: 'Kelola akun admin, tim panitia, tautan Google & centang hak akses per modul',
+                    title: 'Kelola akun admin, tim panitia, tautan Google & centang hak akses per menu',
                     icon: Lock,
                     show: canManageTeam,
                   },
@@ -11382,7 +11445,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     label: 'Database',
                     title: 'Sinkronisasi Supabase Cloud, Google Sheets, Backup/Restore JSON & Kapasitas Storage',
                     icon: FileSpreadsheet,
-                    show: !isPanitia || canManageTeam,
+                    show: canAccessDatabase,
                   },
                   {
                     id: 'paket' as const,
@@ -11444,7 +11507,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 {/* ===============================================================
                     MENU 1: VISIBILITAS & ISI KONTEN UNDANGAN (SWITCH + EDITOR TERPADU)
                    =============================================================== */}
-                {settingsMenuTab === 'visibilitas' && (
+                {settingsMenuTab === 'visibilitas' && canEditContent && (
                   <div className="space-y-4 sm:space-y-5">
                     {/* Panel Title + 2-Mode Switcher (Mode 1: Grid Studio vs Mode 2: Daftar Seksi) */}
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -17154,7 +17217,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 {/* ===============================================================
                     MENU 2: TEMA & BACKGROUND UNDANGAN (COLLAPSED BY DEFAULT, CLICK TITLE TO EXPAND)
                    =============================================================== */}
-                {settingsMenuTab === 'background' && (
+                {settingsMenuTab === 'background' && canEditTheme && (
                   <form onSubmit={handleSaveSettingsModal} className="space-y-3.5 text-xs sm:text-sm">
                     <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-3">
                       <div className="flex items-center gap-2 min-w-0">
@@ -18771,7 +18834,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 {/* ===============================================================
                     MENU 3: JADWAL ACARA & WAKTU COUNTDOWN (DENGAN SWITCH ACARA UTAMA & SEMUA ACARA DB)
                    =============================================================== */}
-                {settingsMenuTab === 'jadwal' && (
+                {settingsMenuTab === 'jadwal' && canEditSchedule && (
                   <div className="space-y-4 sm:space-y-5 text-xs sm:text-sm">
                     <div className="flex items-center justify-between gap-2 flex-wrap pb-3 border-b border-stone-100">
                       <div className="flex items-center gap-2 min-w-0">
@@ -19547,12 +19610,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         </div>
                       )}
 
-                      {/* SUB-TAB 2: AKUN TIM, PANITIA & ADMIN IT (ACTIVE WORKSPACE ONLY) */}
+                      {/* SUB-TAB 2: AKUN TIM & CENTANG MENU CUSTOM (ACTIVE WORKSPACE ONLY) */}
                       {effectiveKeamananTab === 'panitia' && (
                         <div className="space-y-4">
                           <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-stone-100">
                             <span className="text-xs text-stone-500 inline-flex items-center gap-1 flex-wrap">
-                              <span>Akun Tim &amp; Panitia:</span>
+                              <span>Tim &amp; Akses Menu:</span>
                               <strong className="text-[#8B6914]">
                                 {(
                                   activeWorkspaceGroup?.coupleLabel ||
@@ -19560,33 +19623,313 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                   ''
                                 ).replace(/â€¢/g, '•')}
                               </strong>
-                              <InfoTooltip text="Setiap akun tim punya username/email Google, password/PIN sendiri, dan izin modul yang bisa dicentang sesuai tugasnya (Keuangan, Tamu, QR Check-In, Konten, atau Admin IT Klien)." />
+                              <InfoTooltip text="Nama peran bebas custom sesuai kebutuhan acara Anda. Setiap menu terkunci secara default — hanya menu yang Anda centang yang muncul dan bisa dibuka oleh akun tersebut." />
                             </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPanitiaEditId(undefined);
-                                setPanitiaUsername('');
-                                setPanitiaNama('');
-                                setPanitiaEmail('');
-                                setPanitiaJabatan('Tim Daftar Tamu & Panitia');
-                                setPanitiaClientId(activeClientScopeId);
-                                setPanitiaPassword('');
-                                setPanitiaPermissions({
-                                  ...DEFAULT_LEGACY_PANITIA_PERMISSIONS,
-                                });
-                                setActiveSettingsModal('panitia_user');
-                              }}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-[#C5A059] to-[#B68D40] hover:from-[#B68D40] hover:to-[#9A742B] text-white font-bold text-xs shadow-xs shrink-0 whitespace-nowrap cursor-pointer"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                              Akun Tim Baru
-                            </button>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {activeWorkspacePanitiaUsers.length > 0 && (
+                                <div className="inline-flex p-0.5 rounded-full bg-[#FAF8F5] border border-[#D4AF37]/35">
+                                  <button
+                                    type="button"
+                                    onClick={() => setTeamViewMode('list')}
+                                    className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
+                                      teamViewMode === 'list'
+                                        ? 'bg-stone-900 text-[#FAF6EE]'
+                                        : 'text-stone-600 hover:text-stone-900'
+                                    }`}
+                                  >
+                                    Daftar Akun
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setTeamViewMode('matrix')}
+                                    className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
+                                      teamViewMode === 'matrix'
+                                        ? 'bg-stone-900 text-[#FAF6EE]'
+                                        : 'text-stone-600 hover:text-stone-900'
+                                    }`}
+                                  >
+                                    Matriks Centang Cepat
+                                  </button>
+                                </div>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPanitiaEditId(undefined);
+                                  setPanitiaUsername('');
+                                  setPanitiaNama('');
+                                  setPanitiaEmail('');
+                                  setPanitiaJabatan('');
+                                  setPanitiaClientId(activeClientScopeId);
+                                  setPanitiaPassword('');
+                                  setPanitiaPermissions({
+                                    ...EMPTY_CUSTOM_PERMISSIONS,
+                                  });
+                                  setActiveSettingsModal('panitia_user');
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-[#C5A059] to-[#B68D40] hover:from-[#B68D40] hover:to-[#9A742B] text-white font-bold text-xs shadow-xs shrink-0 whitespace-nowrap cursor-pointer"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                Akun Tim Baru
+                              </button>
+                            </div>
                           </div>
 
                           {activeWorkspacePanitiaUsers.length === 0 ? (
                             <div className="p-6 rounded-xl bg-[#FAF8F5] border border-dashed border-[#D4AF37]/40 text-center text-xs text-stone-500">
-                              Belum ada akun Tim / Panitia terdaftar. Klik <strong>+ Akun Tim Baru</strong> untuk mendaftarkan Bendahara, Tim Tamu, Penerima Tamu QR, atau Admin IT Klien.
+                              Belum ada akun tim terdaftar. Klik <strong>+ Akun Tim Baru</strong>, tulis peran custom sesuai kebutuhan Anda, lalu centang menu apa saja yang boleh dibuka.
+                            </div>
+                          ) : teamViewMode === 'matrix' ? (
+                            <div className="space-y-3">
+                              <div className="rounded-xl bg-[#FAF8F5] border border-[#D4AF37]/30 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-600">
+                                <span>
+                                  Centang langsung kotak menu untuk menentukan <strong>siapa boleh membuka menu apa</strong>. Klik kolom <strong>Tamu</strong> untuk ganti mode (<em>Terkunci → QR Only → Penuh</em>).
+                                </span>
+                                {Object.keys(matrixDrafts).length > 0 && (
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => setMatrixDrafts({})}
+                                      className="px-3 py-1 rounded-full border border-stone-300 bg-white hover:bg-stone-100 text-stone-700 font-bold text-[11px] cursor-pointer"
+                                    >
+                                      Batal ({Object.keys(matrixDrafts).length})
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isSavingMatrix}
+                                      onClick={handleSavePermissionMatrix}
+                                      className="px-3.5 py-1 rounded-full bg-gradient-to-r from-[#C5A059] to-[#B68D40] hover:from-[#B68D40] hover:to-[#9A742B] text-white font-bold text-[11px] shadow-xs disabled:opacity-50 cursor-pointer"
+                                    >
+                                      {isSavingMatrix
+                                        ? 'Menyimpan...'
+                                        : `Simpan Matriks (${Object.keys(matrixDrafts).length})`}
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="w-full overflow-x-auto rounded-2xl border border-stone-200 bg-white">
+                                <table className="w-full text-left border-collapse min-w-[650px] text-[11px]">
+                                  <thead>
+                                    <tr className="bg-[#FAF8F5] border-b border-stone-200 text-stone-700">
+                                      <th className="py-2.5 px-2.5 font-extrabold sticky left-0 bg-[#FAF8F5] z-10 min-w-[140px]">
+                                        Anggota &amp; Peran
+                                      </th>
+                                      <th className="py-2.5 px-1.5 text-center font-bold">Checklist</th>
+                                      <th className="py-2.5 px-1.5 text-center font-bold">Anggaran</th>
+                                      <th className="py-2.5 px-1.5 text-center font-bold">Tamu</th>
+                                      <th className="py-2.5 px-1.5 text-center font-bold">Panitia</th>
+                                      <th className="py-2.5 px-1.5 text-center font-bold">Konten</th>
+                                      <th className="py-2.5 px-1.5 text-center font-bold">Tema</th>
+                                      <th className="py-2.5 px-1.5 text-center font-bold">Jadwal</th>
+                                      <th className="py-2.5 px-1.5 text-center font-bold">Database</th>
+                                      <th className="py-2.5 px-1.5 text-center font-bold">Kelola Tim</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-stone-100">
+                                    {activeWorkspacePanitiaUsers.map((pu) => {
+                                      const basePerms = resolveUserPermissions(pu);
+                                      const curr = matrixDrafts[pu.id] || basePerms;
+                                      const isDirty = Boolean(matrixDrafts[pu.id]);
+                                      const isSelfRow = pu.id === adminUser.id;
+                                      const updateCell = (
+                                        updater: (
+                                          p: AdminUserPermissions
+                                        ) => AdminUserPermissions
+                                      ) => {
+                                        setMatrixDrafts((prev) => ({
+                                          ...prev,
+                                          [pu.id]: updater(prev[pu.id] || basePerms),
+                                        }));
+                                      };
+                                      const cycleGuestMode = () => {
+                                        const next: GuestAccessLevel =
+                                          curr.guests === 'NONE'
+                                            ? 'CHECKIN_ONLY'
+                                            : curr.guests === 'CHECKIN_ONLY'
+                                              ? 'MANAGE'
+                                              : 'NONE';
+                                        updateCell((p) => ({ ...p, guests: next }));
+                                      };
+                                      return (
+                                        <tr
+                                          key={pu.id}
+                                          className={
+                                            isDirty
+                                              ? 'bg-[#FAF3E3]/55'
+                                              : 'hover:bg-stone-50/70'
+                                          }
+                                        >
+                                          <td className="py-2.5 px-2.5 sticky left-0 bg-inherit z-10">
+                                            <p className="font-bold text-stone-900 truncate max-w-[140px]">
+                                              {pu.nama}
+                                            </p>
+                                            <p className="text-[10px] text-stone-500 truncate max-w-[140px]">
+                                              {pu.jabatan || `@${pu.username}`}
+                                            </p>
+                                          </td>
+                                          <td className="py-2.5 px-2 text-center">
+                                            <input
+                                              type="checkbox"
+                                              aria-label={`Checklist untuk ${pu.nama}`}
+                                              checked={curr.checklist}
+                                              onChange={(e) =>
+                                                updateCell((p) => ({
+                                                  ...p,
+                                                  checklist: e.target.checked,
+                                                }))
+                                              }
+                                              className="w-4 h-4 accent-[#C5A059] cursor-pointer"
+                                            />
+                                          </td>
+                                          <td className="py-2.5 px-2 text-center">
+                                            <input
+                                              type="checkbox"
+                                              aria-label={`Anggaran untuk ${pu.nama}`}
+                                              disabled={!canViewFinance}
+                                              checked={curr.finance}
+                                              onChange={(e) =>
+                                                updateCell((p) => ({
+                                                  ...p,
+                                                  finance: e.target.checked,
+                                                }))
+                                              }
+                                              className="w-4 h-4 accent-emerald-600 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                            />
+                                          </td>
+                                          <td className="py-2.5 px-2 text-center">
+                                            <button
+                                              type="button"
+                                              aria-label={`Akses Tamu untuk ${pu.nama}`}
+                                              onClick={cycleGuestMode}
+                                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                                                curr.guests === 'MANAGE'
+                                                  ? 'bg-sky-600 text-white border-sky-700'
+                                                  : curr.guests === 'CHECKIN_ONLY'
+                                                    ? 'bg-sky-50 text-sky-800 border-sky-300'
+                                                    : 'bg-stone-100 text-stone-400 border-stone-200'
+                                              }`}
+                                            >
+                                              {curr.guests === 'MANAGE'
+                                                ? 'Penuh'
+                                                : curr.guests === 'CHECKIN_ONLY'
+                                                  ? 'QR Only'
+                                                  : 'Terkunci'}
+                                            </button>
+                                          </td>
+                                          <td className="py-2.5 px-2 text-center">
+                                            <input
+                                              type="checkbox"
+                                              aria-label={`Ruang Panitia untuk ${pu.nama}`}
+                                              checked={curr.committee}
+                                              onChange={(e) =>
+                                                updateCell((p) => ({
+                                                  ...p,
+                                                  committee: e.target.checked,
+                                                  committeeScopes: e.target.checked
+                                                    ? p.committeeScopes &&
+                                                      p.committeeScopes.length > 0
+                                                      ? p.committeeScopes
+                                                      : [...ALL_COMMITTEE_SCOPES]
+                                                    : [],
+                                                }))
+                                              }
+                                              className="w-4 h-4 accent-[#C5A059] cursor-pointer"
+                                            />
+                                          </td>
+                                          <td className="py-2.5 px-2 text-center">
+                                            <input
+                                              type="checkbox"
+                                              aria-label={`Konten Undangan untuk ${pu.nama}`}
+                                              disabled={!canEditContent}
+                                              checked={Boolean(curr.settingsContent)}
+                                              onChange={(e) =>
+                                                updateCell((p) => ({
+                                                  ...p,
+                                                  settingsContent: e.target.checked,
+                                                  invitationSettings:
+                                                    e.target.checked ||
+                                                    Boolean(p.settingsTheme) ||
+                                                    Boolean(p.settingsSchedule),
+                                                }))
+                                              }
+                                              className="w-4 h-4 accent-[#C5A059] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                            />
+                                          </td>
+                                          <td className="py-2.5 px-2 text-center">
+                                            <input
+                                              type="checkbox"
+                                              aria-label={`Tema dan Musik untuk ${pu.nama}`}
+                                              disabled={!canEditTheme}
+                                              checked={Boolean(curr.settingsTheme)}
+                                              onChange={(e) =>
+                                                updateCell((p) => ({
+                                                  ...p,
+                                                  settingsTheme: e.target.checked,
+                                                  invitationSettings:
+                                                    Boolean(p.settingsContent) ||
+                                                    e.target.checked ||
+                                                    Boolean(p.settingsSchedule),
+                                                }))
+                                              }
+                                              className="w-4 h-4 accent-[#C5A059] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                            />
+                                          </td>
+                                          <td className="py-2.5 px-2 text-center">
+                                            <input
+                                              type="checkbox"
+                                              aria-label={`Jadwal Acara untuk ${pu.nama}`}
+                                              disabled={!canEditSchedule}
+                                              checked={Boolean(curr.settingsSchedule)}
+                                              onChange={(e) =>
+                                                updateCell((p) => ({
+                                                  ...p,
+                                                  settingsSchedule: e.target.checked,
+                                                  invitationSettings:
+                                                    Boolean(p.settingsContent) ||
+                                                    Boolean(p.settingsTheme) ||
+                                                    e.target.checked,
+                                                }))
+                                              }
+                                              className="w-4 h-4 accent-[#C5A059] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                            />
+                                          </td>
+                                          <td className="py-2.5 px-2 text-center">
+                                            <input
+                                              type="checkbox"
+                                              aria-label={`Database untuk ${pu.nama}`}
+                                              disabled={!canAccessDatabase}
+                                              checked={Boolean(curr.settingsDatabase)}
+                                              onChange={(e) =>
+                                                updateCell((p) => ({
+                                                  ...p,
+                                                  settingsDatabase: e.target.checked,
+                                                }))
+                                              }
+                                              className="w-4 h-4 accent-[#C5A059] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                            />
+                                          </td>
+                                          <td className="py-2.5 px-2 text-center">
+                                            <input
+                                              type="checkbox"
+                                              aria-label={`Kelola Tim untuk ${pu.nama}`}
+                                              disabled={isSelfRow}
+                                              checked={curr.workspaceAdmin}
+                                              onChange={(e) =>
+                                                updateCell((p) => ({
+                                                  ...p,
+                                                  workspaceAdmin: e.target.checked,
+                                                }))
+                                              }
+                                              className="w-4 h-4 accent-amber-600 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                            />
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
                             </div>
                           ) : (
                             <div className="divide-y divide-stone-100">
@@ -19640,11 +19983,6 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                               {b.label}
                                             </span>
                                           ))}
-                                          {!puPerms.finance && (
-                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-stone-50 text-stone-400 border border-stone-200">
-                                              Keuangan Terkunci
-                                            </span>
-                                          )}
                                         </div>
                                       </div>
                                     </div>
@@ -19685,7 +20023,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                         }}
                                         className="px-3 py-1.5 rounded-lg border border-[#D4AF37]/40 bg-[#FAF3E3] hover:bg-[#F3E5C8] text-[#8B6914] font-bold text-xs cursor-pointer"
                                       >
-                                        Edit Izin
+                                        Atur Menu
                                       </button>
                                       {!isSelfRow && (
                                         <button
@@ -19713,7 +20051,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 {/* ===============================================================
                     MENU 5: DATABASE LOKAL, BACKUP & EXPORT
                    =============================================================== */}
-                {settingsMenuTab === 'database' && (
+                {settingsMenuTab === 'database' && canAccessDatabase && (
                   <div className="space-y-4 sm:space-y-5 text-xs sm:text-sm">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
                       <div className="flex items-center gap-2 min-w-0">
@@ -19826,38 +20164,42 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           </div>
                         </div>
                         <div className="flex items-center gap-1.5 flex-wrap self-end sm:self-center justify-end">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const coupleLabel = `${state.settings.groomNickname || 'Mempelai'} & ${state.settings.brideNickname || 'Pasangan'}`;
-                              const safeSlug = coupleLabel.replace(/[^a-zA-Z0-9]+/g, '_');
-                              triggerFileDownload(
-                                `Laporan_Checklist_${safeSlug}.xls`,
-                                exportTasksToExcelXls(state.tasks, coupleLabel),
-                                'application/vnd.ms-excel;charset=utf-8'
-                              );
-                              showToast('Laporan Checklist (.xls) berhasil diunduh!');
-                            }}
-                            className="px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs"
-                          >
-                            Checklist (.xls)
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const coupleLabel = `${state.settings.groomNickname || 'Mempelai'} & ${state.settings.brideNickname || 'Pasangan'}`;
-                              const safeSlug = coupleLabel.replace(/[^a-zA-Z0-9]+/g, '_');
-                              triggerFileDownload(
-                                `Daftar_Tamu_${safeSlug}.xls`,
-                                exportGuestsToExcelXls(state.guests, coupleLabel),
-                                'application/vnd.ms-excel;charset=utf-8'
-                              );
-                              showToast('Daftar Tamu (.xls) berhasil diunduh!');
-                            }}
-                            className="px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs"
-                          >
-                            Tamu (.xls)
-                          </button>
+                          {canViewChecklist && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const coupleLabel = `${state.settings.groomNickname || 'Mempelai'} & ${state.settings.brideNickname || 'Pasangan'}`;
+                                const safeSlug = coupleLabel.replace(/[^a-zA-Z0-9]+/g, '_');
+                                triggerFileDownload(
+                                  `Laporan_Checklist_${safeSlug}.xls`,
+                                  exportTasksToExcelXls(state.tasks, coupleLabel),
+                                  'application/vnd.ms-excel;charset=utf-8'
+                                );
+                                showToast('Laporan Checklist (.xls) berhasil diunduh!');
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs"
+                            >
+                              Checklist (.xls)
+                            </button>
+                          )}
+                          {canViewGuests && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const coupleLabel = `${state.settings.groomNickname || 'Mempelai'} & ${state.settings.brideNickname || 'Pasangan'}`;
+                                const safeSlug = coupleLabel.replace(/[^a-zA-Z0-9]+/g, '_');
+                                triggerFileDownload(
+                                  `Daftar_Tamu_${safeSlug}.xls`,
+                                  exportGuestsToExcelXls(state.guests, coupleLabel),
+                                  'application/vnd.ms-excel;charset=utf-8'
+                                );
+                                showToast('Daftar Tamu (.xls) berhasil diunduh!');
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs"
+                            >
+                              Tamu (.xls)
+                            </button>
+                          )}
                           {canViewFinance && (
                             <button
                               type="button"
@@ -19983,7 +20325,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 {/* ===============================================================
                     MENU 6: LANGGANAN, PAKET & ARSIP DATA MEPLAN
                    =============================================================== */}
-                {settingsMenuTab === 'paket' && (
+                {settingsMenuTab === 'paket' && !isPanitia && (
                   <div className="space-y-3.5 sm:space-y-4 text-xs sm:text-sm">
                     {/* Compact Header Bar */}
                     <div className="flex items-center justify-between gap-2 border-b border-stone-100 pb-2.5">
@@ -22471,10 +22813,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       setPanitiaUsername(`${cg.clientCode.toLowerCase()}_wo`);
                       setPanitiaNama(`Tim WO ${cg.coupleLabel}`);
                       setPanitiaEmail('');
-                      setPanitiaJabatan('Tim Daftar Tamu & Panitia');
+                      setPanitiaJabatan('');
                       setPanitiaClientId(cg.id);
                       setPanitiaPassword('');
-                      setPanitiaPermissions({ ...DEFAULT_LEGACY_PANITIA_PERMISSIONS });
+                      setPanitiaPermissions({ ...EMPTY_CUSTOM_PERMISSIONS });
                       setActiveSettingsModal('panitia_user');
                     }}
                     onOpenSecurityForClient={(cid) => {
@@ -29786,59 +30128,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </form>
             )}
 
-            {/* 12. MODAL: TAMBAH / EDIT AKUN TIM, PANITIA & ADMIN IT (GRANULAR RBAC) */}
+            {/* 12. MODAL: TAMBAH / EDIT AKUN TIM CUSTOM & CENTANG MENU BEBAS */}
             {activeSettingsModal === 'panitia_user' && (
               <form onSubmit={handleUpsertPanitiaForm}>
                 <div className="p-5 sm:p-6 space-y-4 max-h-[78vh] overflow-y-auto">
-                  {/* 6 One-Click Role Presets */}
-                  <div className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-[#D4AF37]/30 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <p className="font-extrabold text-xs text-stone-800">
-                        Preset Peran Cepat (Otomatis Atur Centang Izin)
-                      </p>
-                      <span className="text-[10px] text-stone-500">
-                        Bisa disesuaikan manual di bawah
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {TEAM_ROLE_PRESETS.map((preset) => {
-                        const presetBlocked =
-                          (preset.permissions.finance && !canViewFinance) ||
-                          (preset.permissions.invitationSettings &&
-                            !canEditInvitationSettings);
-                        return (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            disabled={presetBlocked}
-                            title={
-                              presetBlocked
-                                ? 'Membutuhkan izin Pemegang Key Utama untuk memberikan peran ini'
-                                : preset.summary
-                            }
-                            onClick={() => {
-                              if (!panitiaEditId) {
-                                setPanitiaUsername(preset.defaultUsername);
-                              }
-                              setPanitiaNama(preset.defaultName);
-                              setPanitiaJabatan(preset.defaultJabatan);
-                              setPanitiaPermissions({
-                                ...preset.permissions,
-                                committeeScopes: [
-                                  ...(preset.permissions.committeeScopes || []),
-                                ],
-                              });
-                            }}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-[#FAF3E3] disabled:opacity-40 disabled:cursor-not-allowed border border-[#D4AF37]/45 text-[#8B6914] font-semibold text-[11px] cursor-pointer transition-colors"
-                          >
-                            <span>{preset.label}</span>
-                            <Plus className="w-3 h-3 text-[#8B6914]" />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
                   {/* Workspace Scope */}
                   <div>
                     <label className="block font-medium text-stone-700 mb-1 truncate">
@@ -29863,7 +30156,36 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     )}
                   </div>
 
-                  {/* Identity & Login Credentials */}
+                  {/* Identity & Custom Role (Free-form!) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-medium text-stone-700 mb-1 truncate">
+                        Nama Anggota / Tim*
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={panitiaNama}
+                        onChange={(e) => setPanitiaNama(e.target.value)}
+                        placeholder="Contoh: Om Budi / Rina / Mas Andi"
+                        className="w-full px-3.5 py-2 rounded-lg border border-stone-300 text-xs sm:text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium text-stone-700 mb-1 truncate">
+                        Peran / Tugas (Custom Bebas)*
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={panitiaJabatan}
+                        onChange={(e) => setPanitiaJabatan(e.target.value)}
+                        placeholder="Bebas, cth: Sie Tamu, Sie Musik, Admin IT"
+                        className="w-full px-3.5 py-2 rounded-lg border border-stone-300 text-xs sm:text-sm"
+                      />
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block font-medium text-stone-700 mb-1 truncate">
@@ -29874,36 +30196,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         required
                         value={panitiaUsername}
                         onChange={(e) => setPanitiaUsername(e.target.value)}
-                        placeholder="Contoh: tim_tamu / bendahara / admin_it"
+                        placeholder="Contoh: budi_tamu / andi_it"
                         className="w-full px-3.5 py-2 rounded-lg border border-stone-300 font-mono text-xs sm:text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-medium text-stone-700 mb-1 truncate">
-                        Nama Anggota / Divisi*
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={panitiaNama}
-                        onChange={(e) => setPanitiaNama(e.target.value)}
-                        placeholder="Contoh: Rina (Tim Tamu)"
-                        className="w-full px-3.5 py-2 rounded-lg border border-stone-300 text-xs sm:text-sm"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block font-medium text-stone-700 mb-1 truncate">
-                        Jabatan / Tugas
-                      </label>
-                      <input
-                        type="text"
-                        value={panitiaJabatan}
-                        onChange={(e) => setPanitiaJabatan(e.target.value)}
-                        placeholder="Contoh: Admin IT Klien / Bendahara"
-                        className="w-full px-3.5 py-2 rounded-lg border border-stone-300 text-xs sm:text-sm"
                       />
                     </div>
                     <div>
@@ -29936,264 +30230,421 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       <label className="block font-medium text-stone-700 truncate">
                         Tautkan Email Google (Opsional — Login 1 Klik)
                       </label>
-                      <InfoTooltip text="Isi alamat Gmail panitia/admin agar mereka langsung bisa login dengan tombol Masuk dengan Google tanpa mengetik password." />
+                      <InfoTooltip text="Isi alamat Gmail orang tersebut agar langsung bisa masuk dengan tombol Masuk dengan Google tanpa mengetik password." />
                     </div>
                     <input
                       type="email"
                       value={panitiaEmail}
                       onChange={(e) => setPanitiaEmail(e.target.value)}
-                      placeholder="Contoh: it.acara@gmail.com"
+                      placeholder="Contoh: nama@gmail.com"
                       className="w-full px-3.5 py-2 rounded-lg border border-stone-300 text-xs sm:text-sm"
                     />
                   </div>
 
-                  {/* GRANULAR PERMISSION MATRIX */}
+                  {/* FREE-FORM PER-MENU CHECKLIST (UNCHECKED BY DEFAULT FOR NEW ACCOUNTS) */}
                   <div className="rounded-2xl border border-[#D4AF37]/40 bg-white overflow-hidden">
-                    <div className="px-4 py-2.5 bg-gradient-to-r from-[#FAF3E3] via-[#FFFDF9] to-[#FAF3E3] border-b border-[#D4AF37]/25 flex items-center justify-between gap-2">
+                    <div className="px-4 py-2.5 bg-gradient-to-r from-[#FAF3E3] via-[#FFFDF9] to-[#FAF3E3] border-b border-[#D4AF37]/25 flex items-center justify-between gap-2 flex-wrap">
                       <span className="text-xs font-extrabold text-[#1C1610] inline-flex items-center gap-1.5">
                         <ShieldCheck className="w-4 h-4 text-[#8B6914]" />
-                        Matriks Hak Akses Modul (Centang Sesuai Tugas)
+                        Centang Menu yang Boleh Dibuka Akun Ini
                       </span>
-                      <span className="text-[10px] font-bold text-stone-500">
-                        Terproteksi di Server
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPanitiaPermissions({
+                              checklist: true,
+                              finance: canViewFinance,
+                              guests: 'MANAGE',
+                              committee: true,
+                              committeeScopes: [...ALL_COMMITTEE_SCOPES],
+                              invitationSettings:
+                                canEditContent || canEditTheme || canEditSchedule,
+                              settingsContent: canEditContent,
+                              settingsTheme: canEditTheme,
+                              settingsSchedule: canEditSchedule,
+                              settingsDatabase: canAccessDatabase,
+                              workspaceAdmin: canManageTeam,
+                            })
+                          }
+                          className="px-2.5 py-0.5 rounded-full bg-white hover:bg-[#FAF3E3] border border-[#D4AF37]/45 text-[#8B6914] text-[10px] font-bold cursor-pointer"
+                        >
+                          Centang Semua
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPanitiaPermissions({ ...EMPTY_CUSTOM_PERMISSIONS })
+                          }
+                          className="px-2.5 py-0.5 rounded-full bg-white hover:bg-stone-100 border border-stone-200 text-stone-600 text-[10px] font-bold cursor-pointer"
+                        >
+                          Kosongkan
+                        </button>
+                      </div>
                     </div>
 
                     <div className="p-3.5 space-y-3 text-xs">
-                      {/* 1. Keuangan & Anggaran */}
-                      <label
-                        className={`flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors ${
-                          !canViewFinance
-                            ? 'bg-stone-50 border-stone-200 opacity-60 cursor-not-allowed'
-                            : panitiaPermissions.finance
-                              ? 'bg-emerald-50/70 border-emerald-300 cursor-pointer'
-                              : 'bg-white border-stone-200 hover:bg-stone-50 cursor-pointer'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          disabled={!canViewFinance}
-                          checked={panitiaPermissions.finance}
-                          onChange={(e) =>
-                            setPanitiaPermissions((prev) => ({
-                              ...prev,
-                              finance: e.target.checked,
-                            }))
-                          }
-                          className="mt-0.5 w-4 h-4 accent-emerald-600 rounded"
-                        />
-                        <div className="min-w-0">
-                          <p className="font-bold text-stone-900">
-                            Keuangan, Anggaran, Vendor &amp; Amplop Digital
-                          </p>
-                          <p className="text-[11px] text-stone-500">
-                            {canViewFinance
-                              ? 'Aktifkan khusus untuk Bendahara / Panitia Keuangan. Biarkan mati jika keuangan dikelola sendiri.'
-                              : 'Terkunci: hanya Pemegang Key Utama yang dapat mendelegasikan akses Keuangan.'}
-                          </p>
-                        </div>
-                      </label>
+                      <p className="text-[11px] text-stone-500">
+                        Hanya menu yang Anda centang di bawah ini yang akan muncul dan bisa diakses setelah akun ini login (semua menu terkunci sampai dicentang).
+                      </p>
 
-                      {/* 2. Daftar Tamu & Check-In QR (3-level) */}
-                      <div className="p-2.5 rounded-xl border border-stone-200 space-y-2">
-                        <div>
-                          <p className="font-bold text-stone-900">
-                            Akses Daftar Tamu, Undangan WA &amp; Check-In QR
-                          </p>
-                          <p className="text-[11px] text-stone-500">
-                            Pilih tingkat akses tamu untuk akun ini:
-                          </p>
+                      {/* GROUP A: MENU UTAMA DASHBOARD */}
+                      <div className="space-y-2">
+                        <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#8B6914]">
+                          Menu Utama Dashboard
+                        </p>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {/* Checklist */}
+                          <label
+                            className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-colors ${
+                              panitiaPermissions.checklist
+                                ? 'bg-[#FAF3E3]/70 border-[#D4AF37]/50'
+                                : 'bg-white border-stone-200 hover:bg-stone-50'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={panitiaPermissions.checklist}
+                              onChange={(e) =>
+                                setPanitiaPermissions((prev) => ({
+                                  ...prev,
+                                  checklist: e.target.checked,
+                                }))
+                              }
+                              className="mt-0.5 w-4 h-4 accent-[#C5A059] rounded"
+                            />
+                            <div>
+                              <p className="font-bold text-stone-900">
+                                Checklist Persiapan
+                              </p>
+                              <p className="text-[10px] text-stone-500">
+                                Lihat, tambah &amp; centang daftar tugas
+                              </p>
+                            </div>
+                          </label>
+
+                          {/* Anggaran / Keuangan */}
+                          <label
+                            className={`flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors ${
+                              !canViewFinance
+                                ? 'bg-stone-50 border-stone-200 opacity-60 cursor-not-allowed'
+                                : panitiaPermissions.finance
+                                  ? 'bg-emerald-50/70 border-emerald-300 cursor-pointer'
+                                  : 'bg-white border-stone-200 hover:bg-stone-50 cursor-pointer'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              disabled={!canViewFinance}
+                              checked={panitiaPermissions.finance}
+                              onChange={(e) =>
+                                setPanitiaPermissions((prev) => ({
+                                  ...prev,
+                                  finance: e.target.checked,
+                                }))
+                              }
+                              className="mt-0.5 w-4 h-4 accent-emerald-600 rounded"
+                            />
+                            <div>
+                              <p className="font-bold text-stone-900">
+                                Anggaran, Vendor &amp; Amplop
+                              </p>
+                              <p className="text-[10px] text-stone-500">
+                                {canViewFinance
+                                  ? 'Rekap biaya, DP vendor & amplop'
+                                  : 'Terkunci (khusus Pemegang Key Utama)'}
+                              </p>
+                            </div>
+                          </label>
                         </div>
-                        <div className="grid grid-cols-3 gap-1.5">
-                          {(
-                            [
-                              { id: 'NONE', label: 'Tidak Ada' },
-                              { id: 'CHECKIN_ONLY', label: 'Check-In QR Saja' },
-                              { id: 'MANAGE', label: 'Kelola Penuh' },
-                            ] as Array<{ id: GuestAccessLevel; label: string }>
-                          ).map((opt) => {
-                            const active = panitiaPermissions.guests === opt.id;
-                            return (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                onClick={() =>
-                                  setPanitiaPermissions((prev) => ({
-                                    ...prev,
-                                    guests: opt.id,
-                                  }))
-                                }
-                                className={`px-2 py-2 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
-                                  active
-                                    ? 'bg-sky-600 text-white border-sky-700 shadow-2xs'
-                                    : 'bg-stone-50 text-stone-600 border-stone-200 hover:bg-sky-50'
-                                }`}
-                              >
-                                {opt.label}
-                              </button>
-                            );
-                          })}
+
+                        {/* Daftar Tamu (3-level) */}
+                        <div className="p-2.5 rounded-xl border border-stone-200 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="font-bold text-stone-900">
+                              Menu Daftar Tamu, WA &amp; Check-In QR
+                            </p>
+                            <span className="text-[10px] text-stone-500">
+                              Pilih tingkat akses
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            {(
+                              [
+                                { id: 'NONE', label: 'Terkunci' },
+                                { id: 'CHECKIN_ONLY', label: 'Check-In QR Saja' },
+                                { id: 'MANAGE', label: 'Kelola Penuh' },
+                              ] as Array<{ id: GuestAccessLevel; label: string }>
+                            ).map((opt) => {
+                              const active = panitiaPermissions.guests === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() =>
+                                    setPanitiaPermissions((prev) => ({
+                                      ...prev,
+                                      guests: opt.id,
+                                    }))
+                                  }
+                                  className={`px-2 py-2 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                                    active
+                                      ? opt.id === 'NONE'
+                                        ? 'bg-stone-800 text-white border-stone-900'
+                                        : 'bg-sky-600 text-white border-sky-700 shadow-2xs'
+                                      : 'bg-stone-50 text-stone-600 border-stone-200 hover:bg-sky-50'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* Ruang Panitia + Sub-Scopes */}
+                        <div className="p-2.5 rounded-xl border border-stone-200 space-y-2">
+                          <label className="flex items-start gap-2.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={panitiaPermissions.committee}
+                              onChange={(e) =>
+                                setPanitiaPermissions((prev) => ({
+                                  ...prev,
+                                  committee: e.target.checked,
+                                  committeeScopes: e.target.checked
+                                    ? prev.committeeScopes &&
+                                      prev.committeeScopes.length > 0
+                                      ? prev.committeeScopes
+                                      : [...ALL_COMMITTEE_SCOPES]
+                                    : [],
+                                }))
+                              }
+                              className="mt-0.5 w-4 h-4 accent-[#C5A059] rounded"
+                            />
+                            <div>
+                              <p className="font-bold text-stone-900">
+                                Menu Ruang Panitia (Rundown, Susunan Tim, Denah, Skrip MC)
+                              </p>
+                              <p className="text-[10px] text-stone-500">
+                                Jika dicentang, pilih tab mana saja yang boleh diedit (kosongkan semua untuk Baca &amp; Komentar saja):
+                              </p>
+                            </div>
+                          </label>
+                          {panitiaPermissions.committee && (
+                            <div className="flex flex-wrap gap-1.5 pl-6">
+                              {ALL_COMMITTEE_SCOPES.map((sc: CommitteePermissionScope) => {
+                                const checked = (
+                                  panitiaPermissions.committeeScopes || []
+                                ).includes(sc);
+                                return (
+                                  <button
+                                    key={sc}
+                                    type="button"
+                                    onClick={() =>
+                                      setPanitiaPermissions((prev) => {
+                                        const curr = prev.committeeScopes || [];
+                                        const next = curr.includes(sc)
+                                          ? curr.filter((x) => x !== sc)
+                                          : [...curr, sc];
+                                        return { ...prev, committeeScopes: next };
+                                      })
+                                    }
+                                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition-colors cursor-pointer ${
+                                      checked
+                                        ? 'bg-stone-900 text-[#FAF6EE] border-stone-900'
+                                        : 'bg-stone-50 text-stone-500 border-stone-200 hover:border-stone-400'
+                                    }`}
+                                  >
+                                    {checked ? '✓ ' : '+ '}
+                                    {COMMITTEE_SCOPE_LABELS[sc]}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
                       </div>
 
-                      {/* 3. Checklist & Konten Undangan */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {/* GROUP B: SUB-MENU PENGATURAN (PILIH SATU PER SATU) */}
+                      <div className="space-y-2 pt-1 border-t border-stone-100">
+                        <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#8B6914]">
+                          Sub-Menu Pengaturan (Bisa Pilih Sebagian Saja)
+                        </p>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {/* Konten Undangan */}
+                          <label
+                            className={`flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors ${
+                              !canEditContent
+                                ? 'bg-stone-50 border-stone-200 opacity-60 cursor-not-allowed'
+                                : panitiaPermissions.settingsContent
+                                  ? 'bg-[#FAF3E3]/70 border-[#D4AF37]/50 cursor-pointer'
+                                  : 'bg-white border-stone-200 hover:bg-stone-50 cursor-pointer'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              disabled={!canEditContent}
+                              checked={Boolean(panitiaPermissions.settingsContent)}
+                              onChange={(e) =>
+                                setPanitiaPermissions((prev) => ({
+                                  ...prev,
+                                  settingsContent: e.target.checked,
+                                  invitationSettings:
+                                    e.target.checked ||
+                                    Boolean(prev.settingsTheme) ||
+                                    Boolean(prev.settingsSchedule),
+                                }))
+                              }
+                              className="mt-0.5 w-4 h-4 accent-[#C5A059] rounded"
+                            />
+                            <div>
+                              <p className="font-bold text-stone-900">
+                                Konten Undangan
+                              </p>
+                              <p className="text-[10px] text-stone-500">
+                                Profil, kisah kasih, galeri foto &amp; kado
+                              </p>
+                            </div>
+                          </label>
+
+                          {/* Tema & Musik */}
+                          <label
+                            className={`flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors ${
+                              !canEditTheme
+                                ? 'bg-stone-50 border-stone-200 opacity-60 cursor-not-allowed'
+                                : panitiaPermissions.settingsTheme
+                                  ? 'bg-[#FAF3E3]/70 border-[#D4AF37]/50 cursor-pointer'
+                                  : 'bg-white border-stone-200 hover:bg-stone-50 cursor-pointer'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              disabled={!canEditTheme}
+                              checked={Boolean(panitiaPermissions.settingsTheme)}
+                              onChange={(e) =>
+                                setPanitiaPermissions((prev) => ({
+                                  ...prev,
+                                  settingsTheme: e.target.checked,
+                                  invitationSettings:
+                                    Boolean(prev.settingsContent) ||
+                                    e.target.checked ||
+                                    Boolean(prev.settingsSchedule),
+                                }))
+                              }
+                              className="mt-0.5 w-4 h-4 accent-[#C5A059] rounded"
+                            />
+                            <div>
+                              <p className="font-bold text-stone-900">
+                                Tema, Latar &amp; Musik
+                              </p>
+                              <p className="text-[10px] text-stone-500">
+                                Desain tema, background &amp; playlist lagu
+                              </p>
+                            </div>
+                          </label>
+
+                          {/* Jadwal Acara */}
+                          <label
+                            className={`flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors ${
+                              !canEditSchedule
+                                ? 'bg-stone-50 border-stone-200 opacity-60 cursor-not-allowed'
+                                : panitiaPermissions.settingsSchedule
+                                  ? 'bg-[#FAF3E3]/70 border-[#D4AF37]/50 cursor-pointer'
+                                  : 'bg-white border-stone-200 hover:bg-stone-50 cursor-pointer'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              disabled={!canEditSchedule}
+                              checked={Boolean(panitiaPermissions.settingsSchedule)}
+                              onChange={(e) =>
+                                setPanitiaPermissions((prev) => ({
+                                  ...prev,
+                                  settingsSchedule: e.target.checked,
+                                  invitationSettings:
+                                    Boolean(prev.settingsContent) ||
+                                    Boolean(prev.settingsTheme) ||
+                                    e.target.checked,
+                                }))
+                              }
+                              className="mt-0.5 w-4 h-4 accent-[#C5A059] rounded"
+                            />
+                            <div>
+                              <p className="font-bold text-stone-900">
+                                Jadwal &amp; Countdown
+                              </p>
+                              <p className="text-[10px] text-stone-500">
+                                Rangkaian acara &amp; link Google Maps
+                              </p>
+                            </div>
+                          </label>
+
+                          {/* Database & Export */}
+                          <label
+                            className={`flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors ${
+                              !canAccessDatabase
+                                ? 'bg-stone-50 border-stone-200 opacity-60 cursor-not-allowed'
+                                : panitiaPermissions.settingsDatabase
+                                  ? 'bg-[#FAF3E3]/70 border-[#D4AF37]/50 cursor-pointer'
+                                  : 'bg-white border-stone-200 hover:bg-stone-50 cursor-pointer'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              disabled={!canAccessDatabase}
+                              checked={Boolean(panitiaPermissions.settingsDatabase)}
+                              onChange={(e) =>
+                                setPanitiaPermissions((prev) => ({
+                                  ...prev,
+                                  settingsDatabase: e.target.checked,
+                                }))
+                              }
+                              className="mt-0.5 w-4 h-4 accent-[#C5A059] rounded"
+                            />
+                            <div>
+                              <p className="font-bold text-stone-900">
+                                Database &amp; Export
+                              </p>
+                              <p className="text-[10px] text-stone-500">
+                                Sync cloud, backup &amp; unduh Excel
+                              </p>
+                            </div>
+                          </label>
+                        </div>
+
+                        {/* Delegasi Kelola Akun Tim & Pass Ruang Panitia */}
                         <label
                           className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-colors ${
-                            panitiaPermissions.checklist
-                              ? 'bg-[#FAF3E3]/70 border-[#D4AF37]/50'
+                            panitiaPermissions.workspaceAdmin
+                              ? 'bg-amber-50 border-amber-300'
                               : 'bg-white border-stone-200 hover:bg-stone-50'
                           }`}
                         >
                           <input
                             type="checkbox"
-                            checked={panitiaPermissions.checklist}
+                            checked={panitiaPermissions.workspaceAdmin}
                             onChange={(e) =>
                               setPanitiaPermissions((prev) => ({
                                 ...prev,
-                                checklist: e.target.checked,
+                                workspaceAdmin: e.target.checked,
                               }))
                             }
-                            className="mt-0.5 w-4 h-4 accent-[#C5A059] rounded"
+                            className="mt-0.5 w-4 h-4 accent-amber-600 rounded"
                           />
                           <div>
                             <p className="font-bold text-stone-900">
-                              Checklist Persiapan
+                              Kelola Akun Tim &amp; Pass Ruang Panitia (Delegasi Khusus Klien Ini)
                             </p>
-                            <p className="text-[10px] text-stone-500">
-                              Tambah &amp; tandai tugas timeline
-                            </p>
-                          </div>
-                        </label>
-
-                        <label
-                          className={`flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors ${
-                            !canEditInvitationSettings
-                              ? 'bg-stone-50 border-stone-200 opacity-60 cursor-not-allowed'
-                              : panitiaPermissions.invitationSettings
-                                ? 'bg-[#FAF3E3]/70 border-[#D4AF37]/50 cursor-pointer'
-                                : 'bg-white border-stone-200 hover:bg-stone-50 cursor-pointer'
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            disabled={!canEditInvitationSettings}
-                            checked={panitiaPermissions.invitationSettings}
-                            onChange={(e) =>
-                              setPanitiaPermissions((prev) => ({
-                                ...prev,
-                                invitationSettings: e.target.checked,
-                              }))
-                            }
-                            className="mt-0.5 w-4 h-4 accent-[#C5A059] rounded"
-                          />
-                          <div>
-                            <p className="font-bold text-stone-900">
-                              Konten, Tema &amp; Musik
-                            </p>
-                            <p className="text-[10px] text-stone-500">
-                              Edit undangan, foto galeri &amp; jadwal
+                            <p className="text-[11px] text-stone-600 leading-relaxed">
+                              Centang jika orang ini (mis. staf IT / koordinator) diizinkan membuat/mengatur akun tim lain &amp; Pass Ruang Panitia di ruang kerja ini saja —{' '}
+                              <strong>tidak bisa</strong> buka klien lain, ubah Pemegang Key Utama, atau buka Superadmin.
                             </p>
                           </div>
                         </label>
                       </div>
-
-                      {/* 4. Ruang Panitia + Sub-Scopes */}
-                      <div className="p-2.5 rounded-xl border border-stone-200 space-y-2">
-                        <label className="flex items-start gap-2.5 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={panitiaPermissions.committee}
-                            onChange={(e) =>
-                              setPanitiaPermissions((prev) => ({
-                                ...prev,
-                                committee: e.target.checked,
-                                committeeScopes: e.target.checked
-                                  ? prev.committeeScopes &&
-                                    prev.committeeScopes.length > 0
-                                    ? prev.committeeScopes
-                                    : [...ALL_COMMITTEE_SCOPES]
-                                  : [],
-                              }))
-                            }
-                            className="mt-0.5 w-4 h-4 accent-[#C5A059] rounded"
-                          />
-                          <div>
-                            <p className="font-bold text-stone-900">
-                              Ruang Kolaborasi Panitia (Rundown, Tim, Denah, Skrip MC)
-                            </p>
-                            <p className="text-[10px] text-stone-500">
-                              Pilih modul yang boleh diedit di Ruang Panitia (kosongkan semua untuk mode Baca &amp; Komentar saja):
-                            </p>
-                          </div>
-                        </label>
-                        {panitiaPermissions.committee && (
-                          <div className="flex flex-wrap gap-1.5 pl-6">
-                            {ALL_COMMITTEE_SCOPES.map((sc: CommitteePermissionScope) => {
-                              const checked = (
-                                panitiaPermissions.committeeScopes || []
-                              ).includes(sc);
-                              return (
-                                <button
-                                  key={sc}
-                                  type="button"
-                                  onClick={() =>
-                                    setPanitiaPermissions((prev) => {
-                                      const curr = prev.committeeScopes || [];
-                                      const next = curr.includes(sc)
-                                        ? curr.filter((x) => x !== sc)
-                                        : [...curr, sc];
-                                      return { ...prev, committeeScopes: next };
-                                    })
-                                  }
-                                  className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition-colors cursor-pointer ${
-                                    checked
-                                      ? 'bg-stone-900 text-[#FAF6EE] border-stone-900'
-                                      : 'bg-stone-50 text-stone-500 border-stone-200 hover:border-stone-400'
-                                  }`}
-                                >
-                                  {checked ? '✓ ' : '+ '}
-                                  {COMMITTEE_SCOPE_LABELS[sc]}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* 5. Admin Ruang Kerja Klien / IT (Delegated Workspace Admin) */}
-                      <label
-                        className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-colors ${
-                          panitiaPermissions.workspaceAdmin
-                            ? 'bg-amber-50 border-amber-300'
-                            : 'bg-white border-stone-200 hover:bg-stone-50'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={panitiaPermissions.workspaceAdmin}
-                          onChange={(e) =>
-                            setPanitiaPermissions((prev) => ({
-                              ...prev,
-                              workspaceAdmin: e.target.checked,
-                              committee: e.target.checked ? true : prev.committee,
-                              committeeScopes: e.target.checked
-                                ? [...ALL_COMMITTEE_SCOPES]
-                                : prev.committeeScopes,
-                            }))
-                          }
-                          className="mt-0.5 w-4 h-4 accent-amber-600 rounded"
-                        />
-                        <div>
-                          <p className="font-bold text-stone-900">
-                            Admin Ruang Kerja Klien / IT (Delegasi Khusus Klien Ini)
-                          </p>
-                          <p className="text-[11px] text-stone-600 leading-relaxed">
-                            Cocok jika menunjuk staf IT untuk meng-admin-i acara klien ini: bisa buat/edit akun tim lain &amp; kelola Pass Ruang Panitia khusus di klien ini saja —{' '}
-                            <strong>tidak bisa</strong> buka klien lain, ubah Pemegang Key Utama, atau buka panel Superadmin.
-                          </p>
-                        </div>
-                      </label>
                     </div>
                   </div>
                 </div>
@@ -30210,7 +30661,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     disabled={isSavingPanitia}
                     className="px-6 py-2 rounded-full bg-gradient-to-r from-[#C5A059] to-[#B68D40] hover:from-[#B68D40] hover:to-[#9A742B] text-white font-bold text-sm shadow-xs transition-all disabled:opacity-50 cursor-pointer"
                   >
-                    {isSavingPanitia ? 'Menyimpan...' : 'Simpan Akun & Izin'}
+                    {isSavingPanitia ? 'Menyimpan...' : 'Simpan Akun & Centang Menu'}
                   </button>
                 </div>
               </form>

@@ -13,12 +13,35 @@ export const FULL_OWNER_PERMISSIONS: AdminUserPermissions = {
   committee: true,
   committeeScopes: [...ALL_COMMITTEE_SCOPES],
   invitationSettings: true,
+  settingsContent: true,
+  settingsTheme: true,
+  settingsSchedule: true,
+  settingsDatabase: true,
   workspaceAdmin: true,
 };
 
 /**
- * Safe default for legacy PANITIA accounts created before granular permissions existed:
- * Checklist + Guests + Ruang Panitia, NO finance, NO invitationSettings, NO workspaceAdmin.
+ * Clean starting point when creating a custom team account:
+ * Every menu starts locked (unchecked) until the client explicitly checks
+ * which menus this person is allowed to open.
+ */
+export const EMPTY_CUSTOM_PERMISSIONS: AdminUserPermissions = {
+  checklist: false,
+  finance: false,
+  guests: 'NONE',
+  committee: false,
+  committeeScopes: [],
+  invitationSettings: false,
+  settingsContent: false,
+  settingsTheme: false,
+  settingsSchedule: false,
+  settingsDatabase: false,
+  workspaceAdmin: false,
+};
+
+/**
+ * Safe fallback for legacy PANITIA accounts created before per-menu checkboxes existed:
+ * Checklist + Guests + Ruang Panitia, NO finance, NO settings, NO workspaceAdmin.
  */
 export const DEFAULT_LEGACY_PANITIA_PERMISSIONS: AdminUserPermissions = {
   checklist: true,
@@ -27,124 +50,12 @@ export const DEFAULT_LEGACY_PANITIA_PERMISSIONS: AdminUserPermissions = {
   committee: true,
   committeeScopes: [...ALL_COMMITTEE_SCOPES],
   invitationSettings: false,
+  settingsContent: false,
+  settingsTheme: false,
+  settingsSchedule: false,
+  settingsDatabase: false,
   workspaceAdmin: false,
 };
-
-export interface TeamRolePreset {
-  id: string;
-  label: string;
-  defaultUsername: string;
-  defaultName: string;
-  defaultJabatan: string;
-  summary: string;
-  permissions: AdminUserPermissions;
-}
-
-export const TEAM_ROLE_PRESETS: TeamRolePreset[] = [
-  {
-    id: 'workspace_it_admin',
-    label: 'IT / Admin Klien',
-    defaultUsername: 'admin_it',
-    defaultName: 'Admin IT Klien',
-    defaultJabatan: 'Admin Ruang Kerja Klien (IT / EO)',
-    summary:
-      'Kendali penuh khusus di ruang kerja klien ini (konten, tamu, rundown, kelola tim) — tidak bisa sentuh klien lain atau Superadmin.',
-    permissions: {
-      checklist: true,
-      finance: false,
-      guests: 'MANAGE',
-      committee: true,
-      committeeScopes: [...ALL_COMMITTEE_SCOPES],
-      invitationSettings: true,
-      workspaceAdmin: true,
-    },
-  },
-  {
-    id: 'bendahara',
-    label: 'Bendahara / Keuangan',
-    defaultUsername: 'bendahara',
-    defaultName: 'Panitia Keuangan',
-    defaultJabatan: 'Bendahara & Rekap Anggaran',
-    summary: 'Boleh buka & merekap seluruh Anggaran, Vendor, dan Amplop Digital.',
-    permissions: {
-      checklist: true,
-      finance: true,
-      guests: 'NONE',
-      committee: true,
-      committeeScopes: ['briefing'],
-      invitationSettings: false,
-      workspaceAdmin: false,
-    },
-  },
-  {
-    id: 'tim_tamu',
-    label: 'Tim Daftar Tamu & WA',
-    defaultUsername: 'tim_tamu',
-    defaultName: 'Koordinator Daftar Tamu',
-    defaultJabatan: 'Manajemen Tamu, Undangan WA & RSVP',
-    summary: 'Kelola penuh daftar tamu, kuota pax, kirim undangan WA & scan QR (tanpa lihat keuangan).',
-    permissions: {
-      checklist: true,
-      finance: false,
-      guests: 'MANAGE',
-      committee: true,
-      committeeScopes: ['rundown', 'divisions'],
-      invitationSettings: false,
-      workspaceAdmin: false,
-    },
-  },
-  {
-    id: 'penerima_tamu_qr',
-    label: 'Penerima Tamu (QR Only)',
-    defaultUsername: 'checkin_qr',
-    defaultName: 'Meja Penerima Tamu',
-    defaultJabatan: 'Scanner QR Check-In Hari-H',
-    summary: 'Hanya lihat daftar tamu & tandai Check-In QR hadir di lokasi — tidak bisa tambah/hapus tamu.',
-    permissions: {
-      checklist: false,
-      finance: false,
-      guests: 'CHECKIN_ONLY',
-      committee: true,
-      committeeScopes: [],
-      invitationSettings: false,
-      workspaceAdmin: false,
-    },
-  },
-  {
-    id: 'acara_wo',
-    label: 'Koordinator Acara / WO',
-    defaultUsername: 'tim_wo',
-    defaultName: 'Koordinator Acara / WO',
-    defaultJabatan: 'Stage Manager & Rundown',
-    summary: 'Kelola Ruang Panitia (Rundown, Tim, Denah, Skrip MC) & Checklist (tanpa keuangan).',
-    permissions: {
-      checklist: true,
-      finance: false,
-      guests: 'CHECKIN_ONLY',
-      committee: true,
-      committeeScopes: [...ALL_COMMITTEE_SCOPES],
-      invitationSettings: false,
-      workspaceAdmin: false,
-    },
-  },
-  {
-    id: 'editor_undangan',
-    label: 'Editor Konten Undangan',
-    defaultUsername: 'editor_konten',
-    defaultName: 'Editor Tema & Foto',
-    defaultJabatan: 'Pengelola Konten & Galeri Undangan',
-    summary: 'Boleh atur tema, foto galeri, musik & jadwal undangan (tanpa lihat keuangan atau daftar tamu).',
-    permissions: {
-      checklist: false,
-      finance: false,
-      guests: 'NONE',
-      committee: true,
-      committeeScopes: ['venue', 'scripts'],
-      invitationSettings: true,
-      workspaceAdmin: false,
-    },
-  },
-];
 
 export function sanitizeAdminUserPermissions(
   raw?: Partial<AdminUserPermissions> | null
@@ -155,42 +66,63 @@ export function sanitizeAdminUserPermissions(
   const guestVal: GuestAccessLevel =
     raw.guests === 'NONE' || raw.guests === 'CHECKIN_ONLY' || raw.guests === 'MANAGE'
       ? raw.guests
-      : 'MANAGE';
-  const validScopes = Array.isArray(raw.committeeScopes)
-    ? raw.committeeScopes.filter((s): s is CommitteePermissionScope =>
-        ALL_COMMITTEE_SCOPES.includes(s as CommitteePermissionScope)
-      )
-    : raw.committee !== false
-      ? [...ALL_COMMITTEE_SCOPES]
-      : [];
+      : 'NONE';
+
+  const committeeEnabled = Boolean(raw.committee);
+  const validScopes = committeeEnabled
+    ? Array.isArray(raw.committeeScopes)
+      ? raw.committeeScopes.filter((s): s is CommitteePermissionScope =>
+          ALL_COMMITTEE_SCOPES.includes(s as CommitteePermissionScope)
+        )
+      : [...ALL_COMMITTEE_SCOPES]
+    : [];
+
+  // Per-sub-menu Pengaturan flags: if any individual flag was sent, honor them explicitly;
+  // otherwise inherit from legacy aggregate `invitationSettings`.
+  const hasExplicitSubSettings =
+    raw.settingsContent !== undefined ||
+    raw.settingsTheme !== undefined ||
+    raw.settingsSchedule !== undefined;
+  const legacyInv = Boolean(raw.invitationSettings);
+  const settingsContent = hasExplicitSubSettings
+    ? Boolean(raw.settingsContent)
+    : legacyInv;
+  const settingsTheme = hasExplicitSubSettings
+    ? Boolean(raw.settingsTheme)
+    : legacyInv;
+  const settingsSchedule = hasExplicitSubSettings
+    ? Boolean(raw.settingsSchedule)
+    : legacyInv;
+  const settingsDatabase =
+    raw.settingsDatabase !== undefined
+      ? Boolean(raw.settingsDatabase)
+      : Boolean(raw.workspaceAdmin);
 
   return {
     checklist: Boolean(raw.checklist),
     finance: Boolean(raw.finance),
     guests: guestVal,
-    committee: raw.committee !== false,
+    committee: committeeEnabled,
     committeeScopes: Array.from(new Set(validScopes)),
-    invitationSettings: Boolean(raw.invitationSettings),
+    invitationSettings: settingsContent || settingsTheme || settingsSchedule,
+    settingsContent,
+    settingsTheme,
+    settingsSchedule,
+    settingsDatabase,
     workspaceAdmin: Boolean(raw.workspaceAdmin),
   };
 }
 
 /**
- * Resolves effective permissions for any AdminUser (Owner, Superadmin, Mempelai, Keluarga, or delegated Panitia/IT).
+ * Resolves effective per-menu permissions for any AdminUser.
+ * Owner / Superadmin / Default Family accounts hold full access;
+ * Custom team accounts strictly follow whichever menus the client checked.
  */
 export function resolveUserPermissions(
   user?: Pick<AdminUser, 'role' | 'isDefaultUser' | 'permissions'> | null
 ): AdminUserPermissions {
   if (!user) {
-    return {
-      checklist: false,
-      finance: false,
-      guests: 'NONE',
-      committee: false,
-      committeeScopes: [],
-      invitationSettings: false,
-      workspaceAdmin: false,
-    };
+    return { ...EMPTY_CUSTOM_PERMISSIONS };
   }
   const isOwnerRole =
     user.role === 'SUPERADMIN' ||
@@ -218,7 +150,8 @@ export function resolveUserPermissions(
 }
 
 /**
- * True if user can manage team accounts & Ruang Panitia access passes for their active client workspace.
+ * True if user is allowed to manage custom team accounts & Ruang Panitia access passes
+ * inside their active client workspace.
  */
 export function canManageWorkspaceTeam(
   user?: Pick<AdminUser, 'role' | 'isDefaultUser' | 'permissions'> | null
@@ -228,17 +161,16 @@ export function canManageWorkspaceTeam(
 }
 
 /**
- * Builds concise Indonesian badges describing an account's granted permissions.
+ * Builds concise Indonesian badges listing the exact menus checked for this account.
  */
 export function formatPermissionBadges(
   perms: AdminUserPermissions
 ): Array<{ label: string; tone: 'gold' | 'emerald' | 'sky' | 'amber' | 'stone' }> {
   const out: Array<{ label: string; tone: 'gold' | 'emerald' | 'sky' | 'amber' | 'stone' }> = [];
-  if (perms.workspaceAdmin) out.push({ label: 'Admin Klien / IT', tone: 'gold' });
-  if (perms.finance) out.push({ label: 'Keuangan & Anggaran', tone: 'emerald' });
+  if (perms.workspaceAdmin) out.push({ label: 'Kelola Tim & Akses', tone: 'gold' });
+  if (perms.finance) out.push({ label: 'Anggaran', tone: 'emerald' });
   if (perms.guests === 'MANAGE') out.push({ label: 'Tamu (Penuh)', tone: 'sky' });
-  else if (perms.guests === 'CHECKIN_ONLY') out.push({ label: 'Tamu (Check-In QR)', tone: 'sky' });
-  if (perms.invitationSettings) out.push({ label: 'Konten Undangan', tone: 'amber' });
+  else if (perms.guests === 'CHECKIN_ONLY') out.push({ label: 'Tamu (QR Only)', tone: 'sky' });
   if (perms.checklist) out.push({ label: 'Checklist', tone: 'stone' });
   if (perms.committee) {
     const scLen = perms.committeeScopes?.length ?? 0;
@@ -248,9 +180,20 @@ export function formatPermissionBadges(
           ? 'Ruang Panitia (Baca)'
           : scLen >= ALL_COMMITTEE_SCOPES.length
             ? 'Ruang Panitia (Penuh)'
-            : `Ruang Panitia (${scLen} modul)`,
+            : `Ruang Panitia (${scLen} tab)`,
       tone: 'amber',
     });
+  }
+  if (perms.settingsContent && perms.settingsTheme && perms.settingsSchedule) {
+    out.push({ label: 'Undangan, Tema & Jadwal', tone: 'amber' });
+  } else {
+    if (perms.settingsContent) out.push({ label: 'Konten Undangan', tone: 'amber' });
+    if (perms.settingsTheme) out.push({ label: 'Tema & Musik', tone: 'amber' });
+    if (perms.settingsSchedule) out.push({ label: 'Jadwal Acara', tone: 'amber' });
+  }
+  if (perms.settingsDatabase) out.push({ label: 'Database & Export', tone: 'stone' });
+  if (out.length === 0) {
+    out.push({ label: 'Ringkasan Saja (Belum Ada Menu)', tone: 'stone' });
   }
   return out;
 }

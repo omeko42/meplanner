@@ -212,21 +212,63 @@ export const SessionRbacModal: React.FC<SessionRbacModalProps> = ({
               </div>
               <div className="py-2 flex items-center justify-between">
                 <span className="text-stone-700">
-                  Desain Tema, Musik &amp; Konten Undangan
+                  Konten Undangan (Profil, Galeri &amp; Amplop)
                 </span>
                 <span
                   className={`font-bold px-2 py-0.5 rounded-md ${
-                    perms.invitationSettings
+                    perms.settingsContent
                       ? 'bg-emerald-50 text-emerald-700'
                       : 'bg-stone-100 text-stone-400'
                   }`}
                 >
-                  {perms.invitationSettings ? 'Diizinkan' : 'Terkunci'}
+                  {perms.settingsContent ? 'Dicentang (Aktif)' : 'Terkunci'}
                 </span>
               </div>
               <div className="py-2 flex items-center justify-between">
                 <span className="text-stone-700">
-                  Kelola Tim &amp; Admin Ruang Kerja Klien (IT)
+                  Tema, Latar Foto/Video &amp; Musik
+                </span>
+                <span
+                  className={`font-bold px-2 py-0.5 rounded-md ${
+                    perms.settingsTheme
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : 'bg-stone-100 text-stone-400'
+                  }`}
+                >
+                  {perms.settingsTheme ? 'Dicentang (Aktif)' : 'Terkunci'}
+                </span>
+              </div>
+              <div className="py-2 flex items-center justify-between">
+                <span className="text-stone-700">
+                  Jadwal Acara, Maps &amp; Countdown
+                </span>
+                <span
+                  className={`font-bold px-2 py-0.5 rounded-md ${
+                    perms.settingsSchedule
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : 'bg-stone-100 text-stone-400'
+                  }`}
+                >
+                  {perms.settingsSchedule ? 'Dicentang (Aktif)' : 'Terkunci'}
+                </span>
+              </div>
+              <div className="py-2 flex items-center justify-between">
+                <span className="text-stone-700">
+                  Database, Cloud Sync &amp; Export
+                </span>
+                <span
+                  className={`font-bold px-2 py-0.5 rounded-md ${
+                    perms.settingsDatabase
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : 'bg-stone-100 text-stone-400'
+                  }`}
+                >
+                  {perms.settingsDatabase ? 'Dicentang (Aktif)' : 'Terkunci'}
+                </span>
+              </div>
+              <div className="py-2 flex items-center justify-between">
+                <span className="text-stone-700">
+                  Kelola Akun Tim &amp; Akses Panitia (Klien Ini)
                 </span>
                 <span
                   className={`font-bold px-2 py-0.5 rounded-md ${
@@ -239,7 +281,7 @@ export const SessionRbacModal: React.FC<SessionRbacModalProps> = ({
                     ? isPanitia
                       ? 'Delegasi Klien Ini Saja'
                       : 'Pemegang Key Utama'
-                    : 'Dibatasi'}
+                    : 'Terkunci'}
                 </span>
               </div>
             </div>

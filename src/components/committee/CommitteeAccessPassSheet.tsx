@@ -183,9 +183,7 @@ export const CommitteeAccessPassSheet: React.FC<CommitteeAccessPassSheetProps> =
                 Akun Login Tim &amp; Izin Per-Modul (Username / Email Google + Password/PIN)
               </p>
               <p className="text-[11px] text-stone-600 mt-0.5 leading-relaxed">
-                Daftarkan akun khusus untuk <strong>Bendahara</strong> (Anggaran),{' '}
-                <strong>Tim Daftar Tamu</strong>, <strong>Penerima Tamu QR</strong>, atau{' '}
-                <strong>Admin IT Klien</strong> — izin modul bisa dicentang satu per satu tanpa mengganggu Pemegang Key Utama.
+                Buat peran custom bebas sesuai kebutuhan acara Anda, lalu centang langsung menu apa saja yang boleh dibuka tiap panitia (Checklist, Anggaran, Tamu, Ruang Panitia, Tema/Musik, Jadwal, atau Delegasi Kelola Tim).
               </p>
             </div>
           </div>

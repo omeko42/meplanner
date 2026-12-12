@@ -88,12 +88,8 @@ export function formatHumanAccountRole(
     'Acara Utama'
   );
 
-  const isPlannerOrEo =
-    user.role === 'PANITIA' ||
-    /\b(panitia|wo|eo|planner|organizer)\b/i.test(subRole);
-
-  if (isPlannerOrEo) {
-    return `EO / Panitia: ${eventLabel} — ${subRole}`;
+  if (user.role === 'PANITIA') {
+    return `${subRole} • ${eventLabel}`;
   }
 
   return `Klien: ${eventLabel} — ${subRole}`;
