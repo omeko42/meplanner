@@ -7636,7 +7636,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       setActiveTab(tab.id);
                     }
                   }}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap truncate transition-all ${
+                  className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
                     active
                       ? `${activeManagerTheme.bannerGrad} text-white shadow-xs`
                       : `text-stone-600 ${activeManagerTheme.inactiveTabHover}`
@@ -7657,7 +7657,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   ) : (
                     <Icon className="w-4 h-4 shrink-0" />
                   )}
-                  <span className="truncate">{tab.label}</span>
+                  <span>{tab.label}</span>
                   {tab.badge && (
                     <span
                       className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold ${
@@ -11018,6 +11018,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               isOwnerAdmin={!isPanitia}
               canEdit={true}
               canUpload={true}
+              suppressInlineNotice={true}
               settingsForTemplate={settingsForm}
               vendorContacts={committeeVendorContacts}
               siteOrigin={

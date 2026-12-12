@@ -5,6 +5,8 @@ import Link from 'next/link';
 import {
   AlertCircle,
   ArrowRight,
+  Eye,
+  EyeOff,
   KeyRound,
   Loader2,
   LogOut,
@@ -46,6 +48,7 @@ export const CommitteePortalClient: React.FC<CommitteePortalClientProps> = ({
   const [tokenInput, setTokenInput] = useState<string>(initialToken.trim());
   const [activeToken, setActiveToken] = useState<string>(initialToken.trim());
   const [pinInput, setPinInput] = useState<string>('');
+  const [showPin, setShowPin] = useState<boolean>(false);
   const [actorNameInput, setActorNameInput] = useState<string>('');
 
   const [isCheckingMeta, setIsCheckingMeta] = useState<boolean>(Boolean(initialToken.trim()));
@@ -339,6 +342,7 @@ export const CommitteePortalClient: React.FC<CommitteePortalClientProps> = ({
                 </div>
                 <div className="text-[11px] text-stone-500 truncate">
                   {workspace.eventLabel}
+                  <span className="sm:hidden"> • {workspace.actorName}</span>
                 </div>
               </div>
             </div>
@@ -479,7 +483,7 @@ export const CommitteePortalClient: React.FC<CommitteePortalClientProps> = ({
               <div className="relative">
                 <KeyRound className="w-4 h-4 text-[#C5A059] absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
-                  type="password"
+                  type={showPin ? 'text' : 'password'}
                   inputMode="text"
                   autoComplete="one-time-code"
                   required
@@ -487,8 +491,20 @@ export const CommitteePortalClient: React.FC<CommitteePortalClientProps> = ({
                   value={pinInput}
                   onChange={(e) => setPinInput(e.target.value.replace(/\s+/g, ''))}
                   placeholder="Ketik 4–8 digit PIN"
-                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-stone-200 focus:border-[#C5A059] focus:outline-none text-base font-mono font-extrabold tracking-[0.25em] text-[#1C1610]"
+                  className="w-full pl-10 pr-10 py-3 rounded-xl border border-stone-200 focus:border-[#C5A059] focus:outline-none text-base font-mono font-extrabold tracking-[0.22em] placeholder:tracking-normal placeholder:font-sans placeholder:font-normal placeholder:text-sm text-[#1C1610]"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPin((v) => !v)}
+                  aria-label={showPin ? 'Sembunyikan PIN' : 'Tampilkan PIN'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700 cursor-pointer"
+                >
+                  {showPin ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
+                </button>
               </div>
             </div>
 
@@ -520,9 +536,9 @@ export const CommitteePortalClient: React.FC<CommitteePortalClientProps> = ({
         )}
 
         <div className="pt-3 border-t border-stone-100 flex flex-col items-center gap-2 text-center">
-          <div className="inline-flex items-center gap-1.5 text-[11px] text-stone-500">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Akses terlindungi PIN • Data anggaran & amplop tidak ditampilkan</span>
+          <div className="inline-flex items-center justify-center gap-1.5 text-[11px] text-stone-500">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            <span>Akses PIN aman • Anggaran &amp; amplop tersembunyi</span>
           </div>
           <Link
             href="/login"

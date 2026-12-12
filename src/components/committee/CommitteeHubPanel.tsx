@@ -104,6 +104,8 @@ interface CommitteeHubPanelProps {
   onUploadImage: (file: File) => Promise<string>;
   /** Optional refresh button callback (used in standalone /panitia portal). */
   onRefresh?: () => Promise<void> | void;
+  /** Suppress inline green status banner when host page already renders global toast notifications. */
+  suppressInlineNotice?: boolean;
   isSaving?: boolean;
   isRefreshing?: boolean;
 }
@@ -215,6 +217,7 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
   onQuickAckAnnouncement,
   onUploadImage,
   onRefresh,
+  suppressInlineNotice = false,
   isSaving = false,
   isRefreshing = false,
 }) => {
@@ -276,6 +279,7 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
     hub.venueAssets[0]?.id || ''
   );
   const [pinModeActive, setPinModeActive] = useState(false);
+  const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
   const [pinColorDraft, setPinColorDraft] = useState<NonNullable<VenueMapPin['color']>>('gold');
   const [pendingPinCoord, setPendingPinCoord] = useState<{ x: number; y: number } | null>(null);
   const [pendingPinLabel, setPendingPinLabel] = useState('');
@@ -296,6 +300,8 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
   const [newPronRole, setNewPronRole] = useState('');
   const [newPronName, setNewPronName] = useState('');
   const [newPronNote, setNewPronNote] = useState('');
+  const [editingPronId, setEditingPronId] = useState<string | null>(null);
+  const [editingPronDraft, setEditingPronDraft] = useState<CommitteePronunciationItem | null>(null);
 
   // Discussion state
   const [commentTarget, setCommentTarget] = useState<CommitteeCommentTarget>('GENERAL');
@@ -771,6 +777,8 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
     setPendingPinCoord(null);
     setPendingPinLabel('');
     setPendingPinNote('');
+    setPinModeActive(false);
+    setSelectedPinId(nextPin.id);
     await commitHub(
       {
         ...hub,
@@ -866,7 +874,7 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                 </span>
               )}
             </div>
-            <h2 className="mt-1.5 font-serif text-xl sm:text-2xl font-bold text-[#1C1610] truncate">
+            <h2 className="mt-1.5 font-serif text-xl sm:text-2xl font-bold text-[#1C1610] leading-tight">
               Koordinasi Panitia — {eventLabel}
             </h2>
             <p className="text-xs text-stone-600 mt-0.5">
@@ -971,8 +979,8 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
           </div>
         )}
 
-        {/* LOCAL TOAST BANNER */}
-        {localNotice && (
+        {/* LOCAL TOAST BANNER (shown in standalone /panitia portal; suppressed in Admin where global toast already shows) */}
+        {!suppressInlineNotice && localNotice && (
           <div className="mt-3 px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
             <span>{localNotice}</span>
@@ -2179,11 +2187,11 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
 
               {/* Equipment Checklist for this Session */}
               <div className="pt-4 border-t border-stone-200 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-extrabold text-[#1C1610]">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-xs font-extrabold text-[#1C1610] leading-snug min-w-0">
                     Checklist Perlengkapan — {activeSession.name}
                   </h4>
-                  <span className="text-[11px] text-stone-500">
+                  <span className="shrink-0 px-2 py-0.5 rounded-full bg-stone-100 text-[11px] font-bold text-stone-600">
                     {activeSession.equipmentChecklist.filter((e) => e.checked).length}/
                     {activeSession.equipmentChecklist.length} siap
                   </span>
@@ -2521,7 +2529,7 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                             [div.id]: { ...draft, roleTitle: e.target.value },
                           }))
                         }
-                        placeholder="Peran (Koord/Anggota)"
+                        placeholder="Peran (cth: Koord)"
                         className="sm:col-span-3 px-2.5 py-1.5 rounded-lg border border-stone-200 text-xs"
                       />
                       <input
@@ -2825,7 +2833,13 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
 
                   {/* Interactive Image Canvas with Pins */}
                   <div
-                    onClick={handleImageClickForPin}
+                    onClick={(e) => {
+                      if (pinModeActive) {
+                        handleImageClickForPin(e);
+                      } else {
+                        setSelectedPinId(null);
+                      }
+                    }}
                     className={`relative w-full rounded-2xl overflow-hidden border border-stone-200 bg-stone-100 select-none ${
                       pinModeActive ? 'cursor-crosshair ring-2 ring-[#C5A059]' : ''
                     }`}
@@ -2837,26 +2851,44 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                     />
                     {(activeAsset.pins || []).map((pin, pIdx) => {
                       const col = PIN_COLOR_MAP[pin.color || 'gold'];
+                      const isPinSelected = selectedPinId === pin.id;
                       return (
-                        <div
+                        <button
                           key={pin.id}
+                          type="button"
                           style={{
                             left: `${pin.xPercent}%`,
                             top: `${pin.yPercent}%`,
                           }}
                           title={`${pin.label}${pin.note ? ` — ${pin.note}` : ''}`}
-                          className="absolute -translate-x-1/2 -translate-y-1/2 group z-10"
-                          onClick={(e) => e.stopPropagation()}
+                          className="absolute -translate-x-1/2 -translate-y-1/2 group z-10 cursor-pointer focus:outline-none"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedPinId((prev) => (prev === pin.id ? null : pin.id));
+                          }}
                         >
                           <div
-                            className={`w-6 h-6 rounded-full ${col.bg} text-white text-[11px] font-extrabold flex items-center justify-center shadow-md ring-2 ${col.ring}`}
+                            className={`w-6 h-6 rounded-full ${col.bg} text-white text-[11px] font-extrabold flex items-center justify-center shadow-md ring-2 ${col.ring} ${
+                              isPinSelected ? 'scale-115 ring-[#1C1610]' : ''
+                            }`}
                           >
                             {pIdx + 1}
                           </div>
-                          <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute left-1/2 -translate-x-1/2 bottom-full mb-1.5 px-2.5 py-1 rounded-lg bg-stone-950/90 text-white text-[11px] font-bold whitespace-nowrap shadow-lg">
-                            {pin.label}
+                          <div
+                            className={`pointer-events-none transition-opacity absolute left-1/2 -translate-x-1/2 bottom-full mb-1.5 px-2.5 py-1 rounded-lg bg-stone-950/92 text-white text-[11px] font-bold whitespace-nowrap shadow-lg ${
+                              isPinSelected
+                                ? 'opacity-100'
+                                : 'opacity-0 group-hover:opacity-100'
+                            }`}
+                          >
+                            <div>{pin.label}</div>
+                            {pin.note && isPinSelected && (
+                              <div className="text-[10px] font-normal text-stone-300">
+                                {pin.note}
+                              </div>
+                            )}
                           </div>
-                        </div>
+                        </button>
                       );
                     })}
                     {pendingPinCoord && (
@@ -3126,7 +3158,10 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                     <button
                       key={scr.id}
                       type="button"
-                      onClick={() => setActiveScriptId(scr.id)}
+                      onClick={async () => {
+                        if (scriptDirty) await flushScriptDraft();
+                        setActiveScriptId(scr.id);
+                      }}
                       className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer ${
                         active
                           ? 'bg-[#1C1610] text-white'
@@ -3164,7 +3199,12 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                   {canEdit && (
                     <button
                       type="button"
-                      onClick={() => setScriptPreviewMode((v) => !v)}
+                      onClick={async () => {
+                        if (!scriptPreviewMode && scriptDirty) {
+                          await flushScriptDraft();
+                        }
+                        setScriptPreviewMode((v) => !v);
+                      }}
                       className="px-3 py-1.5 rounded-xl bg-[#FAF6EE] border border-[#D4AF37]/45 text-[#8B6914] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                     >
                       {scriptPreviewMode ? (
@@ -3239,17 +3279,22 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
               <div className="space-y-3 pt-1">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-stone-100">
                   <div className="flex items-center gap-2 flex-1 min-w-0">
-                    <input
-                      type="text"
-                      disabled={!canEdit}
-                      value={scriptDraftTitle}
-                      onChange={(e) => {
-                        setScriptDraftTitle(e.target.value);
-                        setScriptDirty(true);
-                      }}
-                      onBlur={() => void flushScriptDraft()}
-                      className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-sm font-extrabold text-[#1C1610] disabled:opacity-80"
-                    />
+                    {scriptPreviewMode || !canEdit ? (
+                      <h3 className="font-serif text-base sm:text-lg font-bold text-[#1C1610] leading-snug">
+                        {scriptDraftTitle || activeScript.title}
+                      </h3>
+                    ) : (
+                      <input
+                        type="text"
+                        value={scriptDraftTitle}
+                        onChange={(e) => {
+                          setScriptDraftTitle(e.target.value);
+                          setScriptDirty(true);
+                        }}
+                        onBlur={() => void flushScriptDraft()}
+                        className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-sm font-extrabold text-[#1C1610]"
+                      />
+                    )}
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <span className="text-[11px] font-semibold text-stone-500">Status:</span>
@@ -3362,38 +3407,121 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
               </p>
             </div>
             <div className="space-y-2">
-              {hub.pronunciations.map((p) => (
-                <div
-                  key={p.id}
-                  className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-2xl bg-[#FAF6EE]/60 border border-stone-200/80"
-                >
-                  <div className="sm:col-span-3 text-xs font-extrabold text-[#8B6914]">
-                    {p.roleLabel}
-                  </div>
-                  <div className="sm:col-span-4 text-xs font-bold text-[#1C1610]">
-                    {p.fullNameAndTitle}
-                  </div>
-                  <div className="sm:col-span-4 text-xs text-stone-600">
-                    {p.pronunciationNote || '-'}
-                  </div>
-                  {canEdit && (
-                    <div className="sm:col-span-1 flex justify-end">
+              {hub.pronunciations.map((p) => {
+                const isEditingPron = editingPronId === p.id && editingPronDraft;
+                return isEditingPron && canEdit ? (
+                  <div
+                    key={p.id}
+                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-2xl bg-[#FAF6EE] border border-[#C5A059]/60"
+                  >
+                    <input
+                      type="text"
+                      value={editingPronDraft.roleLabel}
+                      onChange={(e) =>
+                        setEditingPronDraft((d) =>
+                          d ? { ...d, roleLabel: e.target.value } : d
+                        )
+                      }
+                      className="sm:col-span-3 px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-xs font-bold"
+                    />
+                    <input
+                      type="text"
+                      value={editingPronDraft.fullNameAndTitle}
+                      onChange={(e) =>
+                        setEditingPronDraft((d) =>
+                          d ? { ...d, fullNameAndTitle: e.target.value } : d
+                        )
+                      }
+                      className="sm:col-span-4 px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={editingPronDraft.pronunciationNote || ''}
+                      onChange={(e) =>
+                        setEditingPronDraft((d) =>
+                          d ? { ...d, pronunciationNote: e.target.value } : d
+                        )
+                      }
+                      className="sm:col-span-3 px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-xs"
+                    />
+                    <div className="sm:col-span-2 flex items-center justify-end gap-1.5">
                       <button
                         type="button"
-                        onClick={() =>
-                          void commitHub({
-                            ...hub,
-                            pronunciations: hub.pronunciations.filter((x) => x.id !== p.id),
-                          })
-                        }
-                        className="text-stone-400 hover:text-rose-600 cursor-pointer"
+                        onClick={() => {
+                          setEditingPronId(null);
+                          setEditingPronDraft(null);
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-stone-600 text-[11px] font-bold cursor-pointer"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        Batal
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const saved = editingPronDraft;
+                          setEditingPronId(null);
+                          setEditingPronDraft(null);
+                          void commitHub(
+                            {
+                              ...hub,
+                              pronunciations: hub.pronunciations.map((x) =>
+                                x.id === p.id ? saved : x
+                              ),
+                            },
+                            'Daftar nama & gelar diperbarui.'
+                          );
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#1C1610] text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        Simpan
                       </button>
                     </div>
-                  )}
-                </div>
-              ))}
+                  </div>
+                ) : (
+                  <div
+                    key={p.id}
+                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-2xl bg-[#FAF6EE]/60 border border-stone-200/80"
+                  >
+                    <div className="sm:col-span-3 text-xs font-extrabold text-[#8B6914]">
+                      {p.roleLabel}
+                    </div>
+                    <div className="sm:col-span-4 text-xs font-bold text-[#1C1610]">
+                      {p.fullNameAndTitle}
+                    </div>
+                    <div className="sm:col-span-4 text-xs text-stone-600">
+                      {p.pronunciationNote || '-'}
+                    </div>
+                    {canEdit && (
+                      <div className="sm:col-span-1 flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingPronId(p.id);
+                            setEditingPronDraft({ ...p });
+                          }}
+                          className="p-1 text-stone-400 hover:text-[#8B6914] cursor-pointer"
+                          title="Edit nama & gelar"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void commitHub({
+                              ...hub,
+                              pronunciations: hub.pronunciations.filter((x) => x.id !== p.id),
+                            })
+                          }
+                          className="p-1 text-stone-400 hover:text-rose-600 cursor-pointer"
+                          title="Hapus baris"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
             {canEdit && (
