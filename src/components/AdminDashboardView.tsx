@@ -73,6 +73,7 @@ import {
   Mail,
   Radio,
   Star,
+  ClipboardList,
 } from 'lucide-react';
 import { WeddingRingsIcon } from '@/components/WeddingRingsIcon';
 import { InfoTooltip } from '@/components/InfoTooltip';
@@ -83,6 +84,11 @@ import { PlannerAnalyticsCharts } from '@/components/charts/PlannerAnalyticsChar
 import { SessionRbacModal } from '@/components/admin/SessionRbacModal';
 import { SuperadminClientDirectory } from '@/components/admin/SuperadminClientDirectory';
 import { WorkspaceSwitcherPopover } from '@/components/admin/WorkspaceSwitcherPopover';
+import { CommitteeHubPanel } from '@/components/committee/CommitteeHubPanel';
+import {
+  buildCoupleOrEventLabel,
+  ensureCommitteeHubConfig,
+} from '@/lib/committeeHub';
 import { FilterPopover } from '@/components/ui/FilterPopover';
 import {
   exportBudgetToExcel,
@@ -259,6 +265,7 @@ export type AdminModuleTab =
   | 'checklist'
   | 'budget'
   | 'guests'
+  | 'committee'
   | 'settings'
   | 'superadmin';
 
@@ -3394,6 +3401,52 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       ),
     [activeWorkspaceClientId, settingsForm]
   );
+
+  const effectiveCommitteeHub = useMemo(
+    () =>
+      ensureCommitteeHubConfig(
+        settingsForm.committeeHub || state.settings.committeeHub,
+        settingsForm
+      ),
+    [settingsForm, state.settings.committeeHub]
+  );
+
+  const committeeVendorContacts = useMemo(
+    () =>
+      (state.budgetItems || [])
+        .filter((b) => b && (b.vendorName?.trim() || b.vendorContact?.trim()))
+        .map((b) => ({
+          id: b.id,
+          category: b.category || 'Vendor',
+          itemName: b.itemName || '',
+          vendorName: (b.vendorName || b.itemName || '').trim(),
+          vendorContact: (b.vendorContact || '').trim(),
+        })),
+    [state.budgetItems]
+  );
+
+  const committeeInitWorkspaceRef = useRef<string>('');
+  useEffect(() => {
+    const wsKey = activeWorkspaceClientId || 'client-utama';
+    if (
+      activeTab === 'committee' &&
+      !settingsForm.committeeHub &&
+      !state.settings.committeeHub &&
+      committeeInitWorkspaceRef.current !== wsKey
+    ) {
+      committeeInitWorkspaceRef.current = wsKey;
+      void commitImmediateSettings({
+        ...settingsForm,
+        committeeHub: effectiveCommitteeHub,
+      });
+    }
+  }, [
+    activeTab,
+    activeWorkspaceClientId,
+    settingsForm,
+    state.settings.committeeHub,
+    effectiveCommitteeHub,
+  ]);
 
   const isGlobalShareActive = useMemo(
     () => isWorkspaceGlobalShareEnabled(settingsForm),
@@ -7504,6 +7557,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 badge: `${metrics.totalGuests} (${metrics.totalPaxQuota} Pax)`,
               },
               {
+                id: 'committee' as AdminModuleTab,
+                label: 'Panitia',
+                title: 'Ruang Kolaborasi Panitia: Rundown, Susunan Panitia, Denah Gedung, Skrip MC & Akses PIN',
+                icon: ClipboardList,
+                badge: `${effectiveCommitteeHub.rundowns.length} Sesi`,
+              },
+              {
                 id: 'settings' as AdminModuleTab,
                 key: 'settings',
                 label: 'Pengaturan',
@@ -10943,6 +11003,62 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 )}
               </div>
             )}
+          </div>
+        )}
+
+        {/* =====================================================================
+            MODUL 4B: RUANG KOLABORASI PANITIA (RUNDOWN, SUSUNAN, DENAH, SKRIP MC & PIN)
+           ===================================================================== */}
+        {activeTab === 'committee' && (
+          <div className="w-full space-y-4">
+            <CommitteeHubPanel
+              hub={effectiveCommitteeHub}
+              eventLabel={buildCoupleOrEventLabel(settingsForm)}
+              actorName={adminUser.nama || adminUser.username || 'Pemilik Acara'}
+              isOwnerAdmin={!isPanitia}
+              canEdit={true}
+              canUpload={true}
+              settingsForTemplate={settingsForm}
+              vendorContacts={committeeVendorContacts}
+              siteOrigin={
+                typeof window !== 'undefined' && window.location.origin
+                  ? window.location.origin
+                  : 'https://meplan.biz.id'
+              }
+              onSaveHub={async (nextHub, toastMessage) => {
+                await commitImmediateSettings({
+                  ...settingsForm,
+                  committeeHub: nextHub,
+                });
+                appendAuditLog({
+                  actor: adminUser.nama || adminUser.username || 'Admin',
+                  module: 'RUANG_PANITIA',
+                  action: 'SIMPAN',
+                  status: 'SUCCESS',
+                  summary: toastMessage || 'Pembaruan Ruang Panitia disimpan ke cloud.',
+                });
+                if (toastMessage) {
+                  showToast(toastMessage);
+                }
+              }}
+              onUploadImage={async (file: File) => {
+                const formData = new FormData();
+                formData.append('file', file);
+                const res = await fetch('/api/committee/upload', {
+                  method: 'POST',
+                  body: formData,
+                });
+                const json = (await res.json().catch(() => ({}))) as {
+                  success?: boolean;
+                  publicUrl?: string;
+                  error?: string;
+                };
+                if (!res.ok || !json.success || !json.publicUrl) {
+                  throw new Error(json.error || 'Gagal mengunggah gambar denah/venue.');
+                }
+                return json.publicUrl;
+              }}
+            />
           </div>
         )}
 
@@ -31712,8 +31828,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       >
         <div
           className={`grid ${
-            isPanitia ? 'grid-cols-4' : isSuperadmin ? 'grid-cols-6' : 'grid-cols-5'
-          } gap-1 items-stretch`}
+            isPanitia ? 'grid-cols-5' : isSuperadmin ? 'grid-cols-7' : 'grid-cols-6'
+          } gap-0.5 items-stretch`}
         >
           {[
             {
@@ -31743,6 +31859,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               label: 'Tamu',
               title: 'Buku Tamu, Kirim Undangan WhatsApp & Konfirmasi RSVP',
               icon: Users,
+            },
+            {
+              id: 'committee' as AdminModuleTab,
+              label: 'Panitia',
+              title: 'Ruang Panitia: Rundown, Susunan Panitia, Denah & Naskah MC',
+              icon: ClipboardList,
             },
             {
               id: 'settings' as AdminModuleTab,

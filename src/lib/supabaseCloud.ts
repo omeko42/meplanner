@@ -897,6 +897,21 @@ export function mergeFullDatabaseMultiDevice(
       }
     }
 
+    // Merge committeeHub by latest updatedAt so multi-device edits from /panitia/[token] and Admin never overwrite newer changes
+    if (nextSettings.committeeHub || cs.committeeHub) {
+      const localHub = nextSettings.committeeHub;
+      const cloudHub = cs.committeeHub;
+      if (!localHub && cloudHub) {
+        nextSettings.committeeHub = cloudHub;
+      } else if (localHub && cloudHub) {
+        const localTs = Date.parse(localHub.updatedAt || '') || 0;
+        const cloudTs = Date.parse(cloudHub.updatedAt || '') || 0;
+        if (cloudTs > localTs) {
+          nextSettings.committeeHub = cloudHub;
+        }
+      }
+    }
+
     // Merge clientGroups by id
     if (
       Array.isArray(nextSettings.clientGroups) ||
@@ -952,12 +967,21 @@ export function mergeFullDatabaseMultiDevice(
         const lws = localWsMap[cid];
         const cws = cloudWsMap[cid];
         if (lws && cws) {
+          const localWsHub = lws.settings?.committeeHub;
+          const cloudWsHub = cws.settings?.committeeHub;
+          let mergedWsHub = localWsHub || cloudWsHub;
+          if (localWsHub && cloudWsHub) {
+            const lTs = Date.parse(localWsHub.updatedAt || '') || 0;
+            const cTs = Date.parse(cloudWsHub.updatedAt || '') || 0;
+            mergedWsHub = cTs > lTs ? cloudWsHub : localWsHub;
+          }
           mergedWorkspaces[cid] = {
             ...cws,
             ...lws,
             settings: {
               ...(cws.settings || {}),
               ...(lws.settings || {}),
+              ...(mergedWsHub ? { committeeHub: mergedWsHub } : {}),
             },
             guests: mergeGuestsMultiDevice(
               lws.guests || [],

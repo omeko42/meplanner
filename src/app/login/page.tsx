@@ -514,9 +514,17 @@ export default function LoginPage() {
               }}
             />
 
-            <div className="pt-2 flex items-center justify-center gap-1.5 text-[11px] text-stone-500">
-              <Sparkles className="w-3.5 h-3.5 text-[#C5A059]" />
-              <span>Sesi Anda aman dan terenkripsi</span>
+            <div className="pt-2 flex flex-col items-center justify-center gap-2 text-[11px] text-stone-500">
+              <div className="flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[#C5A059]" />
+                <span>Sesi Anda aman dan terenkripsi</span>
+              </div>
+              <Link
+                href="/panitia"
+                className="text-xs font-bold text-[#8B6914] hover:underline"
+              >
+                Punya Link / PIN Panitia? Masuk Ruang Panitia →
+              </Link>
             </div>
             </>
             )}

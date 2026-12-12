@@ -15,6 +15,7 @@ import {
   GiftTransactionChannel,
   GiftTransactionStatus,
   CommercialPaymentTransaction,
+  CommitteeHubConfig,
   EnterpriseInquiryRecord,
 } from '@/types';
 import {
@@ -2321,5 +2322,32 @@ export const serverStore = {
       persistStore(store, true, false);
     }
     return { purged: false };
+  },
+
+  updateCommitteeHubForWorkspace: (
+    clientId: string,
+    nextHub: CommitteeHubConfig
+  ): CommitteeHubConfig | null => {
+    const store = getStore();
+    const cleanId = (clientId || 'client-utama').trim();
+    const stamped: CommitteeHubConfig = {
+      ...nextHub,
+      updatedAt: new Date().toISOString(),
+    };
+    if (cleanId === 'client-utama') {
+      store.settings.committeeHub = stamped;
+      store.settings.updatedAt = stamped.updatedAt || store.settings.updatedAt;
+      persistStore(store, true, false);
+      return stamped;
+    }
+    const targetWs = store.settings.clientWorkspaces?.[cleanId];
+    if (!targetWs) return null;
+    targetWs.settings = {
+      ...(targetWs.settings || {}),
+      committeeHub: stamped,
+      updatedAt: stamped.updatedAt || targetWs.settings?.updatedAt || new Date().toISOString(),
+    };
+    persistStore(store, true, false);
+    return stamped;
   },
 };

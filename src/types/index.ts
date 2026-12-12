@@ -680,6 +680,9 @@ export interface WeddingSettings {
     budgets?: string[];
   };
 
+  // Ruang Panitia (Committee Collaboration Hub — isolated from public invitation!)
+  committeeHub?: CommitteeHubConfig;
+
   updatedAt: string;
   updatedBy: string;
 }
@@ -858,6 +861,162 @@ export type AdminRole =
  * Server-side code that genuinely handles credentials uses
  * `AdminUserWithCredentials` below.
  */
+export type CommitteeRundownStatus = 'BELUM' | 'BERJALAN' | 'SELESAI';
+export type CommitteeScriptStatus = 'DRAFT' | 'REVIEW' | 'FINAL';
+export type CommitteeAssetCategory =
+  | 'DENAH'
+  | 'BAGAN_PANITIA'
+  | 'FOTO_VENUE'
+  | 'LAINNYA';
+export type CommitteeCommentTarget =
+  | 'RUNDOWN'
+  | 'SCRIPT'
+  | 'VENUE'
+  | 'DIVISION'
+  | 'GENERAL';
+
+export interface CommitteeAccessConfig {
+  enabled: boolean;
+  shareToken: string; // 12-char Base62 CSPRNG short token for /panitia/<token>
+  pinCode: string; // 4-6 digit PIN code (fast to type on mobile)
+  allowPanitiaEdit: boolean; // allow PIN-authenticated panitia to edit rundown/divisions/scripts/notes
+  allowPanitiaUpload: boolean; // allow PIN-authenticated panitia to upload venue maps & photos
+  updatedAt?: string;
+}
+
+export interface CommitteeRundownItem {
+  id: string;
+  startTime: string; // HH:mm
+  endTime: string; // HH:mm
+  title: string;
+  pic: string;
+  location?: string;
+  notes?: string;
+  status: CommitteeRundownStatus;
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
+export interface CommitteeEquipmentItem {
+  id: string;
+  label: string;
+  pic?: string;
+  checked: boolean;
+}
+
+export interface CommitteeRundownSession {
+  id: string;
+  name: string;
+  dateLabel?: string;
+  venueLabel?: string;
+  items: CommitteeRundownItem[];
+  equipmentChecklist: CommitteeEquipmentItem[];
+}
+
+export interface CommitteeMember {
+  id: string;
+  name: string;
+  phone?: string;
+  roleTitle?: string;
+  notes?: string;
+}
+
+export interface CommitteeDivision {
+  id: string;
+  name: string;
+  jobdesk: string;
+  members: CommitteeMember[];
+}
+
+export interface VenueMapPin {
+  id: string;
+  xPercent: number; // 0..100
+  yPercent: number; // 0..100
+  label: string;
+  note?: string;
+  color?: 'gold' | 'emerald' | 'sky' | 'rose' | 'violet';
+}
+
+export interface CommitteeVenueAsset {
+  id: string;
+  title: string;
+  category: CommitteeAssetCategory;
+  imageUrl: string;
+  description?: string;
+  pins?: VenueMapPin[];
+  zoneChecklist?: Array<{ id: string; label: string; checked: boolean }>;
+  uploadedBy?: string;
+  uploadedAt?: string;
+}
+
+export interface CommitteeScriptDoc {
+  id: string;
+  title: string;
+  sessionLabel?: string;
+  status: CommitteeScriptStatus;
+  content: string;
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
+export interface CommitteePronunciationItem {
+  id: string;
+  roleLabel: string;
+  fullNameAndTitle: string;
+  pronunciationNote?: string;
+}
+
+export interface CommitteeAnnouncement {
+  id: string;
+  title: string;
+  body: string;
+  pinned?: boolean;
+  author: string;
+  createdAt: string;
+  ackBy?: string[];
+}
+
+export interface CommitteeMeetingActionItem {
+  id: string;
+  task: string;
+  pic: string;
+  dueDate?: string;
+  done: boolean;
+}
+
+export interface CommitteeMeetingNote {
+  id: string;
+  dateLabel: string;
+  summary: string;
+  actionItems: CommitteeMeetingActionItem[];
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
+export interface CommitteeComment {
+  id: string;
+  targetType: CommitteeCommentTarget;
+  targetId?: string;
+  author: string;
+  message: string;
+  status?: 'OPEN' | 'RESOLVED';
+  createdAt: string;
+}
+
+export interface CommitteeHubConfig {
+  access: CommitteeAccessConfig;
+  rundowns: CommitteeRundownSession[];
+  divisions: CommitteeDivision[];
+  venueAssets: CommitteeVenueAsset[];
+  scripts: CommitteeScriptDoc[];
+  pronunciations: CommitteePronunciationItem[];
+  announcements: CommitteeAnnouncement[];
+  meetingNotes: CommitteeMeetingNote[];
+  comments: CommitteeComment[];
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
 export interface AdminUser {
   id: string;
   username: string;
@@ -901,6 +1060,7 @@ export interface AuditLogEntry {
     | 'AMPLOP_DIGITAL'
     | 'KEAMANAN_AKUN'
     | 'AKUN_PANITIA'
+    | 'RUANG_PANITIA'
     | 'GOOGLE_SHEETS'
     | 'BACKUP_JSON'
     | 'KONFIRMASI_AKSI'

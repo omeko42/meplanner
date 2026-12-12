@@ -45,6 +45,7 @@ const RESERVED_APP_ROUTES = new Set([
   'terms',
   'admin',
   'auth',
+  'panitia',
   'google-oauth-popup',
   'manifest.webmanifest',
 ]);

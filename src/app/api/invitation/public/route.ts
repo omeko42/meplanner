@@ -81,6 +81,7 @@ function sanitizePublicSettings(settings: WeddingSettings): WeddingSettings {
   delete safe.autoArchiveConfig;
   delete safe.archiveExportedToEmail;
   delete safe.globalShareToken;
+  delete safe.committeeHub;
   safe.googleSheetId = '';
   return safe;
 }
