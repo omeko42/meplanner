@@ -3,70 +3,175 @@ import { serverStore } from '@/lib/serverStore';
 import { verifyAdminRequest } from '@/lib/auth';
 import { apiError, rateLimitByIp, rejectDisallowedOrigin } from '@/lib/apiGuard';
 import {
+  ALL_COMMITTEE_SCOPES,
+  buildCoupleOrEventLabel,
   ensureCommitteeHubConfig,
   isValidCommitteeToken,
-  makeCommitteeId,
 } from '@/lib/committeeHub';
+import { decryptCommitteePin, encryptCommitteePin } from '@/lib/committeeCrypto';
 import {
   findWorkspaceByCommitteeToken,
+  getCommitteePresence,
   isCommitteeSessionValidForWorkspace,
   readCommitteeSession,
+  sanitizeCommitteeVendorContacts,
   sanitizeHubForPanitia,
+  touchCommitteePresence,
 } from '@/lib/committeeSession';
-import { decryptCommitteePin, encryptCommitteePin } from '@/lib/committeeCrypto';
-import type { CommitteeCommentTarget, CommitteeHubConfig } from '@/types';
+import {
+  applyAtomicCommitteeOp,
+  CommitteeAtomicOp,
+} from '@/lib/committeeOps';
+import type {
+  CommitteeHubConfig,
+  CommitteePermissionScope,
+  WeddingSettings,
+} from '@/types';
 
 export const dynamic = 'force-dynamic';
 
-const ALLOWED_COMMENT_TARGETS = new Set<CommitteeCommentTarget>([
-  'RUNDOWN',
-  'SCRIPT',
-  'VENUE',
-  'DIVISION',
-  'GENERAL',
-]);
-
-async function resolveAuthorizedContext(req: NextRequest, rawToken: string) {
-  const token = String(rawToken || '').trim();
-  if (!isValidCommitteeToken(token)) return null;
-
-  const state = await serverStore.reconcileWithSupabase();
-  const ws = findWorkspaceByCommitteeToken(state, token);
-  if (!ws) return null;
-
-  const adminSession = verifyAdminRequest(req);
-  const isAdmin = Boolean(
-    adminSession &&
-      (adminSession.role === 'SUPERADMIN' ||
-        (adminSession.clientId || 'client-utama') === ws.clientId)
-  );
-  const pinSession = readCommitteeSession(req);
-  const isPinValid = isCommitteeSessionValidForWorkspace(pinSession, ws);
-
-  if (!isAdmin && !isPinValid) return null;
-
-  const actorName = isAdmin
-    ? adminSession?.nama || adminSession?.username || 'Pemilik Acara'
-    : pinSession?.actorName || 'Panitia';
-
+function projectHubForOwner(hub: CommitteeHubConfig): CommitteeHubConfig {
   return {
-    ws,
-    isAdmin,
-    actorName,
-    canEdit: isAdmin || ws.hub.access.allowPanitiaEdit,
-    canUpload: isAdmin || ws.hub.access.allowPanitiaUpload,
+    ...hub,
+    access: {
+      ...hub.access,
+      pinCode: decryptCommitteePin(hub.access.pinCode),
+    },
+    accessPasses: (hub.accessPasses || []).map((p) => ({
+      ...p,
+      pinCode: decryptCommitteePin(p.pinCode),
+    })),
   };
 }
 
+function encryptAllHubPins(
+  hub: CommitteeHubConfig,
+  fallback?: CommitteeHubConfig
+): CommitteeHubConfig {
+  const fbPassMap = new Map(
+    (fallback?.accessPasses || []).map((p) => [p.id, p.pinCode])
+  );
+  return {
+    ...hub,
+    access: {
+      ...hub.access,
+      pinCode: encryptCommitteePin(
+        hub.access.pinCode || fallback?.access?.pinCode || ''
+      ),
+    },
+    accessPasses: (hub.accessPasses || []).map((p) => ({
+      ...p,
+      pinCode: encryptCommitteePin(p.pinCode || fbPassMap.get(p.id) || ''),
+    })),
+  };
+}
+
+async function resolveAuthorizedContext(
+  req: NextRequest,
+  rawToken?: string,
+  requestedClientId?: string
+) {
+  const state = await serverStore.reconcileWithSupabase();
+  const adminSession = verifyAdminRequest(req);
+  const token = String(rawToken || '').trim();
+
+  // Path 1: Token-based access (Master Pass or Scoped Crew Pass via /panitia/[token])
+  if (isValidCommitteeToken(token)) {
+    const ws = findWorkspaceByCommitteeToken(state, token);
+    if (!ws) return null;
+
+    const isAdmin = Boolean(
+      adminSession &&
+        (adminSession.role === 'SUPERADMIN' ||
+          (adminSession.clientId || 'client-utama') === ws.clientId)
+    );
+    const isOwnerAdmin = Boolean(isAdmin && adminSession?.role !== 'PANITIA');
+    const pinSession = readCommitteeSession(req);
+    const isPinValid = isCommitteeSessionValidForWorkspace(pinSession, ws);
+
+    if (!isAdmin && !isPinValid) return null;
+
+    const actorName = isAdmin
+      ? adminSession?.nama || adminSession?.username || 'Pemilik Acara'
+      : pinSession?.actorName || 'Panitia';
+    const passLabel = isAdmin
+      ? adminSession?.jabatan || (isOwnerAdmin ? 'Pemilik Acara' : 'Akun Panitia')
+      : ws.passLabel;
+    const allowedScopes: CommitteePermissionScope[] = isAdmin
+      ? [...ALL_COMMITTEE_SCOPES]
+      : ws.allowedScopes;
+    const canUpload = isAdmin ? true : ws.canUpload;
+
+    return {
+      ws,
+      isAdmin,
+      isOwnerAdmin,
+      actorName,
+      passId: isAdmin ? 'admin' : ws.passId,
+      passLabel,
+      allowedScopes,
+      canEdit: allowedScopes.length > 0,
+      canUpload,
+    };
+  }
+
+  // Path 2: Authenticated Admin calling directly by clientId (from Admin Dashboard tab)
+  if (adminSession) {
+    const cid =
+      adminSession.role === 'SUPERADMIN'
+        ? String(requestedClientId || adminSession.clientId || 'client-utama').trim()
+        : (adminSession.clientId || 'client-utama').trim();
+    const isPrimary = cid === 'client-utama' || !state.settings.clientWorkspaces?.[cid];
+    const effectiveCid = isPrimary ? 'client-utama' : cid;
+    const settings: WeddingSettings = isPrimary
+      ? state.settings
+      : { ...state.settings, ...(state.settings.clientWorkspaces?.[effectiveCid]?.settings || {}) };
+    const budgetItems = isPrimary
+      ? state.budgetItems || []
+      : state.settings.clientWorkspaces?.[effectiveCid]?.budgetItems || [];
+    const hub = ensureCommitteeHubConfig(settings.committeeHub, settings);
+    const isOwnerAdmin = adminSession.role !== 'PANITIA';
+
+    return {
+      ws: {
+        clientId: effectiveCid,
+        eventLabel: buildCoupleOrEventLabel(settings),
+        settings,
+        hub,
+        vendorContacts: sanitizeCommitteeVendorContacts(budgetItems),
+        schedules: Array.isArray(settings.scheduleEvents) ? settings.scheduleEvents : [],
+        passId: 'admin',
+        passLabel: adminSession.jabatan || (isOwnerAdmin ? 'Pemilik Acara' : 'Akun Panitia'),
+        isMasterPass: true,
+        passEnabled: true,
+        matchedShareToken: hub.access.shareToken,
+        matchedEncryptedPin: hub.access.pinCode,
+        allowedScopes: [...ALL_COMMITTEE_SCOPES],
+        canUpload: true,
+      },
+      isAdmin: true,
+      isOwnerAdmin,
+      actorName: adminSession.nama || adminSession.username || 'Admin',
+      passId: 'admin',
+      passLabel: adminSession.jabatan || (isOwnerAdmin ? 'Pemilik Acara' : 'Akun Panitia'),
+      allowedScopes: [...ALL_COMMITTEE_SCOPES],
+      canEdit: true,
+      canUpload: true,
+    };
+  }
+
+  return null;
+}
+
 /**
- * GET /api/committee/workspace?token=<shareToken>
- * Returns the Committee Hub data + non-financial vendor directory for an
- * authenticated PIN panitia session or logged-in Admin user.
+ * GET /api/committee/workspace?token=<21-char>[&clientId=...][&tab=...]
+ * Returns the latest merged Committee Hub, active crew presence & soft locks,
+ * revision number, and scoped permissions.
  */
 export async function GET(req: NextRequest) {
   try {
     const limit = rateLimitByIp(req, 'committee:ws:get', {
-      limit: 90,
+      limit: 120,
       windowMs: 60 * 1000,
     });
     if (!limit.allowed) {
@@ -76,7 +181,11 @@ export async function GET(req: NextRequest) {
     }
 
     const rawToken = req.nextUrl.searchParams.get('token') || '';
-    const ctx = await resolveAuthorizedContext(req, rawToken);
+    const clientIdParam = req.nextUrl.searchParams.get('clientId') || '';
+    const activeTab = req.nextUrl.searchParams.get('tab') || 'overview';
+    const editingTargetKey = req.nextUrl.searchParams.get('editing') || undefined;
+
+    const ctx = await resolveAuthorizedContext(req, rawToken, clientIdParam);
     if (!ctx) {
       return apiError(
         'Sesi Ruang Panitia tidak valid atau sudah berakhir. Silakan masukkan PIN kembali.',
@@ -85,6 +194,13 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    const presence = touchCommitteePresence(ctx.ws.clientId, {
+      actorName: ctx.actorName,
+      passLabel: ctx.passLabel,
+      activeTab,
+      editingTargetKey,
+    });
+
     return NextResponse.json(
       {
         success: true,
@@ -92,19 +208,19 @@ export async function GET(req: NextRequest) {
         eventLabel: ctx.ws.eventLabel,
         actorName: ctx.actorName,
         isAdmin: ctx.isAdmin,
+        isOwnerAdmin: ctx.isOwnerAdmin,
+        passId: ctx.passId,
+        passLabel: ctx.passLabel,
+        allowedScopes: ctx.allowedScopes,
         canEdit: ctx.canEdit,
         canUpload: ctx.canUpload,
-        hub: ctx.isAdmin
-          ? {
-              ...ctx.ws.hub,
-              access: {
-                ...ctx.ws.hub.access,
-                pinCode: decryptCommitteePin(ctx.ws.hub.access.pinCode),
-              },
-            }
+        revision: ctx.ws.hub.revision || 1,
+        hub: ctx.isOwnerAdmin
+          ? projectHubForOwner(ctx.ws.hub)
           : sanitizeHubForPanitia(ctx.ws.hub),
         vendorContacts: ctx.ws.vendorContacts,
         schedules: ctx.ws.schedules,
+        presence,
       },
       { headers: { 'Cache-Control': 'no-store, max-age=0' } }
     );
@@ -118,11 +234,10 @@ export async function GET(req: NextRequest) {
 
 /**
  * POST /api/committee/workspace
- * Persists collaborative edits from PIN-authenticated panitia or Admin directly to Supabase Cloud.
- * Actions:
- *  - SAVE_HUB: replaces hub content (for PIN panitia, `hub.access` is strictly locked to existing server value!)
- *  - ADD_COMMENT: always allowed for authenticated panitia even in read-only/comment mode
- *  - ACK_ANNOUNCEMENT: marks an announcement as read by the current panitia actor
+ * Supports:
+ *  - HEARTBEAT: updates live crew online presence & soft-lock target (zero DB writes)
+ *  - OP: atomic per-item mutation merged on top of freshly-reconciled Supabase state (zero crew overwrite!)
+ *  - SAVE_HUB: Owner-Admin only (for template switching & Master/Team Pass management)
  */
 export async function POST(req: NextRequest) {
   try {
@@ -130,34 +245,32 @@ export async function POST(req: NextRequest) {
     if (originGuard) return originGuard;
 
     const limit = rateLimitByIp(req, 'committee:ws:post', {
-      limit: 45,
+      limit: 80,
       windowMs: 60 * 1000,
     });
     if (!limit.allowed) {
-      return apiError('Terlalu banyak perubahan dalam waktu singkat. Tunggu sebentar.', 429, {
+      return apiError('Terlalu banyak permintaan dalam waktu singkat. Tunggu sebentar.', 429, {
         code: 'RATE_LIMITED',
       });
     }
 
     const body = (await req.json().catch(() => null)) as {
       token?: string;
-      action?: 'SAVE_HUB' | 'ADD_COMMENT' | 'ACK_ANNOUNCEMENT';
+      clientId?: string;
+      action?: 'OP' | 'HEARTBEAT' | 'SAVE_HUB' | 'ADD_COMMENT' | 'ACK_ANNOUNCEMENT';
+      op?: CommitteeAtomicOp;
+      activeTab?: string;
+      editingTargetKey?: string;
       hub?: Partial<CommitteeHubConfig>;
-      comment?: {
-        targetType?: string;
-        targetId?: string;
-        message?: string;
-      };
+      comment?: { targetType?: string; targetId?: string; message?: string };
       announcementId?: string;
     } | null;
 
-    if (!body?.token) {
-      return apiError('Token Ruang Panitia wajib disertakan.', 400, {
-        code: 'MISSING_TOKEN',
-      });
+    if (!body) {
+      return apiError('Payload tidak valid.', 400);
     }
 
-    const ctx = await resolveAuthorizedContext(req, body.token);
+    const ctx = await resolveAuthorizedContext(req, body.token, body.clientId);
     if (!ctx) {
       return apiError(
         'Sesi Ruang Panitia tidak valid atau PIN telah diubah oleh pemilik acara.',
@@ -166,94 +279,87 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const action = body.action || 'SAVE_HUB';
+    // 1. Lightweight Presence & Soft-Lock Heartbeat (in-memory, fast!)
+    if (body.action === 'HEARTBEAT') {
+      const presence = touchCommitteePresence(ctx.ws.clientId, {
+        actorName: ctx.actorName,
+        passLabel: ctx.passLabel,
+        activeTab: body.activeTab || 'overview',
+        editingTargetKey: body.editingTargetKey || undefined,
+      });
+      return NextResponse.json(
+        {
+          success: true,
+          revision: ctx.ws.hub.revision || 1,
+          presence,
+        },
+        { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+      );
+    }
+
     const existingHub = ctx.ws.hub;
     let nextHub: CommitteeHubConfig;
+    let summary = 'Perubahan disimpan';
 
-    if (action === 'ADD_COMMENT') {
-      const msg = String(body.comment?.message || '')
-        .trim()
-        .slice(0, 600);
-      if (!msg) {
-        return apiError('Isi komentar tidak boleh kosong.', 400, {
-          code: 'EMPTY_COMMENT',
-        });
-      }
-      const rawTarget = String(body.comment?.targetType || 'GENERAL')
-        .trim()
-        .toUpperCase() as CommitteeCommentTarget;
-      const targetType: CommitteeCommentTarget = ALLOWED_COMMENT_TARGETS.has(rawTarget)
-        ? rawTarget
-        : 'GENERAL';
+    // 2. Atomic Operation (Zero-Overwrite Multi-Crew Architecture!)
+    let atomicOp: CommitteeAtomicOp | undefined = body.op;
+    if (!atomicOp && body.action === 'ADD_COMMENT') {
+      atomicOp = {
+        type: 'ADD_COMMENT',
+        targetType: (String(body.comment?.targetType || 'GENERAL').toUpperCase() as
+          | 'RUNDOWN'
+          | 'SCRIPT'
+          | 'VENUE'
+          | 'DIVISION'
+          | 'GENERAL'),
+        targetId: body.comment?.targetId,
+        message: String(body.comment?.message || ''),
+      };
+    } else if (!atomicOp && body.action === 'ACK_ANNOUNCEMENT') {
+      atomicOp = {
+        type: 'ACK_ANNOUNCEMENT',
+        announcementId: String(body.announcementId || ''),
+      };
+    }
 
-      nextHub = {
-        ...existingHub,
-        comments: [
-          {
-            id: makeCommitteeId('cmt'),
-            targetType,
-            targetId: body.comment?.targetId
-              ? String(body.comment.targetId).trim().slice(0, 80)
-              : undefined,
-            author: ctx.actorName,
-            message: msg,
-            status: 'OPEN' as const,
-            createdAt: new Date().toISOString(),
-          },
-          ...(existingHub.comments || []),
-        ].slice(0, 200),
-        updatedBy: ctx.actorName,
-      };
-    } else if (action === 'ACK_ANNOUNCEMENT') {
-      const annId = String(body.announcementId || '').trim();
-      if (!annId) {
-        return apiError('ID pengumuman tidak valid.', 400);
+    if (atomicOp) {
+      const result = applyAtomicCommitteeOp(existingHub, atomicOp, {
+        actorName: ctx.actorName,
+        roleBadge: ctx.passLabel,
+        isAdmin: ctx.isAdmin,
+        allowedScopes: ctx.allowedScopes,
+        canUpload: ctx.canUpload,
+      });
+      if (!result.ok) {
+        return apiError(result.error, result.status, { code: result.code });
       }
-      nextHub = {
-        ...existingHub,
-        announcements: (existingHub.announcements || []).map((a) => {
-          if (a.id !== annId) return a;
-          const prevAck = Array.isArray(a.ackBy) ? a.ackBy : [];
-          if (prevAck.some((n) => n.toLowerCase() === ctx.actorName.toLowerCase())) {
-            return a;
-          }
-          return {
-            ...a,
-            ackBy: [...prevAck, ctx.actorName].slice(0, 100),
-          };
-        }),
-        updatedBy: ctx.actorName,
-      };
-    } else {
-      if (!ctx.canEdit) {
+      nextHub = encryptAllHubPins(result.hub, existingHub);
+      summary = result.summary;
+    } else if (body.action === 'SAVE_HUB') {
+      // Full hub replacement is strictly reserved for Owner Admins (templates, access passes, PINs).
+      // Concurrent PIN crew MUST use atomic `OP` so they can never clobber another team's work!
+      if (!ctx.isOwnerAdmin) {
         return apiError(
-          'Mode Ruang Panitia saat ini hanya baca & komentar. Hubungi pemilik acara untuk mengaktifkan izin edit.',
+          'Pembaruan penuh hanya tersedia untuk Pemilik Acara. Gunakan aksi per-item agar data kru lain tidak tertimpa.',
           403,
-          { code: 'READ_ONLY_MODE' }
+          { code: 'ATOMIC_OP_REQUIRED' }
         );
       }
       if (!body.hub || typeof body.hub !== 'object') {
         return apiError('Payload data Ruang Panitia tidak valid.', 400);
       }
       const normalized = ensureCommitteeHubConfig(body.hub, ctx.ws.settings);
-      // Security invariant: PIN-only panitia can NEVER overwrite access control, PIN, or shareToken!
-      // Always encrypt PIN at rest before persisting.
-      const nextAccess = ctx.isAdmin
-        ? {
-            ...normalized.access,
-            pinCode: encryptCommitteePin(
-              normalized.access.pinCode || existingHub.access.pinCode
-            ),
-          }
-        : {
-            ...existingHub.access,
-            pinCode: encryptCommitteePin(existingHub.access.pinCode),
-          };
-      nextHub = {
-        ...normalized,
-        access: nextAccess,
-        updatedBy: ctx.actorName,
-      };
+      nextHub = encryptAllHubPins(
+        {
+          ...normalized,
+          revision: (existingHub.revision || 1) + 1,
+          updatedBy: ctx.actorName,
+        },
+        existingHub
+      );
+      summary = 'Pengaturan Ruang Panitia diperbarui';
+    } else {
+      return apiError('Aksi Ruang Panitia tidak dikenali.', 400);
     }
 
     const saved = serverStore.updateCommitteeHubForWorkspace(ctx.ws.clientId, nextHub);
@@ -262,21 +368,19 @@ export async function POST(req: NextRequest) {
     }
 
     const cloudSaved = await serverStore.persistStateToSupabaseDirect();
+    const presence = getCommitteePresence(ctx.ws.clientId);
 
     return NextResponse.json(
       {
         success: true,
         cloudSaved,
+        summary,
+        revision: saved.revision || 1,
         updatedAt: saved.updatedAt,
-        hub: ctx.isAdmin
-          ? {
-              ...saved,
-              access: {
-                ...saved.access,
-                pinCode: decryptCommitteePin(saved.access.pinCode),
-              },
-            }
+        hub: ctx.isOwnerAdmin
+          ? projectHubForOwner(saved)
           : sanitizeHubForPanitia(saved),
+        presence,
       },
       { headers: { 'Cache-Control': 'no-store, max-age=0' } }
     );

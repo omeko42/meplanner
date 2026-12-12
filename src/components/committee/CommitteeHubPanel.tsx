@@ -2,23 +2,24 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   ArrowDown,
+  ArrowRight,
   ArrowUp,
   Bell,
   BookOpen,
   Check,
   CheckCircle2,
-  ClipboardList,
+  ChevronRight,
   Clock,
-  Copy,
   Download,
   Edit3,
   Eye,
   FileText,
   Image as ImageIcon,
   KeyRound,
-  Link2,
   Loader2,
+  Lock,
   MapPin,
   MessageSquare,
   Phone,
@@ -26,9 +27,9 @@ import {
   Play,
   Plus,
   Printer,
+  Radio,
   RefreshCw,
   Send,
-  ShieldCheck,
   Sparkles,
   Trash2,
   Upload,
@@ -36,35 +37,30 @@ import {
   X,
 } from 'lucide-react';
 import type {
-  CommitteeAnnouncement,
   CommitteeAssetCategory,
   CommitteeCommentTarget,
   CommitteeDivision,
   CommitteeHubConfig,
-  CommitteeMeetingNote,
-  CommitteeMember,
+  CommitteePermissionScope,
   CommitteePronunciationItem,
   CommitteeRundownItem,
-  CommitteeRundownSession,
   CommitteeRundownStatus,
-  CommitteeScriptDoc,
   CommitteeScriptStatus,
   CommitteeVenueAsset,
   VenueMapPin,
   WeddingSettings,
 } from '@/types';
 import {
+  ALL_COMMITTEE_SCOPES,
   buildCommitteeTemplatePreset,
-  buildCommitteeWaShareMessage,
   calcDurationLabel,
+  COMMITTEE_SCOPE_LABELS,
   CommitteeTemplatePresetId,
-  generateCommitteePin,
-  generateCommitteeShareToken,
-  isValidCommitteePin,
   makeCommitteeId,
-  normalizeCommitteePin,
   shiftTimeString,
 } from '@/lib/committeeHub';
+import type { CommitteeAtomicOp } from '@/lib/committeeOps';
+import { CommitteeAccessPassSheet } from '@/components/committee/CommitteeAccessPassSheet';
 
 export interface CommitteeVendorContactItem {
   id: string;
@@ -74,38 +70,51 @@ export interface CommitteeVendorContactItem {
   vendorContact: string;
 }
 
+export interface CommitteePresenceInfo {
+  actorName: string;
+  passLabel: string;
+  activeTab: string;
+  editingTargetKey?: string;
+  lastSeenAt: number;
+}
+
 interface CommitteeHubPanelProps {
   hub: CommitteeHubConfig;
   eventLabel: string;
   actorName: string;
-  /** True when opened inside Admin Dashboard by owner/superadmin (shows PIN & link management + template presets). */
+  passLabel?: string;
+  /** True when opened inside Admin Dashboard by owner/superadmin. */
   isOwnerAdmin: boolean;
-  /** True when user can edit rundown, divisions, scripts, announcements, meeting notes. */
-  canEdit: boolean;
+  /** Granular modules this user is permitted to edit. */
+  allowedScopes: CommitteePermissionScope[];
   /** True when user can upload venue floor plans & photos. */
   canUpload: boolean;
+  /** True on standalone /panitia/[token] portal (enables fixed mobile thumb bottom dock). */
+  isStandalonePortal?: boolean;
   /** Optional settings reference for template generation in Admin mode. */
   settingsForTemplate?: Partial<WeddingSettings>;
   /** Sanitized vendor contacts (strictly non-financial). */
   vendorContacts: CommitteeVendorContactItem[];
+  /** Live active crew members & soft-lock targets from server heartbeat. */
+  presence?: CommitteePresenceInfo[];
   /** Base URL for share link (e.g. https://meplan.biz.id). */
   siteOrigin: string;
-  /** Persist full updated hub to cloud/state. */
-  onSaveHub: (nextHub: CommitteeHubConfig, toastMessage?: string) => Promise<void> | void;
-  /** Optional fast comment action (works even in read-only mode for PIN panitia). */
-  onQuickAddComment?: (
-    targetType: CommitteeCommentTarget,
-    message: string,
-    targetId?: string
-  ) => Promise<void> | void;
-  /** Optional fast ack announcement action (works even in read-only mode for PIN panitia). */
-  onQuickAckAnnouncement?: (announcementId: string) => Promise<void> | void;
+  /** Atomic operation dispatcher (NEVER overwrites other crew's edits!). */
+  onDispatchOp: (op: CommitteeAtomicOp, toastMessage?: string) => Promise<void>;
+  /** Full hub saver (strictly for Owner Admin: templates, access passes & PINs). */
+  onSaveHub?: (nextHub: CommitteeHubConfig, toastMessage?: string) => Promise<void> | void;
   /** Upload image file to cloud storage and return public URL. */
   onUploadImage: (file: File) => Promise<string>;
-  /** Optional refresh button callback (used in standalone /panitia portal). */
+  /** Optional refresh button callback. */
   onRefresh?: () => Promise<void> | void;
-  /** Suppress inline green status banner when host page already renders global toast notifications. */
+  /** Notify parent of active editing target for soft-lock heartbeat (e.g. 'script:<id>'). */
+  onEditingTargetChange?: (targetKey: string | null) => void;
+  /** Notify parent of current sub-tab for presence display. */
+  onActiveTabChange?: (tab: string) => void;
+  /** Suppress inline notice banner when host page already renders global toasts. */
   suppressInlineNotice?: boolean;
+  /** Optional external toast notifier (used in Admin Dashboard). */
+  onNotify?: (message: string) => void;
   isSaving?: boolean;
   isRefreshing?: boolean;
 }
@@ -116,7 +125,8 @@ type CommitteeSubTab =
   | 'divisions'
   | 'venue'
   | 'scripts'
-  | 'discussion';
+  | 'discussion'
+  | 'access';
 
 const PIN_COLOR_MAP: Record<
   NonNullable<VenueMapPin['color']>,
@@ -139,8 +149,8 @@ const ASSET_CATEGORY_LABELS: Record<CommitteeAssetCategory, string> = {
 const COMMENT_TARGET_LABELS: Record<CommitteeCommentTarget, string> = {
   RUNDOWN: 'Rundown',
   SCRIPT: 'Naskah MC',
-  VENUE: 'Denah / Venue',
-  DIVISION: 'Susunan Panitia',
+  VENUE: 'Denah',
+  DIVISION: 'Tim',
   GENERAL: 'Umum',
 };
 
@@ -158,8 +168,7 @@ function formatWaHref(phone?: string): string {
 function formatShortTime(iso?: string): string {
   if (!iso) return '';
   try {
-    const d = new Date(iso);
-    return d.toLocaleString('id-ID', {
+    return new Date(iso).toLocaleString('id-ID', {
       day: '2-digit',
       month: 'short',
       hour: '2-digit',
@@ -179,105 +188,170 @@ function escapeHtml(text: string): string {
 }
 
 function renderCueHighlightedLines(content: string): React.ReactNode {
-  const lines = String(content || '').split('\n');
-  return lines.map((line, lineIdx) => {
-    const parts = line.split(/(\[CUE[^\]]*\])/gi);
-    return (
-      <p key={lineIdx} className="leading-relaxed min-h-[1.25em] text-stone-800">
-        {parts.map((part, pIdx) => {
-          if (/^\[CUE[^\]]*\]$/i.test(part)) {
-            return (
+  return String(content || '')
+    .split('\n')
+    .map((line, lineIdx) => {
+      const parts = line.split(/(\[CUE[^\]]*\])/gi);
+      return (
+        <p key={lineIdx} className="leading-relaxed min-h-[1.25em] text-stone-800">
+          {parts.map((part, pIdx) =>
+            /^\[CUE[^\]]*\]$/i.test(part) ? (
               <span
                 key={pIdx}
                 className="inline-flex items-center px-2 py-0.5 mx-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-900 font-bold text-xs align-middle"
               >
                 {part}
               </span>
-            );
-          }
-          return <React.Fragment key={pIdx}>{part}</React.Fragment>;
-        })}
-      </p>
-    );
-  });
+            ) : (
+              <React.Fragment key={pIdx}>{part}</React.Fragment>
+            )
+          )}
+        </p>
+      );
+    });
 }
+
+/** Mobile-first slide-up Bottom Sheet on HP, centered dialog on Desktop */
+const SheetModal: React.FC<{
+  open: boolean;
+  title: string;
+  subtitle?: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}> = ({ open, title, subtitle, onClose, children }) => {
+  if (!open) return null;
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl border border-[#D4AF37]/40 shadow-2xl max-h-[88vh] flex flex-col overflow-hidden"
+      >
+        <div className="sm:hidden flex justify-center pt-2.5 pb-1">
+          <div className="w-10 h-1 rounded-full bg-stone-300" />
+        </div>
+        <div className="px-5 py-3.5 border-b border-stone-100 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h4 className="font-serif text-lg font-bold text-[#1C1610] leading-snug">
+              {title}
+            </h4>
+            {subtitle && (
+              <p className="text-[11px] text-stone-500 mt-0.5">{subtitle}</p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup"
+            className="p-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-600 shrink-0 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="p-5 overflow-y-auto space-y-3">{children}</div>
+      </div>
+    </div>
+  );
+};
 
 export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
   hub,
   eventLabel,
   actorName,
+  passLabel,
   isOwnerAdmin,
-  canEdit,
+  allowedScopes,
   canUpload,
+  isStandalonePortal = false,
   settingsForTemplate,
   vendorContacts,
+  presence = [],
   siteOrigin,
+  onDispatchOp,
   onSaveHub,
-  onQuickAddComment,
-  onQuickAckAnnouncement,
   onUploadImage,
   onRefresh,
+  onEditingTargetChange,
+  onActiveTabChange,
   suppressInlineNotice = false,
+  onNotify,
   isSaving = false,
   isRefreshing = false,
 }) => {
   const [subTab, setSubTab] = useState<CommitteeSubTab>('overview');
-  const [localNotice, setLocalNotice] = useState<string>('');
-
-  // PIN editor state (Admin only)
-  const [pinDraft, setPinDraft] = useState<string>(hub.access.pinCode || '');
+  const [localNotice, setLocalNotice] = useState('');
   const [showTemplatePicker, setShowTemplatePicker] = useState(false);
 
-  // Overview: announcement & meeting note creation
-  const [newAnnTitle, setNewAnnTitle] = useState('');
-  const [newAnnBody, setNewAnnBody] = useState('');
-  const [newAnnPinned, setNewAnnPinned] = useState(true);
-  const [newMtgDate, setNewMtgDate] = useState('');
-  const [newMtgSummary, setNewMtgSummary] = useState('');
+  // Scope flags
+  const canRundown = isOwnerAdmin || allowedScopes.includes('rundown');
+  const canDivisions = isOwnerAdmin || allowedScopes.includes('divisions');
+  const canVenue = isOwnerAdmin || allowedScopes.includes('venue');
+  const canScripts = isOwnerAdmin || allowedScopes.includes('scripts');
+  const canBriefing = isOwnerAdmin || allowedScopes.includes('briefing');
+  const canModerate = isOwnerAdmin || allowedScopes.length > 0;
+
+  // Overview modals (Briefing & Meeting Note)
+  const [showAnnSheet, setShowAnnSheet] = useState(false);
+  const [annDraft, setAnnDraft] = useState({ title: '', body: '', pinned: true });
+  const [showMtgSheet, setShowMtgSheet] = useState(false);
+  const [mtgDraft, setMtgDraft] = useState({ dateLabel: '', summary: '' });
   const [actionDraftByMtg, setActionDraftByMtg] = useState<
     Record<string, { task: string; pic: string }>
   >({});
 
-  // Rundown state
-  const [activeSessionId, setActiveSessionId] = useState<string>(
-    hub.rundowns[0]?.id || ''
-  );
+  // Rundown state & bottom sheets
+  const [activeSessionId, setActiveSessionId] = useState(hub.rundowns[0]?.id || '');
   const [isLiveMode, setIsLiveMode] = useState(false);
-  const [newSessionName, setNewSessionName] = useState('');
-  const [showAddSession, setShowAddSession] = useState(false);
-  const [editingItemId, setEditingItemId] = useState<string | null>(null);
-  const [editingItemDraft, setEditingItemDraft] = useState<CommitteeRundownItem | null>(null);
-  const [sessionMetaDraft, setSessionMetaDraft] = useState({
-    name: '',
-    dateLabel: '',
-    venueLabel: '',
-  });
-  const [newItemDraft, setNewItemDraft] = useState({
+  const [showSessionSheet, setShowSessionSheet] = useState(false);
+  const [sessionSheetDraft, setSessionSheetDraft] = useState<{
+    id?: string;
+    name: string;
+    dateLabel: string;
+    venueLabel: string;
+  }>({ name: '', dateLabel: '', venueLabel: '' });
+  const [showAgendaSheet, setShowAgendaSheet] = useState(false);
+  const [agendaDraft, setAgendaDraft] = useState<{
+    id?: string;
+    startTime: string;
+    endTime: string;
+    title: string;
+    pic: string;
+    location: string;
+    notes: string;
+    status: CommitteeRundownStatus;
+  }>({
     startTime: '08:00',
     endTime: '08:30',
     title: '',
     pic: '',
     location: '',
     notes: '',
+    status: 'BELUM',
   });
+  const [showEquipList, setShowEquipList] = useState(true);
   const [newEquipLabel, setNewEquipLabel] = useState('');
   const [newEquipPic, setNewEquipPic] = useState('');
 
-  // Divisions state
-  const [newDivName, setNewDivName] = useState('');
-  const [newDivJobdesk, setNewDivJobdesk] = useState('');
-  const [memberDraftByDiv, setMemberDraftByDiv] = useState<
-    Record<string, { name: string; roleTitle: string; phone: string }>
-  >({});
+  // Divisions & Members sheets
+  const [showDivSheet, setShowDivSheet] = useState(false);
+  const [divDraft, setDivDraft] = useState<{ id?: string; name: string; jobdesk: string }>({
+    name: '',
+    jobdesk: '',
+  });
+  const [memberSheetDiv, setMemberSheetDiv] = useState<CommitteeDivision | null>(null);
+  const [memberDraft, setMemberDraft] = useState({ name: '', roleTitle: '', phone: '' });
 
-  // Venue assets & interactive pin annotation state
-  const [uploadTitle, setUploadTitle] = useState('');
-  const [uploadCategory, setUploadCategory] = useState<CommitteeAssetCategory>('DENAH');
-  const [uploadDesc, setUploadDesc] = useState('');
+  // Venue upload sheet & interactive pins
+  const [showUploadSheet, setShowUploadSheet] = useState(false);
+  const [uploadDraft, setUploadDraft] = useState<{
+    title: string;
+    category: CommitteeAssetCategory;
+    description: string;
+  }>({ title: '', category: 'DENAH', description: '' });
   const [isUploadingAsset, setIsUploadingAsset] = useState(false);
-  const [selectedAssetId, setSelectedAssetId] = useState<string>(
-    hub.venueAssets[0]?.id || ''
-  );
+  const [selectedAssetId, setSelectedAssetId] = useState(hub.venueAssets[0]?.id || '');
   const [pinModeActive, setPinModeActive] = useState(false);
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
   const [pinColorDraft, setPinColorDraft] = useState<NonNullable<VenueMapPin['color']>>('gold');
@@ -288,22 +362,18 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
   const [lightboxAsset, setLightboxAsset] = useState<CommitteeVenueAsset | null>(null);
   const assetFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Scripts & Pronunciations state
-  const [activeScriptId, setActiveScriptId] = useState<string>(hub.scripts[0]?.id || '');
-  const [scriptPreviewMode, setScriptPreviewMode] = useState<boolean>(!canEdit);
+  // Scripts & Pronunciations
+  const [activeScriptId, setActiveScriptId] = useState(hub.scripts[0]?.id || '');
+  const [isEditingScript, setIsEditingScript] = useState(false);
   const [scriptDraftTitle, setScriptDraftTitle] = useState('');
   const [scriptDraftContent, setScriptDraftContent] = useState('');
   const [scriptDirty, setScriptDirty] = useState(false);
-  const [newScriptTitle, setNewScriptTitle] = useState('');
-  const [newScriptSession, setNewScriptSession] = useState('');
-  const [showAddScript, setShowAddScript] = useState(false);
-  const [newPronRole, setNewPronRole] = useState('');
-  const [newPronName, setNewPronName] = useState('');
-  const [newPronNote, setNewPronNote] = useState('');
-  const [editingPronId, setEditingPronId] = useState<string | null>(null);
-  const [editingPronDraft, setEditingPronDraft] = useState<CommitteePronunciationItem | null>(null);
+  const [showNewScriptSheet, setShowNewScriptSheet] = useState(false);
+  const [newScriptDraft, setNewScriptDraft] = useState({ title: '', sessionLabel: '' });
+  const [showPronSheet, setShowPronSheet] = useState(false);
+  const [pronDraft, setPronDraft] = useState<Partial<CommitteePronunciationItem>>({});
 
-  // Discussion state
+  // Discussion
   const [commentTarget, setCommentTarget] = useState<CommitteeCommentTarget>('GENERAL');
   const [commentMessage, setCommentMessage] = useState('');
   const [commentFilter, setCommentFilter] = useState<'ALL' | CommitteeCommentTarget>('ALL');
@@ -315,317 +385,161 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
     }, 3200);
   };
 
-  const commitHub = async (next: CommitteeHubConfig, toastMsg?: string) => {
-    const stamped: CommitteeHubConfig = {
-      ...next,
-      updatedAt: new Date().toISOString(),
-      updatedBy: actorName,
-    };
-    await onSaveHub(stamped, toastMsg);
-    if (toastMsg) notify(toastMsg);
+  const dispatch = async (op: CommitteeAtomicOp, toastMsg?: string) => {
+    try {
+      await onDispatchOp(op, toastMsg);
+      if (toastMsg && !suppressInlineNotice) notify(toastMsg);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Gagal menyimpan perubahan.');
+    }
   };
 
-  const shareUrl = useMemo(() => {
-    const cleanOrigin = (siteOrigin || 'https://meplan.biz.id').replace(/\/+$/, '');
-    return `${cleanOrigin}/panitia/${hub.access.shareToken}`;
-  }, [siteOrigin, hub.access.shareToken]);
+  useEffect(() => {
+    onActiveTabChange?.(subTab);
+  }, [subTab, onActiveTabChange]);
 
-  const activeSession = useMemo(() => {
-    return (
-      hub.rundowns.find((s) => s.id === activeSessionId) ||
-      hub.rundowns[0] ||
-      null
-    );
-  }, [hub.rundowns, activeSessionId]);
+  const activeSession = useMemo(
+    () => hub.rundowns.find((s) => s.id === activeSessionId) || hub.rundowns[0] || null,
+    [hub.rundowns, activeSessionId]
+  );
 
-  const activeAsset = useMemo(() => {
-    return (
-      hub.venueAssets.find((a) => a.id === selectedAssetId) ||
-      hub.venueAssets[0] ||
-      null
-    );
-  }, [hub.venueAssets, selectedAssetId]);
+  const activeAsset = useMemo(
+    () => hub.venueAssets.find((a) => a.id === selectedAssetId) || hub.venueAssets[0] || null,
+    [hub.venueAssets, selectedAssetId]
+  );
 
-  const activeScript = useMemo(() => {
-    return (
-      hub.scripts.find((s) => s.id === activeScriptId) ||
-      hub.scripts[0] ||
-      null
-    );
-  }, [hub.scripts, activeScriptId]);
+  const activeScript = useMemo(
+    () => hub.scripts.find((s) => s.id === activeScriptId) || hub.scripts[0] || null,
+    [hub.scripts, activeScriptId]
+  );
 
   useEffect(() => {
-    if (hub.access.pinCode) {
-      setPinDraft(hub.access.pinCode);
-    }
-  }, [hub.access.pinCode]);
-
-  useEffect(() => {
-    if (activeSession) {
-      setSessionMetaDraft({
-        name: activeSession.name || '',
-        dateLabel: activeSession.dateLabel || '',
-        venueLabel: activeSession.venueLabel || '',
-      });
-    }
-  }, [activeSession?.id, activeSession?.name, activeSession?.dateLabel, activeSession?.venueLabel]);
-
-  useEffect(() => {
-    if (activeScript) {
+    if (activeScript && !scriptDirty) {
       setScriptDraftTitle(activeScript.title || '');
       setScriptDraftContent(activeScript.content || '');
-      setScriptDirty(false);
     }
-  }, [activeScript?.id, activeScript?.updatedAt]);
+  }, [activeScript?.id, activeScript?.updatedAt, activeScript?.title, activeScript?.content, scriptDirty]);
 
-  const flushScriptDraft = async (overrideContent?: string, showToastMsg = false) => {
-    if (!activeScript || !canEdit) return;
-    const nextContent = overrideContent !== undefined ? overrideContent : scriptDraftContent;
-    const nextTitle = scriptDraftTitle.trim() || activeScript.title;
-    if (nextTitle === activeScript.title && nextContent === activeScript.content) {
+  // Report live soft-lock target to parent heartbeat when editing a script or rundown item
+  useEffect(() => {
+    if (isEditingScript && activeScript) {
+      onEditingTargetChange?.(`script:${activeScript.id}`);
+    } else if (showAgendaSheet && agendaDraft.id) {
+      onEditingTargetChange?.(`rundown:${agendaDraft.id}`);
+    } else {
+      onEditingTargetChange?.(null);
+    }
+  }, [isEditingScript, activeScript, showAgendaSheet, agendaDraft.id, onEditingTargetChange]);
+
+  // Helper to check if ANOTHER crew member is currently editing a specific target
+  const getOtherEditorLock = (targetKey: string): CommitteePresenceInfo | undefined =>
+    presence.find(
+      (p) =>
+        p.editingTargetKey === targetKey &&
+        p.actorName.toLowerCase() !== actorName.toLowerCase()
+    );
+
+  // Live Hari-H Spotlight ("Sedang Berjalan" & "Berikutnya")
+  const liveSpotlight = useMemo(() => {
+    for (const ses of hub.rundowns) {
+      const runningIdx = ses.items.findIndex((i) => i.status === 'BERJALAN');
+      if (runningIdx >= 0) {
+        const nextItem = ses.items.find(
+          (i, pos) => pos > runningIdx && i.status !== 'SELESAI'
+        );
+        return {
+          session: ses,
+          current: ses.items[runningIdx],
+          next: nextItem || null,
+          isRunning: true,
+        };
+      }
+    }
+    for (const ses of hub.rundowns) {
+      const upcomingIdx = ses.items.findIndex((i) => i.status === 'BELUM');
+      if (upcomingIdx >= 0) {
+        const nextItem = ses.items.find(
+          (i, pos) => pos > upcomingIdx && i.status === 'BELUM'
+        );
+        return {
+          session: ses,
+          current: ses.items[upcomingIdx],
+          next: nextItem || null,
+          isRunning: false,
+        };
+      }
+    }
+    return null;
+  }, [hub.rundowns]);
+
+  const stats = useMemo(() => {
+    const totalAgenda = hub.rundowns.reduce((s, r) => s + r.items.length, 0);
+    const doneAgenda = hub.rundowns.reduce(
+      (s, r) => s + r.items.filter((i) => i.status === 'SELESAI').length,
+      0
+    );
+    const totalMembers = hub.divisions.reduce((s, d) => s + d.members.length, 0);
+    const finalScripts = hub.scripts.filter((s) => s.status === 'FINAL').length;
+    const openComments = hub.comments.filter((c) => c.status !== 'RESOLVED').length;
+    const passCount = (hub.accessPasses || []).length;
+    return {
+      totalAgenda,
+      doneAgenda,
+      totalMembers,
+      finalScripts,
+      openComments,
+      passCount,
+    };
+  }, [hub]);
+
+  const flushScriptDraft = async (showMsg = false) => {
+    if (!activeScript || !canScripts) return;
+    const cleanTitle = scriptDraftTitle.trim() || activeScript.title;
+    if (cleanTitle === activeScript.title && scriptDraftContent === activeScript.content) {
       setScriptDirty(false);
       return;
     }
     setScriptDirty(false);
-    await commitHub(
+    await dispatch(
       {
-        ...hub,
-        scripts: hub.scripts.map((s) =>
-          s.id === activeScript.id
-            ? {
-                ...s,
-                title: nextTitle,
-                content: nextContent,
-                updatedBy: actorName,
-                updatedAt: new Date().toISOString(),
-              }
-            : s
-        ),
-      },
-      showToastMsg ? 'Naskah MC disimpan ke cloud.' : undefined
-    );
-  };
-
-  const summaryStats = useMemo(() => {
-    const totalRundownItems = hub.rundowns.reduce(
-      (sum, s) => sum + (s.items?.length || 0),
-      0
-    );
-    const doneRundownItems = hub.rundowns.reduce(
-      (sum, s) => sum + (s.items?.filter((i) => i.status === 'SELESAI').length || 0),
-      0
-    );
-    const totalMembers = hub.divisions.reduce(
-      (sum, d) => sum + (d.members?.length || 0),
-      0
-    );
-    const finalScripts = hub.scripts.filter((s) => s.status === 'FINAL').length;
-    const openComments = hub.comments.filter((c) => c.status !== 'RESOLVED').length;
-    return {
-      totalRundownItems,
-      doneRundownItems,
-      totalMembers,
-      finalScripts,
-      openComments,
-    };
-  }, [hub]);
-
-  // --- Access / Share Handlers (Owner Admin Only) ---
-  const copyText = async (text: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      notify(label);
-    } catch {
-      notify('Gagal menyalin otomatis. Silakan salin manual.');
-    }
-  };
-
-  const handleSavePin = async () => {
-    const cleanPin = normalizeCommitteePin(pinDraft);
-    if (!isValidCommitteePin(cleanPin)) {
-      notify('PIN harus 4–8 karakter (huruf atau angka tanpa spasi).');
-      return;
-    }
-    setPinDraft(cleanPin);
-    await commitHub(
-      {
-        ...hub,
-        access: {
-          ...hub.access,
-          pinCode: cleanPin,
-          updatedAt: new Date().toISOString(),
+        type: 'UPSERT_SCRIPT',
+        script: {
+          id: activeScript.id,
+          title: cleanTitle,
+          sessionLabel: activeScript.sessionLabel,
+          status: activeScript.status,
+          content: scriptDraftContent,
         },
       },
-      `PIN Ruang Panitia diperbarui menjadi ${cleanPin}. Sesi lama otomatis keluar.`
-    );
-  };
-
-  const handleRandomizePin = async () => {
-    const nextPin = generateCommitteePin(6);
-    setPinDraft(nextPin);
-    await commitHub(
-      {
-        ...hub,
-        access: {
-          ...hub.access,
-          pinCode: nextPin,
-          updatedAt: new Date().toISOString(),
-        },
-      },
-      `PIN baru dibuat: ${nextPin}`
-    );
-  };
-
-  const handleRotateShareLink = async () => {
-    const nextToken = generateCommitteeShareToken(21);
-    await commitHub(
-      {
-        ...hub,
-        access: {
-          ...hub.access,
-          shareToken: nextToken,
-          updatedAt: new Date().toISOString(),
-        },
-      },
-      'Link Ruang Panitia baru berhasil dibuat. Link lama tidak lagi berlaku.'
+      showMsg ? 'Naskah MC tersimpan (anti-timpa).' : undefined
     );
   };
 
   const handleApplyTemplate = async (preset: CommitteeTemplatePresetId) => {
+    if (!onSaveHub) return;
     const fresh = buildCommitteeTemplatePreset(preset, settingsForTemplate, hub.access);
     setShowTemplatePicker(false);
     setActiveSessionId(fresh.rundowns[0]?.id || '');
     setActiveScriptId(fresh.scripts[0]?.id || '');
-    await commitHub(
+    await onSaveHub(
       {
         ...fresh,
-        venueAssets: hub.venueAssets, // preserve already uploaded floor plans!
+        accessPasses: hub.accessPasses || [],
+        venueAssets: hub.venueAssets,
       },
-      'Template Ruang Panitia berhasil diterapkan (denah yang sudah diunggah tetap aman).'
+      'Template Ruang Panitia diterapkan (Pass tim & denah tetap aman).'
     );
   };
 
-  // --- Rundown Handlers ---
-  const updateSession = async (
-    sessionId: string,
-    updater: (s: CommitteeRundownSession) => CommitteeRundownSession,
-    toastMsg?: string
-  ) => {
-    await commitHub(
-      {
-        ...hub,
-        rundowns: hub.rundowns.map((s) => (s.id === sessionId ? updater(s) : s)),
-      },
-      toastMsg
-    );
-  };
-
-  const handleAddSession = async () => {
-    const clean = newSessionName.trim();
-    if (!clean) return;
-    const newSes: CommitteeRundownSession = {
-      id: makeCommitteeId('ses'),
-      name: clean,
-      dateLabel: activeSession?.dateLabel || '',
-      venueLabel: '',
-      items: [],
-      equipmentChecklist: [],
-    };
-    setNewSessionName('');
-    setShowAddSession(false);
-    setActiveSessionId(newSes.id);
-    await commitHub(
-      {
-        ...hub,
-        rundowns: [...hub.rundowns, newSes],
-      },
-      `Sesi "${clean}" ditambahkan.`
-    );
-  };
-
-  const handleDeleteSession = async (sessionId: string) => {
-    if (hub.rundowns.length <= 1) {
-      notify('Minimal harus ada 1 sesi rundown.');
-      return;
-    }
-    const nextList = hub.rundowns.filter((s) => s.id !== sessionId);
-    setActiveSessionId(nextList[0]?.id || '');
-    await commitHub({ ...hub, rundowns: nextList }, 'Sesi rundown dihapus.');
-  };
-
-  const handleAddRundownItem = async () => {
-    if (!activeSession || !newItemDraft.title.trim()) return;
-    const item: CommitteeRundownItem = {
-      id: makeCommitteeId('rd'),
-      startTime: newItemDraft.startTime || '08:00',
-      endTime: newItemDraft.endTime || '08:30',
-      title: newItemDraft.title.trim(),
-      pic: newItemDraft.pic.trim() || 'Panitia',
-      location: newItemDraft.location.trim(),
-      notes: newItemDraft.notes.trim(),
-      status: 'BELUM',
-      updatedBy: actorName,
-      updatedAt: new Date().toISOString(),
-    };
-    setNewItemDraft({
-      startTime: item.endTime || '08:30',
-      endTime: shiftTimeString(item.endTime || '08:30', 30),
-      title: '',
-      pic: '',
-      location: activeSession.venueLabel || '',
-      notes: '',
-    });
-    await updateSession(
-      activeSession.id,
-      (s) => ({ ...s, items: [...s.items, item] }),
-      'Baris rundown ditambahkan.'
-    );
-  };
-
-  const handleMoveRundownItem = async (idx: number, dir: -1 | 1) => {
-    if (!activeSession) return;
-    const targetIdx = idx + dir;
-    if (targetIdx < 0 || targetIdx >= activeSession.items.length) return;
-    const nextItems = [...activeSession.items];
-    const [moved] = nextItems.splice(idx, 1);
-    nextItems.splice(targetIdx, 0, moved);
-    await updateSession(activeSession.id, (s) => ({ ...s, items: nextItems }));
-  };
-
-  const handleShiftUnfinishedTimes = async (deltaMinutes: number) => {
-    if (!activeSession) return;
-    await updateSession(
-      activeSession.id,
-      (s) => ({
-        ...s,
-        items: s.items.map((item) =>
-          item.status === 'SELESAI'
-            ? item
-            : {
-                ...item,
-                startTime: shiftTimeString(item.startTime, deltaMinutes),
-                endTime: shiftTimeString(item.endTime, deltaMinutes),
-                updatedBy: actorName,
-                updatedAt: new Date().toISOString(),
-              }
-        ),
-      }),
-      `Jam kegiatan yang belum selesai digeser ${deltaMinutes > 0 ? `+${deltaMinutes}` : deltaMinutes} menit.`
-    );
-  };
-
+  // --- Print helpers ---
   const handlePrintRundown = () => {
     if (!activeSession || typeof window === 'undefined') return;
     const rowsHtml = activeSession.items
       .map(
-        (it, idx) => `
-        <tr>
+        (it, idx) => `<tr>
           <td style="padding:8px;border:1px solid #d6c7a9;text-align:center;">${idx + 1}</td>
           <td style="padding:8px;border:1px solid #d6c7a9;white-space:nowrap;font-weight:700;">${escapeHtml(it.startTime)} – ${escapeHtml(it.endTime)}</td>
-          <td style="padding:8px;border:1px solid #d6c7a9;">
-            <div style="font-weight:700;">${escapeHtml(it.title)}</div>
-            ${it.notes ? `<div style="font-size:11px;color:#57534e;margin-top:2px;">${escapeHtml(it.notes)}</div>` : ''}
-          </td>
+          <td style="padding:8px;border:1px solid #d6c7a9;"><div style="font-weight:700;">${escapeHtml(it.title)}</div>${it.notes ? `<div style="font-size:11px;color:#57534e;margin-top:2px;">${escapeHtml(it.notes)}</div>` : ''}</td>
           <td style="padding:8px;border:1px solid #d6c7a9;">${escapeHtml(it.pic)}</td>
           <td style="padding:8px;border:1px solid #d6c7a9;">${escapeHtml(it.location || '-')}</td>
         </tr>`
@@ -646,16 +560,10 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
         <div style="font-size:13px;color:#57534e;">${escapeHtml(activeSession.dateLabel || '')}${activeSession.venueLabel ? ` • ${escapeHtml(activeSession.venueLabel)}` : ''}</div>
       </div>
       <table style="width:100%;border-collapse:collapse;font-size:13px;">
-        <thead><tr style="background:#FAF6EE;">
-          <th style="padding:8px;border:1px solid #d6c7a9;width:36px;">No</th>
-          <th style="padding:8px;border:1px solid #d6c7a9;width:110px;">Waktu</th>
-          <th style="padding:8px;border:1px solid #d6c7a9;text-align:left;">Kegiatan & Catatan</th>
-          <th style="padding:8px;border:1px solid #d6c7a9;width:150px;text-align:left;">PIC</th>
-          <th style="padding:8px;border:1px solid #d6c7a9;width:130px;text-align:left;">Lokasi</th>
-        </tr></thead>
+        <thead><tr style="background:#FAF6EE;"><th style="padding:8px;border:1px solid #d6c7a9;width:36px;">No</th><th style="padding:8px;border:1px solid #d6c7a9;width:110px;">Waktu</th><th style="padding:8px;border:1px solid #d6c7a9;text-align:left;">Kegiatan & Catatan</th><th style="padding:8px;border:1px solid #d6c7a9;width:150px;text-align:left;">PIC</th><th style="padding:8px;border:1px solid #d6c7a9;width:130px;text-align:left;">Lokasi</th></tr></thead>
         <tbody>${rowsHtml}</tbody>
       </table>
-      ${equipHtml ? `<h3 style="margin-top:20px;font-size:15px;">Checklist Perlengkapan Sesi</h3><ul style="font-size:13px;padding-left:18px;">${equipHtml}</ul>` : ''}
+      ${equipHtml ? `<h3 style="margin-top:20px;font-size:15px;">Checklist Perlengkapan</h3><ul style="font-size:13px;padding-left:18px;">${equipHtml}</ul>` : ''}
       <script>window.onload=function(){window.print();}</script>
     </body></html>`);
     win.document.close();
@@ -663,7 +571,7 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
 
   const handlePrintScript = () => {
     if (!activeScript || typeof window === 'undefined') return;
-    const formattedBody = escapeHtml(activeScript.content)
+    const formattedBody = escapeHtml(scriptDraftContent || activeScript.content)
       .replace(
         /(\[CUE[^\]]*\])/gi,
         '<span style="background:#fef3c7;border:1px solid #f59e0b;padding:2px 6px;border-radius:4px;font-weight:700;font-size:12px;">$1</span>'
@@ -671,11 +579,7 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
       .replace(/\n/g, '<br/>');
     const pronRows = (hub.pronunciations || [])
       .map(
-        (p) => `<tr>
-          <td style="padding:6px 8px;border:1px solid #d6c7a9;font-weight:600;">${escapeHtml(p.roleLabel)}</td>
-          <td style="padding:6px 8px;border:1px solid #d6c7a9;">${escapeHtml(p.fullNameAndTitle)}</td>
-          <td style="padding:6px 8px;border:1px solid #d6c7a9;color:#57534e;">${escapeHtml(p.pronunciationNote || '-')}</td>
-        </tr>`
+        (p) => `<tr><td style="padding:6px 8px;border:1px solid #d6c7a9;font-weight:600;">${escapeHtml(p.roleLabel)}</td><td style="padding:6px 8px;border:1px solid #d6c7a9;">${escapeHtml(p.fullNameAndTitle)}</td><td style="padding:6px 8px;border:1px solid #d6c7a9;color:#57534e;">${escapeHtml(p.pronunciationNote || '-')}</td></tr>`
       )
       .join('');
     const win = window.open('', '_blank', 'width=840,height=740');
@@ -683,62 +587,44 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
     win.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escapeHtml(activeScript.title)}</title></head><body style="font-family:Georgia,serif;padding:32px;color:#1c1917;line-height:1.7;">
       <div style="border-bottom:2px solid #C5A059;padding-bottom:10px;margin-bottom:20px;font-family:system-ui,sans-serif;">
         <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#8B6914;font-weight:700;">MEPlan • Naskah MC (${escapeHtml(activeScript.status)})</div>
-        <h1 style="margin:4px 0;font-size:22px;">${escapeHtml(activeScript.title)}</h1>
+        <h1 style="margin:4px 0;font-size:22px;">${escapeHtml(scriptDraftTitle || activeScript.title)}</h1>
         <div style="font-size:13px;color:#57534e;">${escapeHtml(eventLabel)}${activeScript.sessionLabel ? ` • ${escapeHtml(activeScript.sessionLabel)}` : ''}</div>
       </div>
       <div style="font-size:15px;">${formattedBody}</div>
-      ${
-        pronRows
-          ? `<div style="margin-top:28px;font-family:system-ui,sans-serif;">
-              <h3 style="font-size:15px;margin-bottom:8px;">Daftar Cek Pelafalan Nama & Gelar</h3>
-              <table style="width:100%;border-collapse:collapse;font-size:13px;">
-                <thead><tr style="background:#FAF6EE;">
-                  <th style="padding:6px 8px;border:1px solid #d6c7a9;text-align:left;">Peran</th>
-                  <th style="padding:6px 8px;border:1px solid #d6c7a9;text-align:left;">Nama Lengkap & Gelar</th>
-                  <th style="padding:6px 8px;border:1px solid #d6c7a9;text-align:left;">Catatan Pelafalan</th>
-                </tr></thead>
-                <tbody>${pronRows}</tbody>
-              </table>
-            </div>`
-          : ''
-      }
+      ${pronRows ? `<div style="margin-top:28px;font-family:system-ui,sans-serif;"><h3 style="font-size:15px;margin-bottom:8px;">Tabel Cek Pelafalan Nama & Gelar</h3><table style="width:100%;border-collapse:collapse;font-size:13px;"><thead><tr style="background:#FAF6EE;"><th style="padding:6px 8px;border:1px solid #d6c7a9;text-align:left;">Peran</th><th style="padding:6px 8px;border:1px solid #d6c7a9;text-align:left;">Nama Lengkap & Gelar</th><th style="padding:6px 8px;border:1px solid #d6c7a9;text-align:left;">Catatan</th></tr></thead><tbody>${pronRows}</tbody></table></div>` : ''}
       <script>window.onload=function(){window.print();}</script>
     </body></html>`);
     win.document.close();
   };
 
-  // --- Venue Asset Upload & Interactive Pin Handlers ---
+  // --- Venue upload ---
   const handleAssetFileSelected = async (file: File) => {
-    if (!canUpload) {
-      notify('Izin upload gambar belum diaktifkan.');
+    if (!canUpload || !canVenue) {
+      notify('Pass ini tidak memiliki izin upload denah/foto.');
       return;
     }
     setIsUploadingAsset(true);
     try {
       const publicUrl = await onUploadImage(file);
-      const newAsset: CommitteeVenueAsset = {
-        id: makeCommitteeId('ast'),
-        title: uploadTitle.trim() || file.name.replace(/\.[^.]+$/, ''),
-        category: uploadCategory,
-        imageUrl: publicUrl,
-        description: uploadDesc.trim(),
-        pins: [],
-        zoneChecklist: [
-          { id: makeCommitteeId('zn'), label: 'Jalur masuk tamu & signage jelas', checked: false },
-          { id: makeCommitteeId('zn'), label: 'Posisi meja penerima tamu & sound siap', checked: false },
-        ],
-        uploadedBy: actorName,
-        uploadedAt: new Date().toISOString(),
-      };
-      setUploadTitle('');
-      setUploadDesc('');
-      setSelectedAssetId(newAsset.id);
-      await commitHub(
+      const newId = makeCommitteeId('ast');
+      const cleanTitle =
+        uploadDraft.title.trim() || file.name.replace(/\.[^.]+$/, '');
+      setShowUploadSheet(false);
+      setUploadDraft({ title: '', category: 'DENAH', description: '' });
+      setSelectedAssetId(newId);
+      await dispatch(
         {
-          ...hub,
-          venueAssets: [newAsset, ...hub.venueAssets],
+          type: 'ADD_ASSET',
+          asset: {
+            id: newId,
+            title: cleanTitle,
+            category: uploadDraft.category,
+            imageUrl: publicUrl,
+            description: uploadDraft.description.trim(),
+            pins: [],
+          },
         },
-        `Gambar "${newAsset.title}" berhasil diunggah ke Ruang Panitia.`
+        `Gambar "${cleanTitle}" berhasil diunggah.`
       );
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Gagal mengunggah gambar.');
@@ -749,7 +635,7 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
   };
 
   const handleImageClickForPin = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!pinModeActive || !canEdit || !activeAsset) return;
+    if (!pinModeActive || !canVenue || !activeAsset) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const xPercent = Math.max(
       2,
@@ -764,78 +650,76 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
     setPendingPinNote('');
   };
 
-  const handleConfirmAddPin = async () => {
-    if (!activeAsset || !pendingPinCoord || !pendingPinLabel.trim()) return;
-    const nextPin: VenueMapPin = {
-      id: makeCommitteeId('pin'),
-      xPercent: pendingPinCoord.x,
-      yPercent: pendingPinCoord.y,
-      label: pendingPinLabel.trim(),
-      note: pendingPinNote.trim(),
-      color: pinColorDraft,
-    };
-    setPendingPinCoord(null);
-    setPendingPinLabel('');
-    setPendingPinNote('');
-    setPinModeActive(false);
-    setSelectedPinId(nextPin.id);
-    await commitHub(
-      {
-        ...hub,
-        venueAssets: hub.venueAssets.map((a) =>
-          a.id === activeAsset.id
-            ? { ...a, pins: [...(a.pins || []), nextPin] }
-            : a
-        ),
-      },
-      `Pin "${nextPin.label}" ditandai di denah.`
-    );
-  };
-
-  const handleSubmitComment = async () => {
-    const clean = commentMessage.trim();
-    if (!clean) return;
-    setCommentMessage('');
-    if (onQuickAddComment) {
-      await onQuickAddComment(commentTarget, clean);
-      notify('Masukan / komentar terkirim.');
-      return;
-    }
-    await commitHub(
-      {
-        ...hub,
-        comments: [
+  const navItems: Array<{
+    id: CommitteeSubTab;
+    label: string;
+    shortLabel: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: string;
+  }> = [
+    {
+      id: 'overview',
+      label: 'Beranda Live',
+      shortLabel: 'Live',
+      icon: Radio,
+    },
+    {
+      id: 'rundown',
+      label: 'Rundown',
+      shortLabel: 'Rundown',
+      icon: Clock,
+      badge: `${hub.rundowns.length}`,
+    },
+    {
+      id: 'divisions',
+      label: 'Tim & Kontak',
+      shortLabel: 'Tim',
+      icon: Users,
+      badge: `${stats.totalMembers}`,
+    },
+    {
+      id: 'venue',
+      label: 'Denah & Foto',
+      shortLabel: 'Denah',
+      icon: ImageIcon,
+      badge: `${hub.venueAssets.length}`,
+    },
+    {
+      id: 'scripts',
+      label: 'Naskah MC',
+      shortLabel: 'Naskah',
+      icon: BookOpen,
+      badge: `${hub.scripts.length}`,
+    },
+    {
+      id: 'discussion',
+      label: 'Diskusi',
+      shortLabel: 'Diskusi',
+      icon: MessageSquare,
+      badge: stats.openComments > 0 ? `${stats.openComments}` : undefined,
+    },
+    ...(isOwnerAdmin
+      ? [
           {
-            id: makeCommitteeId('cmt'),
-            targetType: commentTarget,
-            author: actorName,
-            message: clean,
-            status: 'OPEN',
-            createdAt: new Date().toISOString(),
+            id: 'access' as CommitteeSubTab,
+            label: 'Akses & Pass Tim',
+            shortLabel: 'Akses',
+            icon: KeyRound,
+            badge: `${1 + stats.passCount}`,
           },
-          ...(hub.comments || []),
-        ],
-      },
-      'Masukan / komentar terkirim.'
-    );
-  };
+        ]
+      : []),
+  ];
 
-  const handleAckAnnouncement = async (annId: string) => {
-    if (onQuickAckAnnouncement) {
-      await onQuickAckAnnouncement(annId);
-      notify('Ditandai sudah dibaca.');
-      return;
-    }
-    await commitHub({
-      ...hub,
-      announcements: hub.announcements.map((a) => {
-        if (a.id !== annId) return a;
-        const ack = a.ackBy || [];
-        if (ack.some((n) => n.toLowerCase() === actorName.toLowerCase())) return a;
-        return { ...a, ackBy: [...ack, actorName] };
-      }),
-    });
-  };
+  const scopeSummaryLabel = isOwnerAdmin
+    ? 'Pemilik Acara • Akses Penuh'
+    : allowedScopes.length === ALL_COMMITTEE_SCOPES.length
+      ? `${passLabel || 'Master Pass'} • Edit Semua Modul`
+      : allowedScopes.length > 0
+        ? `${passLabel || 'Pass Tim'} • Edit: ${allowedScopes
+            .map((s) => COMMITTEE_SCOPE_LABELS[s].split(' ')[0])
+            .join(', ')}`
+        : `${passLabel || 'Kru Lapangan'} • Baca Live & Komentar`;
 
   const filteredComments = useMemo(() => {
     if (commentFilter === 'ALL') return hub.comments;
@@ -843,43 +727,39 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
   }, [hub.comments, commentFilter]);
 
   return (
-    <div className="space-y-4">
-      {/* TOP BAR HEADER */}
-      <div className="rounded-3xl bg-gradient-to-br from-[#FAF6EE] via-white to-[#F6EBD4]/60 border border-[#D4AF37]/40 p-4 sm:p-5 shadow-xs">
+    <div className={`space-y-4 ${isStandalonePortal ? 'pb-20 md:pb-6' : ''}`}>
+      {/* COMPACT EDITORIAL HEADER */}
+      <div className="rounded-3xl bg-gradient-to-br from-[#FAF6EE] via-white to-[#F6EBD4]/60 border border-[#D4AF37]/40 p-4 sm:p-5 shadow-xs space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#C5A059]/15 border border-[#C5A059]/40 text-[#8B6914] text-[10px] font-extrabold uppercase tracking-wider">
-                <Users className="w-3 h-3" />
-                Ruang Panitia
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#1C1610] text-[#FAF6EE] text-[10px] font-extrabold tracking-wide">
+                <Users className="w-3 h-3 text-[#D4AF37]" />
+                {scopeSummaryLabel}
               </span>
-              <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                  canEdit
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-stone-100 text-stone-600 border border-stone-200'
-                }`}
-              >
-                {canEdit ? 'Mode Kolaborasi (Bisa Edit)' : 'Mode Baca & Komentar'}
-              </span>
-              {isSaving && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8B6914]">
-                  <Loader2 className="w-3 h-3 animate-spin" /> Menyimpan...
+              {presence.length > 0 && (
+                <span
+                  title={presence.map((p) => `${p.actorName} (${p.passLabel})`).join('\n')}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  {presence.length} Aktif
                 </span>
               )}
-              {!isSaving && hub.updatedAt && (
-                <span className="text-[11px] text-stone-500">
-                  Update: {formatShortTime(hub.updatedAt)}
-                  {hub.updatedBy ? ` oleh ${hub.updatedBy}` : ''}
+              {isSaving ? (
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8B6914]">
+                  <Loader2 className="w-3 h-3 animate-spin" /> Sinkron...
+                </span>
+              ) : (
+                <span className="text-[10px] text-stone-500">
+                  Rev #{hub.revision || 1}
+                  {hub.updatedBy ? ` • ${hub.updatedBy}` : ''}
                 </span>
               )}
             </div>
             <h2 className="mt-1.5 font-serif text-xl sm:text-2xl font-bold text-[#1C1610] leading-tight">
-              Koordinasi Panitia — {eventLabel}
+              Ruang Panitia — {eventLabel}
             </h2>
-            <p className="text-xs text-stone-600 mt-0.5">
-              Susun rundown, pembagian seksi panitia, denah venue, dan draft bacaan MC bareng di satu tempat.
-            </p>
           </div>
 
           <div className="flex items-center gap-2 shrink-0 flex-wrap">
@@ -891,7 +771,7 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                 className="px-3 py-2 rounded-xl bg-white hover:bg-[#FAF6EE] border border-[#D4AF37]/40 text-[#8B6914] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-                <span>Refresh</span>
+                <span>Sync</span>
               </button>
             )}
             {isOwnerAdmin && (
@@ -901,27 +781,17 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                 className="px-3 py-2 rounded-xl bg-white hover:bg-[#FAF6EE] border border-[#D4AF37]/45 text-[#8B6914] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Ganti Template</span>
+                <span>Template</span>
               </button>
             )}
             {isOwnerAdmin && (
               <button
                 type="button"
-                onClick={() =>
-                  void copyText(
-                    buildCommitteeWaShareMessage({
-                      eventLabel,
-                      shareUrl,
-                      pinCode: hub.access.pinCode,
-                      allowPanitiaEdit: hub.access.allowPanitiaEdit,
-                    }),
-                    'Pesan WA berisi Link & PIN Panitia disalin!'
-                  )
-                }
+                onClick={() => setSubTab('access')}
                 className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#C5A059] to-[#A8833D] hover:opacity-95 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
               >
-                <Copy className="w-3.5 h-3.5" />
-                <span>Bagikan Link & PIN (WA)</span>
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>Link &amp; Pass Tim ({1 + stats.passCount})</span>
               </button>
             )}
           </div>
@@ -929,10 +799,10 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
 
         {/* TEMPLATE PICKER DRAWER (Owner Admin) */}
         {isOwnerAdmin && showTemplatePicker && (
-          <div className="mt-4 pt-3.5 border-t border-[#D4AF37]/30">
-            <div className="flex items-center justify-between mb-2">
+          <div className="pt-3 border-t border-[#D4AF37]/30 space-y-2">
+            <div className="flex items-center justify-between">
               <p className="text-xs font-bold text-stone-800">
-                Pilih kerangka awal Ruang Panitia (bisa diubah bebas kapan saja, denah yg sudah diupload tidak terhapus):
+                Pilih kerangka awal Ruang Panitia (Pass tim &amp; denah yg sudah diupload tetap aman):
               </p>
               <button
                 type="button"
@@ -947,12 +817,12 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                 {
                   id: 'GEREJA_RESEPSI' as CommitteeTemplatePresetId,
                   title: 'Pemberkatan Gereja + Resepsi',
-                  desc: '2 sesi rundown, perlengkapan gereja, 7 seksi, skrip MC & cek nama Pendeta/Romo.',
+                  desc: '2 sesi rundown, perlengkapan gereja, 7 seksi, skrip MC & cek Pendeta/Romo.',
                 },
                 {
                   id: 'AKAD_RESEPSI' as CommitteeTemplatePresetId,
                   title: 'Akad Nikah + Resepsi',
-                  desc: '2 sesi Akad/KUA & Resepsi, perlengkapan mahar, 7 seksi, skrip MC & Penghulu.',
+                  desc: '2 sesi Akad/KUA & Resepsi, mahar, 7 seksi, skrip MC & Penghulu.',
                 },
                 {
                   id: 'ACARA_UMUM' as CommitteeTemplatePresetId,
@@ -962,7 +832,7 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                 {
                   id: 'KOSONG' as CommitteeTemplatePresetId,
                   title: 'Mulai Kosong (Custom)',
-                  desc: 'Susun sendiri semua sesi, seksi panitia, dan naskah dari nol.',
+                  desc: 'Susun sendiri semua sesi, seksi, dan naskah dari awal.',
                 },
               ].map((tpl) => (
                 <button
@@ -972,65 +842,29 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                   className="text-left p-3 rounded-2xl bg-white hover:bg-[#FAF6EE] border border-stone-200 hover:border-[#C5A059] transition-all cursor-pointer"
                 >
                   <div className="text-xs font-extrabold text-[#1C1610]">{tpl.title}</div>
-                  <div className="text-[11px] text-stone-500 mt-1 leading-snug">{tpl.desc}</div>
+                  <div className="text-[11px] text-stone-500 mt-0.5 leading-snug">{tpl.desc}</div>
                 </button>
               ))}
             </div>
           </div>
         )}
 
-        {/* LOCAL TOAST BANNER (shown in standalone /panitia portal; suppressed in Admin where global toast already shows) */}
+        {/* INLINE NOTICE (Standalone Portal) */}
         {!suppressInlineNotice && localNotice && (
-          <div className="mt-3 px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+          <div className="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
             <span>{localNotice}</span>
           </div>
         )}
       </div>
 
-      {/* SUB-TAB NAVIGATION BAR */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-        {[
-          {
-            id: 'overview' as CommitteeSubTab,
-            label: 'Ringkasan & Akses',
-            icon: ClipboardList,
-            badge: hub.announcements.length > 0 ? String(hub.announcements.length) : undefined,
-          },
-          {
-            id: 'rundown' as CommitteeSubTab,
-            label: 'Rundown Acara',
-            icon: Clock,
-            badge: `${hub.rundowns.length} Sesi`,
-          },
-          {
-            id: 'divisions' as CommitteeSubTab,
-            label: 'Susunan Panitia',
-            icon: Users,
-            badge: `${hub.divisions.length} Seksi`,
-          },
-          {
-            id: 'venue' as CommitteeSubTab,
-            label: 'Denah & Foto',
-            icon: ImageIcon,
-            badge: String(hub.venueAssets.length),
-          },
-          {
-            id: 'scripts' as CommitteeSubTab,
-            label: 'Draft Bacaan & MC',
-            icon: BookOpen,
-            badge: String(hub.scripts.length),
-          },
-          {
-            id: 'discussion' as CommitteeSubTab,
-            label: 'Diskusi & Masukan',
-            icon: MessageSquare,
-            badge:
-              summaryStats.openComments > 0
-                ? `${summaryStats.openComments}`
-                : undefined,
-          },
-        ].map((t) => {
+      {/* DESKTOP / ADMIN HORIZONTAL PILL BAR (Hidden on mobile standalone where fixed thumb dock takes over!) */}
+      <div
+        className={`${
+          isStandalonePortal ? 'hidden md:flex' : 'flex'
+        } items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar`}
+      >
+        {navItems.map((t) => {
           const Icon = t.icon;
           const active = subTab === t.id;
           return (
@@ -1061,303 +895,228 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
       </div>
 
       {/* ===================================================================== */}
-      {/* TAB 1: RINGKASAN, AKSES LINK+PIN, BRIEFING & NOTULENSI RAPAT          */}
+      {/* TAB 1: BERANDA LIVE COMMAND CENTER, ALUR 4 LANGKAH & BRIEFING         */}
       {/* ===================================================================== */}
       {subTab === 'overview' && (
         <div className="space-y-4">
-          {/* Quick KPI strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <div className="rounded-2xl bg-white border border-stone-200 p-3.5">
-              <div className="text-[11px] font-semibold text-stone-500">Rundown Acara</div>
-              <div className="mt-1 text-lg font-extrabold text-[#1C1610]">
-                {summaryStats.totalRundownItems} Agenda
-              </div>
-              <div className="text-[11px] text-stone-500">
-                {hub.rundowns.length} sesi • {summaryStats.doneRundownItems} selesai
-              </div>
-            </div>
-            <div className="rounded-2xl bg-white border border-stone-200 p-3.5">
-              <div className="text-[11px] font-semibold text-stone-500">Tim Panitia</div>
-              <div className="mt-1 text-lg font-extrabold text-[#1C1610]">
-                {summaryStats.totalMembers} Orang
-              </div>
-              <div className="text-[11px] text-stone-500">
-                di {hub.divisions.length} seksi kerja
-              </div>
-            </div>
-            <div className="rounded-2xl bg-white border border-stone-200 p-3.5">
-              <div className="text-[11px] font-semibold text-stone-500">Denah & Foto Venue</div>
-              <div className="mt-1 text-lg font-extrabold text-[#1C1610]">
-                {hub.venueAssets.length} File
-              </div>
-              <div className="text-[11px] text-stone-500">
-                {hub.venueAssets.reduce((s, a) => s + (a.pins?.length || 0), 0)} pin titik lokasi
-              </div>
-            </div>
-            <div className="rounded-2xl bg-white border border-stone-200 p-3.5">
-              <div className="text-[11px] font-semibold text-stone-500">Naskah & Skrip MC</div>
-              <div className="mt-1 text-lg font-extrabold text-[#1C1610]">
-                {summaryStats.finalScripts}/{hub.scripts.length} Final
-              </div>
-              <div className="text-[11px] text-stone-500">
-                {hub.pronunciations.length} daftar cek nama
-              </div>
-            </div>
-          </div>
-
-          {/* LINK & PIN ACCESS CONTROL CARD (Owner Admin only) */}
-          {isOwnerAdmin && (
-            <div className="rounded-3xl bg-white border border-[#D4AF37]/45 p-4 sm:p-5 shadow-xs space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-9 h-9 rounded-xl bg-[#FAF3E3] border border-[#D4AF37]/45 flex items-center justify-center text-[#8B6914]">
-                    <KeyRound className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-extrabold text-[#1C1610]">
-                      Akses Aman Panitia (Link Terenkripsi 21-Kar + PIN AES-256)
-                    </h3>
-                    <p className="text-[11px] text-stone-500">
-                      Panitia tinggal tap link terenkripsi dari WA lalu ketik PIN singkat — tanpa perlu daftar akun. PIN dienkripsi AES-256-GCM di server; anggaran &amp; amplop tetap tersembunyi.
-                    </p>
-                  </div>
-                </div>
-                <label className="inline-flex items-center gap-2 text-xs font-bold text-stone-700 cursor-pointer shrink-0">
-                  <input
-                    type="checkbox"
-                    checked={hub.access.enabled}
-                    onChange={(e) =>
-                      void commitHub(
-                        {
-                          ...hub,
-                          access: {
-                            ...hub.access,
-                            enabled: e.target.checked,
-                            updatedAt: new Date().toISOString(),
-                          },
-                        },
-                        e.target.checked
-                          ? 'Link Ruang Panitia diaktifkan.'
-                          : 'Link Ruang Panitia dimatikan sementara.'
-                      )
-                    }
-                    className="w-4 h-4 accent-[#C5A059] rounded"
+          {/* HARI-H LIVE SPOTLIGHT ("SEDANG BERJALAN" & "BERIKUTNYA") */}
+          {liveSpotlight && (
+            <div className="rounded-3xl bg-[#1C1610] text-[#FAF6EE] p-4 sm:p-5 shadow-md space-y-3 border border-[#C5A059]/40">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
+                    liveSpotlight.isRunning
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                      : 'bg-[#C5A059]/20 text-[#F3D79A] border border-[#C5A059]/40'
+                  }`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      liveSpotlight.isRunning ? 'bg-emerald-400 animate-ping' : 'bg-[#D4AF37]'
+                    }`}
                   />
-                  <span>{hub.access.enabled ? 'Akses Aktif' : 'Nonaktif'}</span>
-                </label>
+                  {liveSpotlight.isRunning
+                    ? `Sedang Berjalan • ${liveSpotlight.session.name}`
+                    : `Agenda Berikutnya • ${liveSpotlight.session.name}`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveSessionId(liveSpotlight.session.id);
+                    setIsLiveMode(true);
+                    setSubTab('rundown');
+                  }}
+                  className="text-[11px] font-bold text-[#F3D79A] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  Buka Rundown Live <ChevronRight className="w-3.5 h-3.5" />
+                </button>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-                {/* Share Link Box */}
-                <div className="lg:col-span-7 rounded-2xl bg-[#FAF6EE] border border-[#D4AF37]/30 p-3 space-y-2">
-                  <div className="flex items-center justify-between text-[11px] font-bold text-[#8B6914]">
-                    <span className="inline-flex items-center gap-1">
-                      <Link2 className="w-3.5 h-3.5" /> Link Ruang Panitia
-                    </span>
-                    <span>Kode Ruang: {hub.access.shareToken}</span>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <div className="text-xs font-mono font-bold text-[#D4AF37]">
+                    {liveSpotlight.current.startTime} – {liveSpotlight.current.endTime} WIB
+                    {liveSpotlight.current.location
+                      ? ` • ${liveSpotlight.current.location}`
+                      : ''}
                   </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      readOnly
-                      value={shareUrl}
-                      className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white border border-stone-200 text-xs font-mono text-stone-800"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void copyText(shareUrl, 'Link Ruang Panitia disalin!')}
-                      className="px-3 py-2 rounded-xl bg-[#1C1610] text-white text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
-                    >
-                      <Copy className="w-3.5 h-3.5" /> Salin
-                    </button>
-                  </div>
-                  <div className="flex items-center gap-2 flex-wrap pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void copyText(
-                          buildCommitteeWaShareMessage({
-                            eventLabel,
-                            shareUrl,
-                            pinCode: hub.access.pinCode,
-                            allowPanitiaEdit: hub.access.allowPanitiaEdit,
-                          }),
-                          'Format pesan WA Grup Panitia disalin!'
-                        )
-                      }
-                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Send className="w-3 h-3" /> Salin Pesan WA Grup
-                    </button>
-                    <a
-                      href={shareUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-3 py-1.5 rounded-lg bg-white hover:bg-stone-100 border border-stone-200 text-stone-700 text-[11px] font-bold inline-flex items-center gap-1"
-                    >
-                      <Eye className="w-3 h-3" /> Buka Halaman Panitia
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => void handleRotateShareLink()}
-                      className="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 border border-stone-200 hover:border-rose-300 text-stone-600 hover:text-rose-700 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <RefreshCw className="w-3 h-3" /> Putar Link Baru
-                    </button>
+                  <h3 className="font-serif text-lg sm:text-xl font-bold text-white leading-snug">
+                    {liveSpotlight.current.title}
+                  </h3>
+                  <div className="text-xs text-stone-300">
+                    PIC: <b className="text-white">{liveSpotlight.current.pic}</b>
+                    {liveSpotlight.current.notes ? ` — ${liveSpotlight.current.notes}` : ''}
                   </div>
                 </div>
 
-                {/* PIN Control Box */}
-                <div className="lg:col-span-5 rounded-2xl bg-[#FAF6EE] border border-[#D4AF37]/30 p-3 space-y-2">
-                  <div className="flex items-center justify-between text-[11px] font-bold text-[#8B6914]">
-                    <span className="inline-flex items-center gap-1">
-                      <ShieldCheck className="w-3.5 h-3.5" /> PIN Panitia (4–8 karakter)
+                {canRundown && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    {!liveSpotlight.isRunning ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void dispatch(
+                            {
+                              type: 'SET_RUNDOWN_STATUS',
+                              sessionId: liveSpotlight.session.id,
+                              itemId: liveSpotlight.current.id,
+                              status: 'BERJALAN',
+                            },
+                            `Mulai Live: ${liveSpotlight.current.title}`
+                          )
+                        }
+                        className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#C5A059] to-[#A8833D] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+                      >
+                        <Play className="w-3.5 h-3.5" /> Mulai Sekarang
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void dispatch(
+                            {
+                              type: 'ADVANCE_LIVE_RUNDOWN',
+                              sessionId: liveSpotlight.session.id,
+                              currentItemId: liveSpotlight.current.id,
+                            },
+                            'Agenda selesai, lanjut ke sesi berikutnya!'
+                          )
+                        }
+                        className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+                      >
+                        <CheckCircle2 className="w-4 h-4" /> Selesai &amp; Lanjut
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {liveSpotlight.next && (
+                <div className="pt-2.5 border-t border-white/10 flex items-center justify-between gap-2 text-xs text-stone-300">
+                  <div className="min-w-0 truncate">
+                    <span className="text-[10px] uppercase tracking-wider font-bold text-stone-400 mr-2">
+                      Siap-Siap Berikutnya:
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => void handleRandomizePin()}
-                      className="underline hover:text-[#1C1610] cursor-pointer"
-                    >
-                      Acak PIN
-                    </button>
+                    <span className="font-mono text-[#F3D79A] mr-1.5">
+                      {liveSpotlight.next.startTime}
+                    </span>
+                    <span className="font-semibold text-white">
+                      {liveSpotlight.next.title}
+                    </span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={pinDraft}
-                      maxLength={8}
-                      onChange={(e) => setPinDraft(e.target.value.replace(/[^0-9A-Za-z]/g, ''))}
-                      placeholder="Contoh: 191226"
-                      className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white border border-stone-200 text-sm font-mono font-extrabold tracking-widest text-[#1C1610]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void handleSavePin()}
-                      className="px-3 py-2 rounded-xl bg-[#C5A059] hover:bg-[#B28B42] text-white text-xs font-bold shrink-0 cursor-pointer"
-                    >
-                      Simpan PIN
-                    </button>
-                  </div>
-                  <div className="flex flex-col gap-1.5 pt-1 text-[11px] text-stone-700">
-                    <label className="inline-flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={hub.access.allowPanitiaEdit}
-                        onChange={(e) =>
-                          void commitHub(
-                            {
-                              ...hub,
-                              access: { ...hub.access, allowPanitiaEdit: e.target.checked },
-                            },
-                            e.target.checked
-                              ? 'Panitia diizinkan ikut mengedit rundown, seksi & naskah.'
-                              : 'Panitia disetel ke mode baca & komentar saja.'
-                          )
-                        }
-                        className="accent-[#C5A059]"
-                      />
-                      <span>Izinkan panitia ikut edit rundown, seksi & naskah</span>
-                    </label>
-                    <label className="inline-flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={hub.access.allowPanitiaUpload}
-                        onChange={(e) =>
-                          void commitHub(
-                            {
-                              ...hub,
-                              access: { ...hub.access, allowPanitiaUpload: e.target.checked },
-                            },
-                            e.target.checked
-                              ? 'Panitia diizinkan mengunggah foto/denah gedung.'
-                              : 'Upload foto oleh panitia dinonaktifkan.'
-                          )
-                        }
-                        className="accent-[#C5A059]"
-                      />
-                      <span>Izinkan panitia kirim/upload foto & denah gedung</span>
-                    </label>
-                  </div>
+                  <span className="text-[11px] text-stone-400 shrink-0 hidden sm:inline">
+                    PIC: {liveSpotlight.next.pic}
+                  </span>
                 </div>
+              )}
+            </div>
+          )}
+
+          {/* 4-STEP INTERACTIVE SETUP FLOW (OWNER ADMIN) */}
+          {isOwnerAdmin && (
+            <div className="rounded-3xl bg-white border border-stone-200 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#8B6914]">
+                  Alur Persiapan Ruang Panitia (4 Langkah)
+                </h3>
+                <span className="text-[11px] text-stone-500">Tap langkah untuk langsung atur</span>
+              </div>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                {[
+                  {
+                    step: '1',
+                    title: 'Bagi Pass Tim EO',
+                    sub:
+                      stats.passCount > 0
+                        ? `${stats.passCount} pass tim + Master`
+                        : 'Pisah akses MC, Acara, Venue',
+                    done: stats.passCount > 0,
+                    target: 'access' as CommitteeSubTab,
+                  },
+                  {
+                    step: '2',
+                    title: 'Susun Rundown',
+                    sub: `${stats.totalAgenda} agenda di ${hub.rundowns.length} sesi`,
+                    done: stats.totalAgenda > 0,
+                    target: 'rundown' as CommitteeSubTab,
+                  },
+                  {
+                    step: '3',
+                    title: 'Upload Denah',
+                    sub:
+                      hub.venueAssets.length > 0
+                        ? `${hub.venueAssets.length} file terunggah`
+                        : 'Denah gedung & pin lokasi',
+                    done: hub.venueAssets.length > 0,
+                    target: 'venue' as CommitteeSubTab,
+                  },
+                  {
+                    step: '4',
+                    title: 'Finalisasi Skrip MC',
+                    sub: `${stats.finalScripts}/${hub.scripts.length} naskah final`,
+                    done: hub.scripts.length > 0 && stats.finalScripts === hub.scripts.length,
+                    target: 'scripts' as CommitteeSubTab,
+                  },
+                ].map((st) => (
+                  <button
+                    key={st.step}
+                    type="button"
+                    onClick={() => setSubTab(st.target)}
+                    className={`text-left p-3 rounded-2xl border transition-all cursor-pointer ${
+                      st.done
+                        ? 'bg-emerald-50/60 border-emerald-200 hover:border-emerald-400'
+                        : 'bg-[#FAF6EE]/60 border-stone-200 hover:border-[#C5A059]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span
+                        className={`w-5 h-5 rounded-full text-[10px] font-extrabold flex items-center justify-center ${
+                          st.done
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-[#1C1610] text-white'
+                        }`}
+                      >
+                        {st.done ? '✓' : st.step}
+                      </span>
+                      <ChevronRight className="w-3.5 h-3.5 text-stone-400" />
+                    </div>
+                    <div className="mt-2 text-xs font-extrabold text-[#1C1610]">
+                      {st.title}
+                    </div>
+                    <div className="text-[11px] text-stone-500 mt-0.5 leading-snug">
+                      {st.sub}
+                    </div>
+                  </button>
+                ))}
               </div>
             </div>
           )}
 
-          {/* TWO COLUMNS: PENGUMUMAN BRIEFING + NOTULENSI RAPAT */}
+          {/* TWO COLUMNS: BRIEFING + NOTULENSI RAPAT */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Papan Pengumuman & Briefing */}
+            {/* Papan Briefing / Pengumuman */}
             <div className="rounded-3xl bg-white border border-stone-200 p-4 sm:p-5 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-extrabold text-[#1C1610] flex items-center gap-2">
                   <Bell className="w-4 h-4 text-[#C5A059]" />
-                  Papan Pengumuman & Briefing
+                  Briefing &amp; Info Penting
                 </h3>
-                <span className="text-[11px] text-stone-500">
-                  Dresscode, jam kumpul, info penting
-                </span>
+                {canBriefing && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAnnSheet(true)}
+                    className="px-3 py-1.5 rounded-xl bg-[#1C1610] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Posting
+                  </button>
+                )}
               </div>
-
-              {canEdit && (
-                <div className="rounded-2xl bg-[#FAF6EE]/80 border border-stone-200 p-3 space-y-2">
-                  <input
-                    type="text"
-                    value={newAnnTitle}
-                    onChange={(e) => setNewAnnTitle(e.target.value)}
-                    placeholder="Judul pengumuman (cth: Dresscode Panitia & Jam Kumpul)"
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-xs"
-                  />
-                  <textarea
-                    rows={2}
-                    value={newAnnBody}
-                    onChange={(e) => setNewAnnBody(e.target.value)}
-                    placeholder="Tulis info penting untuk seluruh panitia..."
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-xs resize-none"
-                  />
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-stone-600 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={newAnnPinned}
-                        onChange={(e) => setNewAnnPinned(e.target.checked)}
-                        className="accent-[#C5A059]"
-                      />
-                      Sematkan di atas
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!newAnnTitle.trim() && !newAnnBody.trim()) return;
-                        const ann: CommitteeAnnouncement = {
-                          id: makeCommitteeId('ann'),
-                          title: newAnnTitle.trim() || 'Pengumuman Panitia',
-                          body: newAnnBody.trim(),
-                          pinned: newAnnPinned,
-                          author: actorName,
-                          createdAt: new Date().toISOString(),
-                          ackBy: [actorName],
-                        };
-                        setNewAnnTitle('');
-                        setNewAnnBody('');
-                        void commitHub(
-                          {
-                            ...hub,
-                            announcements: [ann, ...hub.announcements],
-                          },
-                          'Pengumuman ditambahkan.'
-                        );
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-[#1C1610] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> Posting
-                    </button>
-                  </div>
-                </div>
-              )}
 
               <div className="space-y-2.5">
                 {hub.announcements.length === 0 ? (
-                  <p className="text-xs text-stone-500 py-4 text-center">
-                    Belum ada pengumuman. Tambahkan info jam kumpul atau dresscode di atas.
+                  <p className="text-xs text-stone-500 py-5 text-center">
+                    Belum ada info briefing (dresscode, jam kumpul, dll).
                   </p>
                 ) : (
                   [...hub.announcements]
@@ -1378,7 +1137,7 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <div className="flex items-center gap-1.5 flex-wrap">
+                              <div className="flex items-center gap-1.5">
                                 {ann.pinned && (
                                   <Pin className="w-3 h-3 text-[#8B6914] shrink-0" />
                                 )}
@@ -1390,18 +1149,16 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                                 {ann.body}
                               </p>
                             </div>
-                            {canEdit && (
+                            {canBriefing && (
                               <button
                                 type="button"
                                 onClick={() =>
-                                  void commitHub({
-                                    ...hub,
-                                    announcements: hub.announcements.filter(
-                                      (a) => a.id !== ann.id
-                                    ),
+                                  void dispatch({
+                                    type: 'DELETE_ANNOUNCEMENT',
+                                    announcementId: ann.id,
                                   })
                                 }
-                                className="p-1 text-stone-400 hover:text-rose-600 shrink-0 cursor-pointer"
+                                className="p-1 text-stone-400 hover:text-rose-600 cursor-pointer shrink-0"
                                 title="Hapus pengumuman"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -1410,13 +1167,17 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                           </div>
                           <div className="mt-2.5 pt-2 border-t border-stone-200/70 flex items-center justify-between gap-2 flex-wrap">
                             <span className="text-[10px] text-stone-500">
-                              {ann.author} • {formatShortTime(ann.createdAt)} • Dibaca{' '}
-                              <b>{ackList.length}</b> orang
+                              {ann.author} • Dibaca <b>{ackList.length}</b> kru
                             </span>
                             <button
                               type="button"
                               disabled={alreadyAck}
-                              onClick={() => void handleAckAnnouncement(ann.id)}
+                              onClick={() =>
+                                void dispatch(
+                                  { type: 'ACK_ANNOUNCEMENT', announcementId: ann.id },
+                                  'Ditandai sudah dibaca.'
+                                )
+                              }
                               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
                                 alreadyAck
                                   ? 'bg-emerald-100 text-emerald-700 cursor-default'
@@ -1436,61 +1197,25 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
 
             {/* Notulensi Rapat & Action Items */}
             <div className="rounded-3xl bg-white border border-stone-200 p-4 sm:p-5 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-extrabold text-[#1C1610] flex items-center gap-2">
                   <FileText className="w-4 h-4 text-[#C5A059]" />
-                  Notulensi Rapat & Tindak Lanjut
+                  Notulen Rapat &amp; Tugas H-7
                 </h3>
-                <span className="text-[11px] text-stone-500">Action items persiapan</span>
+                {canBriefing && (
+                  <button
+                    type="button"
+                    onClick={() => setShowMtgSheet(true)}
+                    className="px-3 py-1.5 rounded-xl bg-[#1C1610] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Notulen
+                  </button>
+                )}
               </div>
-
-              {canEdit && (
-                <div className="rounded-2xl bg-[#FAF6EE]/80 border border-stone-200 p-3 space-y-2">
-                  <input
-                    type="text"
-                    value={newMtgDate}
-                    onChange={(e) => setNewMtgDate(e.target.value)}
-                    placeholder="Judul / Tanggal Rapat (cth: Rapat Koordinasi H-7)"
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-xs"
-                  />
-                  <textarea
-                    rows={2}
-                    value={newMtgSummary}
-                    onChange={(e) => setNewMtgSummary(e.target.value)}
-                    placeholder="Ringkasan keputusan rapat..."
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-xs resize-none"
-                  />
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!newMtgDate.trim() && !newMtgSummary.trim()) return;
-                        const mtg: CommitteeMeetingNote = {
-                          id: makeCommitteeId('mtg'),
-                          dateLabel: newMtgDate.trim() || 'Notulensi Rapat',
-                          summary: newMtgSummary.trim(),
-                          actionItems: [],
-                          updatedBy: actorName,
-                          updatedAt: new Date().toISOString(),
-                        };
-                        setNewMtgDate('');
-                        setNewMtgSummary('');
-                        void commitHub(
-                          { ...hub, meetingNotes: [mtg, ...hub.meetingNotes] },
-                          'Notulensi rapat ditambahkan.'
-                        );
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-[#1C1610] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> Tambah Notulen
-                    </button>
-                  </div>
-                </div>
-              )}
 
               <div className="space-y-3">
                 {hub.meetingNotes.length === 0 ? (
-                  <p className="text-xs text-stone-500 py-4 text-center">
+                  <p className="text-xs text-stone-500 py-5 text-center">
                     Belum ada catatan rapat panitia.
                   </p>
                 ) : (
@@ -1512,15 +1237,13 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                               </p>
                             )}
                           </div>
-                          {canEdit && (
+                          {canBriefing && (
                             <button
                               type="button"
                               onClick={() =>
-                                void commitHub({
-                                  ...hub,
-                                  meetingNotes: hub.meetingNotes.filter(
-                                    (m) => m.id !== mtg.id
-                                  ),
+                                void dispatch({
+                                  type: 'DELETE_MEETING_NOTE',
+                                  noteId: mtg.id,
                                 })
                               }
                               className="p-1 text-stone-400 hover:text-rose-600 cursor-pointer"
@@ -1534,34 +1257,25 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                           {(mtg.actionItems || []).map((act) => (
                             <div
                               key={act.id}
-                              className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white border border-stone-200/80"
+                              className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white border border-stone-200/80"
                             >
                               <label className="flex items-center gap-2 min-w-0 cursor-pointer">
                                 <input
                                   type="checkbox"
-                                  disabled={!canEdit}
+                                  disabled={!canBriefing}
                                   checked={act.done}
                                   onChange={(e) =>
-                                    void commitHub({
-                                      ...hub,
-                                      meetingNotes: hub.meetingNotes.map((m) =>
-                                        m.id !== mtg.id
-                                          ? m
-                                          : {
-                                              ...m,
-                                              actionItems: m.actionItems.map((it) =>
-                                                it.id === act.id
-                                                  ? { ...it, done: e.target.checked }
-                                                  : it
-                                              ),
-                                            }
-                                      ),
+                                    void dispatch({
+                                      type: 'TOGGLE_ACTION_ITEM',
+                                      noteId: mtg.id,
+                                      actionId: act.id,
+                                      done: e.target.checked,
                                     })
                                   }
-                                  className="accent-emerald-600 shrink-0"
+                                  className="accent-emerald-600 w-4 h-4 shrink-0"
                                 />
                                 <span
-                                  className={`text-xs truncate ${
+                                  className={`text-xs leading-snug ${
                                     act.done
                                       ? 'line-through text-stone-400'
                                       : 'text-stone-800 font-medium'
@@ -1576,22 +1290,14 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                                     {act.pic}
                                   </span>
                                 )}
-                                {canEdit && (
+                                {canBriefing && (
                                   <button
                                     type="button"
                                     onClick={() =>
-                                      void commitHub({
-                                        ...hub,
-                                        meetingNotes: hub.meetingNotes.map((m) =>
-                                          m.id !== mtg.id
-                                            ? m
-                                            : {
-                                                ...m,
-                                                actionItems: m.actionItems.filter(
-                                                  (it) => it.id !== act.id
-                                                ),
-                                              }
-                                        ),
+                                      void dispatch({
+                                        type: 'DELETE_ACTION_ITEM',
+                                        noteId: mtg.id,
+                                        actionId: act.id,
                                       })
                                     }
                                     className="text-stone-400 hover:text-rose-600 cursor-pointer"
@@ -1604,63 +1310,52 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                           ))}
                         </div>
 
-                        {canEdit && (
-                          <div className="flex flex-col sm:flex-row gap-1.5 pt-1">
+                        {canBriefing && (
+                          <div className="flex gap-1.5 pt-1">
                             <input
                               type="text"
                               value={draft.task}
                               onChange={(e) =>
-                                setActionDraftByMtg((prev) => ({
-                                  ...prev,
+                                setActionDraftByMtg((p) => ({
+                                  ...p,
                                   [mtg.id]: { ...draft, task: e.target.value },
                                 }))
                               }
-                              placeholder="Tambah tindak lanjut..."
+                              placeholder="Tambah tugas..."
                               className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-xs"
                             />
                             <input
                               type="text"
                               value={draft.pic}
                               onChange={(e) =>
-                                setActionDraftByMtg((prev) => ({
-                                  ...prev,
+                                setActionDraftByMtg((p) => ({
+                                  ...p,
                                   [mtg.id]: { ...draft, pic: e.target.value },
                                 }))
                               }
                               placeholder="PIC"
-                              className="w-full sm:w-28 px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-xs"
+                              className="w-24 px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-xs"
                             />
                             <button
                               type="button"
                               onClick={() => {
                                 if (!draft.task.trim()) return;
+                                const t = draft.task.trim();
+                                const p = draft.pic.trim();
                                 setActionDraftByMtg((prev) => ({
                                   ...prev,
                                   [mtg.id]: { task: '', pic: '' },
                                 }));
-                                void commitHub({
-                                  ...hub,
-                                  meetingNotes: hub.meetingNotes.map((m) =>
-                                    m.id !== mtg.id
-                                      ? m
-                                      : {
-                                          ...m,
-                                          actionItems: [
-                                            ...(m.actionItems || []),
-                                            {
-                                              id: makeCommitteeId('act'),
-                                              task: draft.task.trim(),
-                                              pic: draft.pic.trim() || 'Panitia',
-                                              done: false,
-                                            },
-                                          ],
-                                        }
-                                  ),
+                                void dispatch({
+                                  type: 'ADD_ACTION_ITEM',
+                                  noteId: mtg.id,
+                                  task: t,
+                                  pic: p || 'Panitia',
                                 });
                               }}
                               className="px-3 py-1.5 rounded-lg bg-[#C5A059] text-white text-xs font-bold shrink-0 cursor-pointer"
                             >
-                              + Tugas
+                              +
                             </button>
                           </div>
                         )}
@@ -1671,101 +1366,188 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
               </div>
             </div>
           </div>
+
+          {/* LIVE MULTI-CREW ACTIVITY FEED */}
+          {(hub.activityLog || []).length > 0 && (
+            <div className="rounded-3xl bg-white border border-stone-200 p-4 space-y-2.5">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-stone-600 flex items-center gap-1.5">
+                <Activity className="w-3.5 h-3.5 text-[#C5A059]" />
+                Riwayat Perubahan Tim Terbaru
+              </h3>
+              <div className="divide-y divide-stone-100">
+                {(hub.activityLog || []).slice(0, 6).map((log) => (
+                  <div
+                    key={log.id}
+                    className="py-2 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-extrabold text-[#1C1610]">{log.actor}</span>
+                      {log.roleBadge && (
+                        <span className="ml-1 text-[10px] text-[#8B6914] font-semibold">
+                          ({log.roleBadge})
+                        </span>
+                      )}
+                      <span className="text-stone-600 ml-1.5">{log.summary}</span>
+                    </div>
+                    <span className="text-[10px] text-stone-400 shrink-0">
+                      {formatShortTime(log.createdAt)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
       {/* ===================================================================== */}
-      {/* TAB 2: RUNDOWN ACARA MULTI-SESI + MODE LIVE HARI-H + PERLENGKAPAN     */}
+      {/* TAB 2: RUNDOWN ACARA + MODE LIVE HARI-H + BOTTOM-SHEET EDITOR         */}
       {/* ===================================================================== */}
       {subTab === 'rundown' && (
-        <div className="space-y-4">
-          {/* Session Switcher & Live Controls */}
-          <div className="rounded-3xl bg-white border border-stone-200 p-4 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                {hub.rundowns.map((ses) => {
-                  const active = activeSession?.id === ses.id;
-                  return (
-                    <button
-                      key={ses.id}
-                      type="button"
-                      onClick={() => setActiveSessionId(ses.id)}
-                      className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        active
-                          ? 'bg-[#C5A059] text-white shadow-xs'
-                          : 'bg-[#FAF6EE] text-stone-700 hover:bg-[#F3E5C8]'
-                      }`}
-                    >
-                      {ses.name}
-                    </button>
-                  );
-                })}
-                {canEdit && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAddSession((v) => !v)}
-                    className="shrink-0 px-3 py-2 rounded-xl border border-dashed border-[#C5A059] text-[#8B6914] text-xs font-bold inline-flex items-center gap-1 hover:bg-[#FAF6EE] cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Tambah Sesi
-                  </button>
-                )}
-              </div>
+        <div className="space-y-3.5">
+          {!canRundown && (
+            <div className="px-3.5 py-2.5 rounded-2xl bg-stone-100 border border-stone-200 text-stone-600 text-xs flex items-center gap-2">
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                Mode lihat saja untuk Rundown. Jika perlu revisi jam/kegiatan, kirim catatan di tab <b>Diskusi</b>.
+              </span>
+            </div>
+          )}
 
-              <div className="flex items-center gap-2 flex-wrap shrink-0">
+          {/* Session Switcher + Quick Action Bar */}
+          <div className="rounded-3xl bg-white border border-stone-200 p-3.5 sm:p-4 space-y-3">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {hub.rundowns.map((ses) => {
+                const active = activeSession?.id === ses.id;
+                return (
+                  <button
+                    key={ses.id}
+                    type="button"
+                    onClick={() => setActiveSessionId(ses.id)}
+                    className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer transition-all ${
+                      active
+                        ? 'bg-[#C5A059] text-white shadow-xs'
+                        : 'bg-[#FAF6EE] text-stone-700 hover:bg-[#F3E5C8]'
+                    }`}
+                  >
+                    {ses.name}
+                  </button>
+                );
+              })}
+              {canRundown && (
                 <button
                   type="button"
-                  onClick={() => setIsLiveMode((v) => !v)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-all ${
-                    isLiveMode
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
-                  }`}
+                  onClick={() => {
+                    setSessionSheetDraft({
+                      name: '',
+                      dateLabel: activeSession?.dateLabel || '',
+                      venueLabel: '',
+                    });
+                    setShowSessionSheet(true);
+                  }}
+                  className="shrink-0 px-3 py-2 rounded-xl border border-dashed border-[#C5A059] text-[#8B6914] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                 >
-                  <Play className="w-3.5 h-3.5" />
-                  <span>{isLiveMode ? 'Mode Live: AKTIF' : 'Mode Live Hari-H'}</span>
+                  <Plus className="w-3.5 h-3.5" /> Sesi
                 </button>
-                <button
-                  type="button"
-                  onClick={handlePrintRundown}
-                  className="px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Printer className="w-3.5 h-3.5" /> Cetak / PDF
-                </button>
-              </div>
+              )}
             </div>
 
-            {showAddSession && canEdit && (
-              <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-stone-100">
-                <input
-                  type="text"
-                  value={newSessionName}
-                  onChange={(e) => setNewSessionName(e.target.value)}
-                  placeholder="Nama sesi baru (cth: Acara 3 — After Party / Ramah Tamah Keluarga)"
-                  className="flex-1 px-3 py-2 rounded-xl border border-stone-200 text-xs"
-                />
-                <button
-                  type="button"
-                  onClick={() => void handleAddSession()}
-                  className="px-4 py-2 rounded-xl bg-[#1C1610] text-white text-xs font-bold cursor-pointer"
-                >
-                  Buat Sesi
-                </button>
+            {activeSession && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 border-t border-stone-100">
+                <div className="min-w-0 flex items-center gap-2 flex-wrap">
+                  <div className="text-xs text-stone-600">
+                    <span className="font-bold text-[#1C1610]">
+                      {activeSession.dateLabel || 'Tanggal belum diisi'}
+                    </span>
+                    {activeSession.venueLabel ? ` • ${activeSession.venueLabel}` : ''}
+                  </div>
+                  {canRundown && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSessionSheetDraft({
+                          id: activeSession.id,
+                          name: activeSession.name,
+                          dateLabel: activeSession.dateLabel || '',
+                          venueLabel: activeSession.venueLabel || '',
+                        });
+                        setShowSessionSheet(true);
+                      }}
+                      className="text-[11px] font-bold text-[#8B6914] underline cursor-pointer"
+                    >
+                      Ubah Info Sesi
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                  {canRundown && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const lastItem = activeSession.items[activeSession.items.length - 1];
+                        const start = lastItem?.endTime || '08:00';
+                        setAgendaDraft({
+                          startTime: start,
+                          endTime: shiftTimeString(start, 30),
+                          title: '',
+                          pic: '',
+                          location: activeSession.venueLabel || '',
+                          notes: '',
+                          status: 'BELUM',
+                        });
+                        setShowAgendaSheet(true);
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-[#1C1610] text-white text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Tambah Agenda
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setIsLiveMode((v) => !v)}
+                    className={`px-3 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer ${
+                      isLiveMode
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                    }`}
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    <span>{isLiveMode ? 'Live: ON' : 'Mode Live'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePrintRundown}
+                    className="px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Printer className="w-3.5 h-3.5" /> PDF
+                  </button>
+                </div>
               </div>
             )}
 
             {/* Mode Live Time-Shift Bar */}
-            {isLiveMode && activeSession && canEdit && (
+            {isLiveMode && activeSession && canRundown && (
               <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="text-xs text-emerald-900">
-                  <span className="font-extrabold">Kontrol Waktu Live Hari-H:</span> Kalau acara molor atau lebih cepat, geser otomatis semua agenda yang belum selesai:
+                  <b>Geser Cepat Hari-H:</b> Ubah semua jadwal yang belum selesai:
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
                   {[-10, -5, 5, 10, 15].map((delta) => (
                     <button
                       key={delta}
                       type="button"
-                      onClick={() => void handleShiftUnfinishedTimes(delta)}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer ${
+                      onClick={() =>
+                        void dispatch(
+                          {
+                            type: 'SHIFT_RUNDOWN_TIMES',
+                            sessionId: activeSession.id,
+                            deltaMinutes: delta,
+                          },
+                          `Jadwal digeser ${delta > 0 ? `+${delta}` : delta} menit.`
+                        )
+                      }
+                      className={`px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer ${
                         delta > 0
                           ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300'
                           : 'bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300'
@@ -1777,523 +1559,314 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                 </div>
               </div>
             )}
-
-            {/* Session Metadata Editable */}
-            {activeSession && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-                <input
-                  type="text"
-                  disabled={!canEdit}
-                  value={sessionMetaDraft.name}
-                  onChange={(e) =>
-                    setSessionMetaDraft((d) => ({ ...d, name: e.target.value }))
-                  }
-                  onBlur={() => {
-                    const cleanName = sessionMetaDraft.name.trim() || activeSession.name;
-                    if (cleanName !== activeSession.name) {
-                      void updateSession(activeSession.id, (s) => ({
-                        ...s,
-                        name: cleanName,
-                      }));
-                    }
-                  }}
-                  placeholder="Nama Sesi"
-                  className="px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-xs font-bold text-[#1C1610] disabled:opacity-75"
-                />
-                <input
-                  type="text"
-                  disabled={!canEdit}
-                  value={sessionMetaDraft.dateLabel}
-                  onChange={(e) =>
-                    setSessionMetaDraft((d) => ({ ...d, dateLabel: e.target.value }))
-                  }
-                  onBlur={() => {
-                    if (sessionMetaDraft.dateLabel !== (activeSession.dateLabel || '')) {
-                      void updateSession(activeSession.id, (s) => ({
-                        ...s,
-                        dateLabel: sessionMetaDraft.dateLabel,
-                      }));
-                    }
-                  }}
-                  placeholder="Tanggal (cth: Sabtu, 19 Des 2026)"
-                  className="px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-xs disabled:opacity-75"
-                />
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    disabled={!canEdit}
-                    value={sessionMetaDraft.venueLabel}
-                    onChange={(e) =>
-                      setSessionMetaDraft((d) => ({ ...d, venueLabel: e.target.value }))
-                    }
-                    onBlur={() => {
-                      if (sessionMetaDraft.venueLabel !== (activeSession.venueLabel || '')) {
-                        void updateSession(activeSession.id, (s) => ({
-                          ...s,
-                          venueLabel: sessionMetaDraft.venueLabel,
-                        }));
-                      }
-                    }}
-                    placeholder="Lokasi / Gedung"
-                    className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-xs disabled:opacity-75"
-                  />
-                  {canEdit && hub.rundowns.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteSession(activeSession.id)}
-                      title="Hapus sesi ini"
-                      className="p-2 rounded-xl text-stone-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
           </div>
 
-          {/* Rundown Timeline List */}
+          {/* Clean Timeline Cards */}
           {activeSession && (
-            <div className="rounded-3xl bg-white border border-stone-200 p-4 sm:p-5 space-y-3">
-              <div className="space-y-2">
-                {activeSession.items.length === 0 ? (
-                  <p className="text-xs text-stone-500 text-center py-6">
-                    Belum ada agenda di sesi ini. Tambahkan baris rundown di form bawah.
+            <div className="space-y-2.5">
+              {activeSession.items.length === 0 ? (
+                <div className="rounded-3xl bg-white border border-dashed border-stone-300 p-8 text-center space-y-2">
+                  <Clock className="w-7 h-7 mx-auto text-stone-300" />
+                  <p className="text-xs font-bold text-stone-600">
+                    Belum ada agenda di sesi ini.
                   </p>
-                ) : (
-                  activeSession.items.map((item, idx) => {
-                    const isEditing = editingItemId === item.id;
-                    const dur = calcDurationLabel(item.startTime, item.endTime);
-                    const statusColors: Record<CommitteeRundownStatus, string> = {
-                      BELUM: 'bg-stone-100 text-stone-600 border-stone-200',
-                      BERJALAN: 'bg-amber-100 text-amber-900 border-amber-300 ring-2 ring-amber-200',
-                      SELESAI: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-                    };
-                    return (
-                      <div
-                        key={item.id}
-                        className={`rounded-2xl border p-3 sm:p-3.5 transition-all ${
-                          item.status === 'BERJALAN'
-                            ? 'bg-amber-50/70 border-amber-400 shadow-xs'
-                            : item.status === 'SELESAI'
-                              ? 'bg-stone-50/60 border-stone-200/80 opacity-80'
-                              : 'bg-white border-stone-200'
-                        }`}
-                      >
-                        {isEditing && editingItemDraft && canEdit ? (
-                          <div className="space-y-2">
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                              <input
-                                type="time"
-                                value={editingItemDraft.startTime}
-                                onChange={(e) =>
-                                  setEditingItemDraft((d) =>
-                                    d ? { ...d, startTime: e.target.value } : d
-                                  )
-                                }
-                                className="px-2.5 py-1.5 rounded-lg border border-stone-200 text-xs font-mono"
-                              />
-                              <input
-                                type="time"
-                                value={editingItemDraft.endTime}
-                                onChange={(e) =>
-                                  setEditingItemDraft((d) =>
-                                    d ? { ...d, endTime: e.target.value } : d
-                                  )
-                                }
-                                className="px-2.5 py-1.5 rounded-lg border border-stone-200 text-xs font-mono"
-                              />
-                              <input
-                                type="text"
-                                value={editingItemDraft.pic}
-                                onChange={(e) =>
-                                  setEditingItemDraft((d) =>
-                                    d ? { ...d, pic: e.target.value } : d
-                                  )
-                                }
-                                placeholder="PIC"
-                                className="px-2.5 py-1.5 rounded-lg border border-stone-200 text-xs"
-                              />
-                              <input
-                                type="text"
-                                value={editingItemDraft.location || ''}
-                                onChange={(e) =>
-                                  setEditingItemDraft((d) =>
-                                    d ? { ...d, location: e.target.value } : d
-                                  )
-                                }
-                                placeholder="Lokasi"
-                                className="px-2.5 py-1.5 rounded-lg border border-stone-200 text-xs"
-                              />
-                            </div>
-                            <input
-                              type="text"
-                              value={editingItemDraft.title}
-                              onChange={(e) =>
-                                setEditingItemDraft((d) =>
-                                  d ? { ...d, title: e.target.value } : d
-                                )
-                              }
-                              placeholder="Nama Kegiatan"
-                              className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 text-xs font-bold"
-                            />
-                            <input
-                              type="text"
-                              value={editingItemDraft.notes || ''}
-                              onChange={(e) =>
-                                setEditingItemDraft((d) =>
-                                  d ? { ...d, notes: e.target.value } : d
-                                )
-                              }
-                              placeholder="Catatan / cue musik / instruksi lapangan"
-                              className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 text-xs"
-                            />
-                            <div className="flex justify-end gap-2">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingItemId(null);
-                                  setEditingItemDraft(null);
-                                }}
-                                className="px-3 py-1.5 rounded-lg bg-stone-100 text-stone-700 text-xs font-bold cursor-pointer"
-                              >
-                                Batal
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const savedDraft = editingItemDraft;
-                                  setEditingItemId(null);
-                                  setEditingItemDraft(null);
-                                  void updateSession(
-                                    activeSession.id,
-                                    (s) => ({
-                                      ...s,
-                                      items: s.items.map((it) =>
-                                        it.id === item.id
-                                          ? {
-                                              ...savedDraft,
-                                              updatedBy: actorName,
-                                              updatedAt: new Date().toISOString(),
-                                            }
-                                          : it
-                                      ),
-                                    }),
-                                    'Baris rundown diperbarui.'
-                                  );
-                                }}
-                                className="px-3 py-1.5 rounded-lg bg-[#1C1610] text-white text-xs font-bold cursor-pointer"
-                              >
-                                Simpan Baris
-                              </button>
-                            </div>
+                </div>
+              ) : (
+                activeSession.items.map((item, idx) => {
+                  const dur = calcDurationLabel(item.startTime, item.endTime);
+                  const otherLock = getOtherEditorLock(`rundown:${item.id}`);
+                  return (
+                    <div
+                      key={item.id}
+                      className={`rounded-2xl border p-3.5 transition-all ${
+                        item.status === 'BERJALAN'
+                          ? 'bg-amber-50/80 border-amber-400 shadow-xs ring-1 ring-amber-300'
+                          : item.status === 'SELESAI'
+                            ? 'bg-stone-50/70 border-stone-200/80 opacity-75'
+                            : 'bg-white border-stone-200'
+                      }`}
+                    >
+                      {otherLock && (
+                        <div className="mb-2 px-2.5 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold">
+                          Sedang diedit oleh {otherLock.actorName} ({otherLock.passLabel})
+                        </div>
+                      )}
+                      <div className="flex items-start gap-3">
+                        <div className="shrink-0 text-center px-2.5 py-1.5 rounded-xl bg-[#FAF6EE] border border-[#D4AF37]/35 min-w-[78px]">
+                          <div className="text-xs font-mono font-extrabold text-[#1C1610]">
+                            {item.startTime}
                           </div>
-                        ) : (
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                            <div className="flex items-start gap-3 min-w-0">
-                              <div className="shrink-0 text-center px-2.5 py-1.5 rounded-xl bg-[#FAF6EE] border border-[#D4AF37]/35 min-w-[82px]">
-                                <div className="text-xs font-mono font-extrabold text-[#1C1610]">
-                                  {item.startTime}
-                                </div>
-                                <div className="text-[10px] font-mono text-stone-500">
-                                  s/d {item.endTime}
-                                </div>
-                                {dur && (
-                                  <div className="text-[9px] font-bold text-[#8B6914] mt-0.5">
-                                    {dur}
-                                  </div>
-                                )}
-                              </div>
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <h4
-                                    className={`text-xs sm:text-sm font-extrabold ${
-                                      item.status === 'SELESAI'
-                                        ? 'line-through text-stone-500'
-                                        : 'text-[#1C1610]'
-                                    }`}
-                                  >
-                                    {item.title}
-                                  </h4>
-                                </div>
-                                <div className="flex items-center gap-2 flex-wrap mt-1 text-[11px] text-stone-600">
-                                  <span className="px-2 py-0.5 rounded-full bg-[#FAF3E3] text-[#8B6914] font-bold">
-                                    PIC: {item.pic}
-                                  </span>
-                                  {item.location && (
-                                    <span className="inline-flex items-center gap-0.5 text-stone-500">
-                                      <MapPin className="w-3 h-3" /> {item.location}
-                                    </span>
-                                  )}
-                                </div>
-                                {item.notes && (
-                                  <p className="text-[11px] text-stone-600 mt-1 leading-snug">
-                                    {item.notes}
-                                  </p>
-                                )}
-                              </div>
+                          <div className="text-[10px] font-mono text-stone-500">
+                            {item.endTime}
+                          </div>
+                          {dur && (
+                            <div className="text-[9px] font-bold text-[#8B6914] mt-0.5">
+                              {dur}
                             </div>
+                          )}
+                        </div>
 
-                            {/* Actions + Live Status */}
-                            <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-                              <select
-                                disabled={!canEdit}
-                                value={item.status}
-                                onChange={(e) =>
-                                  void updateSession(activeSession.id, (s) => ({
-                                    ...s,
-                                    items: s.items.map((it) =>
-                                      it.id === item.id
-                                        ? {
-                                            ...it,
-                                            status: e.target.value as CommitteeRundownStatus,
-                                          }
-                                        : it
-                                    ),
-                                  }))
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <h4
+                            className={`text-sm font-extrabold leading-snug ${
+                              item.status === 'SELESAI'
+                                ? 'line-through text-stone-500'
+                                : 'text-[#1C1610]'
+                            }`}
+                          >
+                            {item.title}
+                          </h4>
+                          <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
+                            <span className="px-2 py-0.5 rounded-full bg-[#FAF3E3] text-[#8B6914] font-bold">
+                              PIC: {item.pic}
+                            </span>
+                            {item.location && (
+                              <span className="inline-flex items-center gap-0.5 text-stone-500">
+                                <MapPin className="w-3 h-3" /> {item.location}
+                              </span>
+                            )}
+                          </div>
+                          {item.notes && (
+                            <p className="text-xs text-stone-600 leading-snug">{item.notes}</p>
+                          )}
+
+                          {/* Touch-friendly Action Bar */}
+                          <div className="pt-1.5 flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-1">
+                              {(['BELUM', 'BERJALAN', 'SELESAI'] as CommitteeRundownStatus[]).map(
+                                (st) => {
+                                  const active = item.status === st;
+                                  const label =
+                                    st === 'BELUM'
+                                      ? 'Belum'
+                                      : st === 'BERJALAN'
+                                        ? 'Jalan'
+                                        : 'Selesai ✓';
+                                  return (
+                                    <button
+                                      key={st}
+                                      type="button"
+                                      disabled={!canRundown}
+                                      onClick={() =>
+                                        void dispatch({
+                                          type: 'SET_RUNDOWN_STATUS',
+                                          sessionId: activeSession.id,
+                                          itemId: item.id,
+                                          status: st,
+                                        })
+                                      }
+                                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer disabled:cursor-default ${
+                                        active
+                                          ? st === 'BERJALAN'
+                                            ? 'bg-amber-500 text-white'
+                                            : st === 'SELESAI'
+                                              ? 'bg-emerald-600 text-white'
+                                              : 'bg-stone-800 text-white'
+                                          : 'bg-stone-100 text-stone-500 hover:bg-stone-200'
+                                      }`}
+                                    >
+                                      {label}
+                                    </button>
+                                  );
                                 }
-                                className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${statusColors[item.status]}`}
-                              >
-                                <option value="BELUM">Belum</option>
-                                <option value="BERJALAN">Sedang Jalan</option>
-                                <option value="SELESAI">Selesai ✓</option>
-                              </select>
-                              {canEdit && (
-                                <>
-                                  <button
-                                    type="button"
-                                    disabled={idx === 0}
-                                    onClick={() => void handleMoveRundownItem(idx, -1)}
-                                    className="p-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 disabled:opacity-30 cursor-pointer"
-                                    title="Geser ke atas"
-                                  >
-                                    <ArrowUp className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={idx === activeSession.items.length - 1}
-                                    onClick={() => void handleMoveRundownItem(idx, 1)}
-                                    className="p-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 disabled:opacity-30 cursor-pointer"
-                                    title="Geser ke bawah"
-                                  >
-                                    <ArrowDown className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingItemId(item.id);
-                                      setEditingItemDraft({ ...item });
-                                    }}
-                                    className="p-1.5 rounded-lg bg-stone-100 hover:bg-[#FAF3E3] text-stone-600 hover:text-[#8B6914] cursor-pointer"
-                                    title="Edit baris"
-                                  >
-                                    <Edit3 className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void updateSession(activeSession.id, (s) => ({
-                                        ...s,
-                                        items: s.items.filter((it) => it.id !== item.id),
-                                      }))
-                                    }
-                                    className="p-1.5 rounded-lg bg-stone-100 hover:bg-rose-50 text-stone-500 hover:text-rose-600 cursor-pointer"
-                                    title="Hapus baris"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </>
                               )}
                             </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
 
-              {/* Add New Rundown Row Form */}
-              {canEdit && (
-                <div className="pt-3 border-t border-stone-200 space-y-2">
-                  <div className="text-xs font-extrabold text-[#1C1610]">
-                    + Tambah Baris Rundown
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
-                    <input
-                      type="time"
-                      value={newItemDraft.startTime}
-                      onChange={(e) =>
-                        setNewItemDraft((d) => ({ ...d, startTime: e.target.value }))
-                      }
-                      className="px-2.5 py-2 rounded-xl border border-stone-200 text-xs font-mono"
-                    />
-                    <input
-                      type="time"
-                      value={newItemDraft.endTime}
-                      onChange={(e) =>
-                        setNewItemDraft((d) => ({ ...d, endTime: e.target.value }))
-                      }
-                      className="px-2.5 py-2 rounded-xl border border-stone-200 text-xs font-mono"
-                    />
-                    <input
-                      type="text"
-                      value={newItemDraft.title}
-                      onChange={(e) =>
-                        setNewItemDraft((d) => ({ ...d, title: e.target.value }))
-                      }
-                      placeholder="Nama kegiatan..."
-                      className="col-span-2 px-3 py-2 rounded-xl border border-stone-200 text-xs"
-                    />
-                    <input
-                      type="text"
-                      value={newItemDraft.pic}
-                      onChange={(e) =>
-                        setNewItemDraft((d) => ({ ...d, pic: e.target.value }))
-                      }
-                      placeholder="PIC (cth: MC / LO)"
-                      className="px-3 py-2 rounded-xl border border-stone-200 text-xs"
-                    />
-                    <input
-                      type="text"
-                      value={newItemDraft.location}
-                      onChange={(e) =>
-                        setNewItemDraft((d) => ({ ...d, location: e.target.value }))
-                      }
-                      placeholder="Lokasi"
-                      className="px-3 py-2 rounded-xl border border-stone-200 text-xs"
-                    />
-                  </div>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="text"
-                      value={newItemDraft.notes}
-                      onChange={(e) =>
-                        setNewItemDraft((d) => ({ ...d, notes: e.target.value }))
-                      }
-                      placeholder="Catatan lapangan / cue musik (opsional)..."
-                      className="flex-1 px-3 py-2 rounded-xl border border-stone-200 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void handleAddRundownItem()}
-                      className="px-4 py-2 rounded-xl bg-[#1C1610] hover:bg-stone-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> Tambah Agenda
-                    </button>
-                  </div>
-                </div>
+                            {canRundown && (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={idx === 0}
+                                  onClick={() =>
+                                    void dispatch({
+                                      type: 'REORDER_RUNDOWN_ITEM',
+                                      sessionId: activeSession.id,
+                                      itemId: item.id,
+                                      direction: -1,
+                                    })
+                                  }
+                                  className="p-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 disabled:opacity-30 cursor-pointer"
+                                  title="Geser atas"
+                                >
+                                  <ArrowUp className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={idx === activeSession.items.length - 1}
+                                  onClick={() =>
+                                    void dispatch({
+                                      type: 'REORDER_RUNDOWN_ITEM',
+                                      sessionId: activeSession.id,
+                                      itemId: item.id,
+                                      direction: 1,
+                                    })
+                                  }
+                                  className="p-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 disabled:opacity-30 cursor-pointer"
+                                  title="Geser bawah"
+                                >
+                                  <ArrowDown className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAgendaDraft({
+                                      id: item.id,
+                                      startTime: item.startTime,
+                                      endTime: item.endTime,
+                                      title: item.title,
+                                      pic: item.pic,
+                                      location: item.location || '',
+                                      notes: item.notes || '',
+                                      status: item.status,
+                                    });
+                                    setShowAgendaSheet(true);
+                                  }}
+                                  className="p-1.5 rounded-lg bg-stone-100 hover:bg-[#FAF3E3] text-stone-600 hover:text-[#8B6914] cursor-pointer"
+                                  title="Edit agenda"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void dispatch(
+                                      {
+                                        type: 'DELETE_RUNDOWN_ITEM',
+                                        sessionId: activeSession.id,
+                                        itemId: item.id,
+                                      },
+                                      'Agenda dihapus.'
+                                    )
+                                  }
+                                  className="p-1.5 rounded-lg bg-stone-100 hover:bg-rose-50 text-stone-500 hover:text-rose-600 cursor-pointer"
+                                  title="Hapus agenda"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
               )}
 
-              {/* Equipment Checklist for this Session */}
-              <div className="pt-4 border-t border-stone-200 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
+              {/* Collapsible Equipment Checklist */}
+              <div className="rounded-3xl bg-white border border-stone-200 p-4 space-y-3">
+                <button
+                  type="button"
+                  onClick={() => setShowEquipList((v) => !v)}
+                  className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+                >
                   <h4 className="text-xs font-extrabold text-[#1C1610] leading-snug min-w-0">
                     Checklist Perlengkapan — {activeSession.name}
                   </h4>
-                  <span className="shrink-0 px-2 py-0.5 rounded-full bg-stone-100 text-[11px] font-bold text-stone-600">
+                  <span className="shrink-0 px-2.5 py-0.5 rounded-full bg-[#FAF6EE] border border-[#D4AF37]/35 text-[11px] font-bold text-[#8B6914]">
                     {activeSession.equipmentChecklist.filter((e) => e.checked).length}/
                     {activeSession.equipmentChecklist.length} siap
                   </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                  {activeSession.equipmentChecklist.map((eq) => (
-                    <div
-                      key={eq.id}
-                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#FAF6EE]/70 border border-stone-200"
-                    >
-                      <label className="flex items-center gap-2 min-w-0 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          disabled={!canEdit}
-                          checked={eq.checked}
-                          onChange={(e) =>
-                            void updateSession(activeSession.id, (s) => ({
-                              ...s,
-                              equipmentChecklist: s.equipmentChecklist.map((x) =>
-                                x.id === eq.id ? { ...x, checked: e.target.checked } : x
-                              ),
-                            }))
-                          }
-                          className="accent-emerald-600 shrink-0"
-                        />
-                        <span
-                          className={`text-xs truncate ${
-                            eq.checked
-                              ? 'line-through text-stone-400'
-                              : 'text-stone-800 font-medium'
-                          }`}
+                </button>
+
+                {showEquipList && (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {activeSession.equipmentChecklist.map((eq) => (
+                        <div
+                          key={eq.id}
+                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#FAF6EE]/70 border border-stone-200"
                         >
-                          {eq.label}
-                        </span>
-                      </label>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {eq.pic && (
-                          <span className="text-[10px] font-bold text-[#8B6914]">
-                            {eq.pic}
-                          </span>
-                        )}
-                        {canEdit && (
+                          <label className="flex items-center gap-2 min-w-0 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              disabled={!canRundown}
+                              checked={eq.checked}
+                              onChange={(e) =>
+                                void dispatch({
+                                  type: 'TOGGLE_EQUIPMENT',
+                                  sessionId: activeSession.id,
+                                  equipId: eq.id,
+                                  checked: e.target.checked,
+                                })
+                              }
+                              className="accent-emerald-600 w-4 h-4 shrink-0"
+                            />
+                            <span
+                              className={`text-xs leading-snug ${
+                                eq.checked
+                                  ? 'line-through text-stone-400'
+                                  : 'text-stone-800 font-medium'
+                              }`}
+                            >
+                              {eq.label}
+                            </span>
+                          </label>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {eq.pic && (
+                              <span className="text-[10px] font-bold text-[#8B6914]">
+                                {eq.pic}
+                              </span>
+                            )}
+                            {canRundown && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void dispatch({
+                                    type: 'DELETE_EQUIPMENT',
+                                    sessionId: activeSession.id,
+                                    equipId: eq.id,
+                                  })
+                                }
+                                className="text-stone-400 hover:text-rose-600 cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {canRundown && (
+                      <div className="flex flex-col sm:flex-row gap-1.5 pt-1">
+                        <input
+                          type="text"
+                          value={newEquipLabel}
+                          onChange={(e) => setNewEquipLabel(e.target.value)}
+                          placeholder="Tambah perlengkapan wajib..."
+                          className="flex-1 px-3 py-2 rounded-xl border border-stone-200 text-xs"
+                        />
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            value={newEquipPic}
+                            onChange={(e) => setNewEquipPic(e.target.value)}
+                            placeholder="PIC"
+                            className="flex-1 sm:w-28 px-3 py-2 rounded-xl border border-stone-200 text-xs"
+                          />
                           <button
                             type="button"
-                            onClick={() =>
-                              void updateSession(activeSession.id, (s) => ({
-                                ...s,
-                                equipmentChecklist: s.equipmentChecklist.filter(
-                                  (x) => x.id !== eq.id
-                                ),
-                              }))
-                            }
-                            className="text-stone-400 hover:text-rose-600 cursor-pointer"
+                            onClick={() => {
+                              if (!newEquipLabel.trim()) return;
+                              const lbl = newEquipLabel.trim();
+                              const pc = newEquipPic.trim();
+                              setNewEquipLabel('');
+                              setNewEquipPic('');
+                              void dispatch({
+                                type: 'ADD_EQUIPMENT',
+                                sessionId: activeSession.id,
+                                label: lbl,
+                                pic: pc || 'Perlengkapan',
+                              });
+                            }}
+                            className="px-3.5 py-2 rounded-xl bg-[#C5A059] text-white text-xs font-bold shrink-0 cursor-pointer"
                           >
-                            <X className="w-3.5 h-3.5" />
+                            + Tambah
                           </button>
-                        )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
-                {canEdit && (
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="text"
-                      value={newEquipLabel}
-                      onChange={(e) => setNewEquipLabel(e.target.value)}
-                      placeholder="Tambah perlengkapan wajib (cth: Cincin, Hand Bouquet, Mic)..."
-                      className="flex-1 px-3 py-2 rounded-xl border border-stone-200 text-xs"
-                    />
-                    <input
-                      type="text"
-                      value={newEquipPic}
-                      onChange={(e) => setNewEquipPic(e.target.value)}
-                      placeholder="PIC"
-                      className="w-full sm:w-32 px-3 py-2 rounded-xl border border-stone-200 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!newEquipLabel.trim()) return;
-                        const label = newEquipLabel.trim();
-                        const pic = newEquipPic.trim();
-                        setNewEquipLabel('');
-                        setNewEquipPic('');
-                        void updateSession(activeSession.id, (s) => ({
-                          ...s,
-                          equipmentChecklist: [
-                            ...s.equipmentChecklist,
-                            {
-                              id: makeCommitteeId('eq'),
-                              label,
-                              pic: pic || 'Perlengkapan',
-                              checked: false,
-                            },
-                          ],
-                        }));
-                      }}
-                      className="px-3.5 py-2 rounded-xl bg-[#C5A059] text-white text-xs font-bold shrink-0 cursor-pointer"
-                    >
-                      + Perlengkapan
-                    </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -2303,31 +1876,49 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
       )}
 
       {/* ===================================================================== */}
-      {/* TAB 3: SUSUNAN PANITIA, BAGAN OTOMATIS & KONTAK VENDOR HARI-H         */}
+      {/* TAB 3: TIM PANITIA, BAGAN OTOMATIS & DIREKTORI VENDOR                 */}
       {/* ===================================================================== */}
       {subTab === 'divisions' && (
         <div className="space-y-4">
-          {/* Auto-Generated Mini Org Chart */}
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <h3 className="text-sm font-extrabold text-[#1C1610]">
+                Susunan Panitia ({hub.divisions.length} Seksi • {stats.totalMembers} Orang)
+              </h3>
+              <p className="text-[11px] text-stone-500">
+                Bagan terbentuk otomatis; tap tombol WA/Telp untuk langsung hubungi kru saat hari-H.
+              </p>
+            </div>
+            {canDivisions && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDivDraft({ name: '', jobdesk: '' });
+                  setShowDivSheet(true);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-[#1C1610] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Tambah Seksi
+              </button>
+            )}
+          </div>
+
+          {/* Compact Visual Org Chart */}
           {hub.divisions.length > 0 && (
-            <div className="rounded-3xl bg-gradient-to-b from-[#FAF6EE] to-white border border-[#D4AF37]/35 p-4 sm:p-5">
-              <div className="text-center mb-3">
-                <span className="inline-block px-3 py-1 rounded-full bg-[#1C1610] text-[#FAF6EE] text-[11px] font-extrabold tracking-wide">
-                  Bagan Struktur Panitia — {eventLabel}
-                </span>
-              </div>
+            <div className="rounded-3xl bg-gradient-to-b from-[#FAF6EE] to-white border border-[#D4AF37]/35 p-4">
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
                 {hub.divisions.map((div) => (
                   <div
                     key={`org-${div.id}`}
-                    className="rounded-2xl bg-white border border-[#D4AF37]/30 p-2.5 text-center shadow-2xs"
+                    className="rounded-2xl bg-white border border-[#D4AF37]/30 p-2.5 text-center"
                   >
                     <div className="text-[11px] font-extrabold text-[#8B6914] truncate">
                       {div.name}
                     </div>
-                    <div className="text-[11px] text-stone-700 mt-1 font-semibold truncate">
+                    <div className="text-[11px] text-stone-700 mt-0.5 font-semibold truncate">
                       {div.members.length > 0
                         ? div.members.map((m) => m.name).join(', ')
-                        : 'Belum ada personel'}
+                        : 'Belum diisi'}
                     </div>
                   </div>
                 ))}
@@ -2335,267 +1926,162 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
             </div>
           )}
 
-          {/* Add Division Form */}
-          {canEdit && (
-            <div className="rounded-3xl bg-white border border-stone-200 p-4 space-y-2">
-              <div className="text-xs font-extrabold text-[#1C1610]">
-                + Tambah Seksi / Divisi Panitia
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <input
-                  type="text"
-                  value={newDivName}
-                  onChange={(e) => setNewDivName(e.target.value)}
-                  placeholder="Nama seksi (cth: Seksi Transportasi / LO VIP)"
-                  className="px-3 py-2 rounded-xl border border-stone-200 text-xs"
-                />
-                <input
-                  type="text"
-                  value={newDivJobdesk}
-                  onChange={(e) => setNewDivJobdesk(e.target.value)}
-                  placeholder="Rincian tugas / jobdesk seksi ini..."
-                  className="sm:col-span-2 px-3 py-2 rounded-xl border border-stone-200 text-xs"
-                />
-              </div>
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!newDivName.trim()) return;
-                    const div: CommitteeDivision = {
-                      id: makeCommitteeId('div'),
-                      name: newDivName.trim(),
-                      jobdesk: newDivJobdesk.trim(),
-                      members: [],
-                    };
-                    setNewDivName('');
-                    setNewDivJobdesk('');
-                    void commitHub(
-                      { ...hub, divisions: [...hub.divisions, div] },
-                      `Seksi "${div.name}" ditambahkan.`
-                    );
-                  }}
-                  className="px-4 py-2 rounded-xl bg-[#1C1610] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Tambah Seksi
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Divisions Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {hub.divisions.map((div) => {
-              const draft = memberDraftByDiv[div.id] || {
-                name: '',
-                roleTitle: '',
-                phone: '',
-              };
-              return (
-                <div
-                  key={div.id}
-                  className="rounded-3xl bg-white border border-stone-200 p-4 flex flex-col justify-between space-y-3"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h4 className="text-sm font-extrabold text-[#1C1610]">
-                          {div.name}
-                        </h4>
-                        {div.jobdesk && (
-                          <p className="text-xs text-stone-600 mt-0.5 leading-relaxed">
-                            {div.jobdesk}
-                          </p>
-                        )}
-                      </div>
-                      {canEdit && (
+          {/* Clean Division Cards (No cramped inline forms!) */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {hub.divisions.map((div) => (
+              <div
+                key={div.id}
+                className="rounded-3xl bg-white border border-stone-200 p-4 space-y-3 flex flex-col justify-between"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h4 className="text-sm font-extrabold text-[#1C1610]">{div.name}</h4>
+                      {div.jobdesk && (
+                        <p className="text-xs text-stone-600 mt-0.5 leading-relaxed">
+                          {div.jobdesk}
+                        </p>
+                      )}
+                    </div>
+                    {canDivisions && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDivDraft({
+                              id: div.id,
+                              name: div.name,
+                              jobdesk: div.jobdesk,
+                            });
+                            setShowDivSheet(true);
+                          }}
+                          className="p-1.5 rounded-lg text-stone-400 hover:text-[#8B6914] hover:bg-[#FAF6EE] cursor-pointer"
+                          title="Edit seksi"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
                         <button
                           type="button"
                           onClick={() =>
-                            void commitHub({
-                              ...hub,
-                              divisions: hub.divisions.filter((d) => d.id !== div.id),
-                            })
+                            void dispatch(
+                              { type: 'DELETE_DIVISION', divisionId: div.id },
+                              `Seksi "${div.name}" dihapus.`
+                            )
                           }
-                          className="p-1 text-stone-400 hover:text-rose-600 cursor-pointer shrink-0"
+                          className="p-1.5 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
                           title="Hapus seksi"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
-                      )}
-                    </div>
-
-                    {/* Members list */}
-                    <div className="space-y-1.5 pt-1">
-                      {div.members.length === 0 ? (
-                        <p className="text-[11px] italic text-stone-400">
-                          Belum ada anggota di seksi ini.
-                        </p>
-                      ) : (
-                        div.members.map((m) => {
-                          const waUrl = formatWaHref(m.phone);
-                          return (
-                            <div
-                              key={m.id}
-                              className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#FAF6EE]/70 border border-stone-200/80"
-                            >
-                              <div className="min-w-0">
-                                <div className="text-xs font-bold text-[#1C1610] truncate">
-                                  {m.name}
-                                  {m.roleTitle && (
-                                    <span className="ml-1.5 px-1.5 py-0.5 rounded bg-white border border-stone-200 text-[10px] font-semibold text-[#8B6914]">
-                                      {m.roleTitle}
-                                    </span>
-                                  )}
-                                </div>
-                                {m.phone && (
-                                  <div className="text-[11px] text-stone-500 font-mono">
-                                    {m.phone}
-                                  </div>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-1 shrink-0">
-                                {waUrl && (
-                                  <a
-                                    href={waUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold"
-                                  >
-                                    WA
-                                  </a>
-                                )}
-                                {m.phone && (
-                                  <a
-                                    href={`tel:${m.phone.replace(/[^\d+]/g, '')}`}
-                                    className="p-1.5 rounded-lg bg-white border border-stone-200 text-stone-600 hover:text-[#1C1610]"
-                                    title="Telepon"
-                                  >
-                                    <Phone className="w-3 h-3" />
-                                  </a>
-                                )}
-                                {canEdit && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void commitHub({
-                                        ...hub,
-                                        divisions: hub.divisions.map((d) =>
-                                          d.id !== div.id
-                                            ? d
-                                            : {
-                                                ...d,
-                                                members: d.members.filter(
-                                                  (x) => x.id !== m.id
-                                                ),
-                                              }
-                                        ),
-                                      })
-                                    }
-                                    className="p-1 text-stone-400 hover:text-rose-600 cursor-pointer"
-                                  >
-                                    <X className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </div>
 
-                  {/* Add Member Inline */}
-                  {canEdit && (
-                    <div className="pt-2 border-t border-stone-100 grid grid-cols-1 sm:grid-cols-12 gap-1.5">
-                      <input
-                        type="text"
-                        value={draft.name}
-                        onChange={(e) =>
-                          setMemberDraftByDiv((p) => ({
-                            ...p,
-                            [div.id]: { ...draft, name: e.target.value },
-                          }))
-                        }
-                        placeholder="Nama anggota"
-                        className="sm:col-span-4 px-2.5 py-1.5 rounded-lg border border-stone-200 text-xs"
-                      />
-                      <input
-                        type="text"
-                        value={draft.roleTitle}
-                        onChange={(e) =>
-                          setMemberDraftByDiv((p) => ({
-                            ...p,
-                            [div.id]: { ...draft, roleTitle: e.target.value },
-                          }))
-                        }
-                        placeholder="Peran (cth: Koord)"
-                        className="sm:col-span-3 px-2.5 py-1.5 rounded-lg border border-stone-200 text-xs"
-                      />
-                      <input
-                        type="tel"
-                        value={draft.phone}
-                        onChange={(e) =>
-                          setMemberDraftByDiv((p) => ({
-                            ...p,
-                            [div.id]: { ...draft, phone: e.target.value },
-                          }))
-                        }
-                        placeholder="No WA (08...)"
-                        className="sm:col-span-3 px-2.5 py-1.5 rounded-lg border border-stone-200 text-xs"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!draft.name.trim()) return;
-                          const member: CommitteeMember = {
-                            id: makeCommitteeId('mem'),
-                            name: draft.name.trim(),
-                            roleTitle: draft.roleTitle.trim(),
-                            phone: draft.phone.trim(),
-                          };
-                          setMemberDraftByDiv((p) => ({
-                            ...p,
-                            [div.id]: { name: '', roleTitle: '', phone: '' },
-                          }));
-                          void commitHub({
-                            ...hub,
-                            divisions: hub.divisions.map((d) =>
-                              d.id !== div.id
-                                ? d
-                                : { ...d, members: [...d.members, member] }
-                            ),
-                          });
-                        }}
-                        className="sm:col-span-2 px-2.5 py-1.5 rounded-lg bg-[#C5A059] text-white text-xs font-bold cursor-pointer"
-                      >
-                        + Isi
-                      </button>
-                    </div>
-                  )}
+                  <div className="space-y-1.5">
+                    {div.members.length === 0 ? (
+                      <p className="text-[11px] italic text-stone-400 py-1">
+                        Belum ada personel di seksi ini.
+                      </p>
+                    ) : (
+                      div.members.map((m) => {
+                        const waUrl = formatWaHref(m.phone);
+                        return (
+                          <div
+                            key={m.id}
+                            className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#FAF6EE]/70 border border-stone-200/80"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-[#1C1610] truncate">
+                                {m.name}
+                                {m.roleTitle && (
+                                  <span className="ml-1.5 px-1.5 py-0.5 rounded bg-white border border-stone-200 text-[10px] font-semibold text-[#8B6914]">
+                                    {m.roleTitle}
+                                  </span>
+                                )}
+                              </div>
+                              {m.phone && (
+                                <div className="text-[11px] text-stone-500 font-mono">
+                                  {m.phone}
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {waUrl && (
+                                <a
+                                  href={waUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold"
+                                >
+                                  WA
+                                </a>
+                              )}
+                              {m.phone && (
+                                <a
+                                  href={`tel:${m.phone.replace(/[^\d+]/g, '')}`}
+                                  className="p-1.5 rounded-lg bg-white border border-stone-200 text-stone-600"
+                                  title="Telepon"
+                                >
+                                  <Phone className="w-3.5 h-3.5" />
+                                </a>
+                              )}
+                              {canDivisions && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void dispatch({
+                                      type: 'DELETE_MEMBER',
+                                      divisionId: div.id,
+                                      memberId: m.id,
+                                    })
+                                  }
+                                  className="p-1 text-stone-400 hover:text-rose-600 cursor-pointer"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
                 </div>
-              );
-            })}
+
+                {canDivisions && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMemberDraft({ name: '', roleTitle: '', phone: '' });
+                      setMemberSheetDiv(div);
+                    }}
+                    className="w-full py-2 rounded-xl bg-[#FAF6EE] hover:bg-[#F3E5C8] border border-[#D4AF37]/35 text-[#8B6914] text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Tambah Anggota
+                  </button>
+                )}
+              </div>
+            ))}
           </div>
 
           {/* Non-Financial Vendor Contact Directory */}
           <div className="rounded-3xl bg-white border border-stone-200 p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-extrabold text-[#1C1610]">
                   Direktori Kontak Vendor Hari-H
                 </h3>
                 <p className="text-[11px] text-stone-500">
-                  Ditarik otomatis dari daftar vendor acara — nominal harga & pembayaran disembunyikan demi privasi pemilik acara.
+                  Otomatis dari daftar vendor — nominal harga &amp; pembayaran disembunyikan.
                 </p>
               </div>
-              <span className="px-2.5 py-1 rounded-full bg-stone-100 text-stone-600 text-[11px] font-bold">
+              <span className="px-2.5 py-1 rounded-full bg-stone-100 text-stone-600 text-[11px] font-bold shrink-0">
                 {vendorContacts.length} Vendor
               </span>
             </div>
             {vendorContacts.length === 0 ? (
               <p className="text-xs text-stone-500 py-2">
-                Belum ada kontak vendor tercatat di menu Anggaran/Vendor.
+                Belum ada kontak vendor tercatat.
               </p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -2624,7 +2110,7 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                           href={waUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0"
+                          className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0"
                         >
                           WA
                         </a>
@@ -2639,93 +2125,44 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
       )}
 
       {/* ===================================================================== */}
-      {/* TAB 4: DENAH GEDUNG, BAGAN & FOTO VENUE + PIN ANOTASI INTERAKTIF      */}
+      {/* TAB 4: DENAH GEDUNG & FOTO VENUE + PIN ANOTASI RAMAH SENTUH           */}
       {/* ===================================================================== */}
       {subTab === 'venue' && (
         <div className="space-y-4">
-          {/* Upload Bar */}
-          {canUpload && (
-            <div className="rounded-3xl bg-white border border-[#D4AF37]/40 p-4 sm:p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h3 className="text-sm font-extrabold text-[#1C1610] flex items-center gap-2">
-                  <Upload className="w-4 h-4 text-[#C5A059]" />
-                  Kirim / Upload Denah Gedung, Bagan Panitia, atau Foto Venue
-                </h3>
-                <span className="text-[11px] text-stone-500">
-                  JPG / PNG / WEBP • Maks 8 MB
-                </span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                <input
-                  type="text"
-                  value={uploadTitle}
-                  onChange={(e) => setUploadTitle(e.target.value)}
-                  placeholder="Judul gambar (cth: Denah Gedung Resepsi Lt. 1)"
-                  className="sm:col-span-4 px-3 py-2 rounded-xl border border-stone-200 text-xs"
-                />
-                <select
-                  value={uploadCategory}
-                  onChange={(e) =>
-                    setUploadCategory(e.target.value as CommitteeAssetCategory)
-                  }
-                  className="sm:col-span-3 px-3 py-2 rounded-xl border border-stone-200 text-xs bg-white"
-                >
-                  {Object.entries(ASSET_CATEGORY_LABELS).map(([k, lbl]) => (
-                    <option key={k} value={k}>
-                      {lbl}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="text"
-                  value={uploadDesc}
-                  onChange={(e) => setUploadDesc(e.target.value)}
-                  placeholder="Keterangan singkat (opsional)"
-                  className="sm:col-span-3 px-3 py-2 rounded-xl border border-stone-200 text-xs"
-                />
-                <div className="sm:col-span-2">
-                  <input
-                    ref={assetFileInputRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) void handleAssetFileSelected(f);
-                    }}
-                  />
-                  <button
-                    type="button"
-                    disabled={isUploadingAsset}
-                    onClick={() => assetFileInputRef.current?.click()}
-                    className="w-full px-3 py-2 rounded-xl bg-gradient-to-r from-[#C5A059] to-[#A8833D] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  >
-                    {isUploadingAsset ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Upload className="w-3.5 h-3.5" />
-                    )}
-                    <span>{isUploadingAsset ? 'Mengunggah...' : 'Pilih Foto'}</span>
-                  </button>
-                </div>
-              </div>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <h3 className="text-sm font-extrabold text-[#1C1610]">
+                Denah Gedung, Bagan &amp; Foto Venue ({hub.venueAssets.length})
+              </h3>
+              <p className="text-[11px] text-stone-500">
+                Tap pin bernomor di denah untuk lihat posisi tiap seksi &amp; catatan area.
+              </p>
             </div>
-          )}
+            {canVenue && canUpload && (
+              <button
+                type="button"
+                onClick={() => setShowUploadSheet(true)}
+                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#C5A059] to-[#A8833D] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" /> Upload Denah / Foto
+              </button>
+            )}
+          </div>
 
           {hub.venueAssets.length === 0 ? (
             <div className="rounded-3xl bg-white border border-dashed border-stone-300 p-8 text-center space-y-2">
               <ImageIcon className="w-8 h-8 mx-auto text-stone-300" />
               <p className="text-sm font-bold text-stone-700">
-                Belum ada denah gedung atau foto lokasi yang diunggah.
+                Belum ada denah atau foto lokasi.
               </p>
               <p className="text-xs text-stone-500">
-                Upload denah ruangan atau foto area altar/pelaminan, lalu tandai titik-titik penting pakai Pin Anotasi biar semua panitia paham posisi masing-masing.
+                Upload denah ruangan atau foto area acara, lalu tandai titik penting pakai Pin Anotasi.
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              {/* Asset list sidebar */}
-              <div className="lg:col-span-4 space-y-2">
+            <div className="space-y-3">
+              {/* Compact Horizontal Selector Strip */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
                 {hub.venueAssets.map((ast) => {
                   const active = activeAsset?.id === ast.id;
                   return (
@@ -2735,27 +2172,25 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                       onClick={() => {
                         setSelectedAssetId(ast.id);
                         setPendingPinCoord(null);
+                        setSelectedPinId(null);
                       }}
-                      className={`w-full text-left p-2.5 rounded-2xl border flex items-center gap-3 transition-all cursor-pointer ${
+                      className={`shrink-0 flex items-center gap-2.5 p-2 pr-3 rounded-2xl border transition-all cursor-pointer ${
                         active
                           ? 'bg-[#FAF6EE] border-[#C5A059] ring-1 ring-[#C5A059]'
-                          : 'bg-white border-stone-200 hover:border-stone-300'
+                          : 'bg-white border-stone-200'
                       }`}
                     >
                       <img
                         src={ast.imageUrl}
                         alt={ast.title}
-                        className="w-14 h-14 rounded-xl object-cover shrink-0 bg-stone-100"
+                        className="w-10 h-10 rounded-xl object-cover bg-stone-100 shrink-0"
                       />
-                      <div className="min-w-0 flex-1">
-                        <span className="text-[10px] font-extrabold uppercase text-[#8B6914]">
-                          {ASSET_CATEGORY_LABELS[ast.category]}
-                        </span>
+                      <div className="text-left min-w-0 max-w-[160px]">
                         <div className="text-xs font-extrabold text-[#1C1610] truncate">
                           {ast.title}
                         </div>
-                        <div className="text-[10px] text-stone-500 mt-0.5">
-                          {(ast.pins || []).length} pin • oleh {ast.uploadedBy || 'Panitia'}
+                        <div className="text-[10px] text-stone-500">
+                          {(ast.pins || []).length} pin • {ASSET_CATEGORY_LABELS[ast.category].split(' ')[0]}
                         </div>
                       </div>
                     </button>
@@ -2763,9 +2198,8 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                 })}
               </div>
 
-              {/* Active Asset Interactive Pin Board */}
               {activeAsset && (
-                <div className="lg:col-span-8 rounded-3xl bg-white border border-stone-200 p-4 space-y-3">
+                <div className="rounded-3xl bg-white border border-stone-200 p-4 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
                       <h4 className="text-sm font-extrabold text-[#1C1610]">
@@ -2776,7 +2210,7 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                       )}
                     </div>
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      {canEdit && (
+                      {canVenue && (
                         <button
                           type="button"
                           onClick={() => {
@@ -2790,13 +2224,13 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                           }`}
                         >
                           <MapPin className="w-3.5 h-3.5" />
-                          {pinModeActive ? 'Tap Gambar untuk Pin...' : 'Tambah Pin Lokasi'}
+                          {pinModeActive ? 'Tap Gambar...' : '+ Pin Lokasi'}
                         </button>
                       )}
                       <button
                         type="button"
                         onClick={() => setLightboxAsset(activeAsset)}
-                        className="px-2.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                        className="px-2.5 py-1.5 rounded-xl bg-stone-100 text-stone-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5" /> Zoom
                       </button>
@@ -2805,24 +2239,22 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                         target="_blank"
                         rel="noreferrer"
                         download
-                        className="px-2.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold inline-flex items-center gap-1"
+                        className="px-2.5 py-1.5 rounded-xl bg-stone-100 text-stone-700 text-xs font-bold inline-flex items-center gap-1"
                       >
                         <Download className="w-3.5 h-3.5" /> Unduh
                       </a>
-                      {canEdit && (
+                      {canVenue && (
                         <button
                           type="button"
                           onClick={() => {
-                            const remaining = hub.venueAssets.filter(
-                              (a) => a.id !== activeAsset.id
-                            );
-                            setSelectedAssetId(remaining[0]?.id || '');
-                            void commitHub(
-                              { ...hub, venueAssets: remaining },
+                            const rem = hub.venueAssets.filter((a) => a.id !== activeAsset.id);
+                            setSelectedAssetId(rem[0]?.id || '');
+                            void dispatch(
+                              { type: 'DELETE_ASSET', assetId: activeAsset.id },
                               'Gambar dihapus.'
                             );
                           }}
-                          className="p-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer"
+                          className="p-1.5 rounded-xl bg-rose-50 text-rose-600 cursor-pointer"
                           title="Hapus gambar"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -2831,14 +2263,11 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                     </div>
                   </div>
 
-                  {/* Interactive Image Canvas with Pins */}
+                  {/* Interactive Map Canvas */}
                   <div
                     onClick={(e) => {
-                      if (pinModeActive) {
-                        handleImageClickForPin(e);
-                      } else {
-                        setSelectedPinId(null);
-                      }
+                      if (pinModeActive) handleImageClickForPin(e);
+                      else setSelectedPinId(null);
                     }}
                     className={`relative w-full rounded-2xl overflow-hidden border border-stone-200 bg-stone-100 select-none ${
                       pinModeActive ? 'cursor-crosshair ring-2 ring-[#C5A059]' : ''
@@ -2851,38 +2280,32 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                     />
                     {(activeAsset.pins || []).map((pin, pIdx) => {
                       const col = PIN_COLOR_MAP[pin.color || 'gold'];
-                      const isPinSelected = selectedPinId === pin.id;
+                      const isSel = selectedPinId === pin.id;
                       return (
                         <button
                           key={pin.id}
                           type="button"
-                          style={{
-                            left: `${pin.xPercent}%`,
-                            top: `${pin.yPercent}%`,
-                          }}
-                          title={`${pin.label}${pin.note ? ` — ${pin.note}` : ''}`}
-                          className="absolute -translate-x-1/2 -translate-y-1/2 group z-10 cursor-pointer focus:outline-none"
+                          style={{ left: `${pin.xPercent}%`, top: `${pin.yPercent}%` }}
                           onClick={(e) => {
                             e.stopPropagation();
                             setSelectedPinId((prev) => (prev === pin.id ? null : pin.id));
                           }}
+                          className="absolute -translate-x-1/2 -translate-y-1/2 group z-10 cursor-pointer focus:outline-none"
                         >
                           <div
-                            className={`w-6 h-6 rounded-full ${col.bg} text-white text-[11px] font-extrabold flex items-center justify-center shadow-md ring-2 ${col.ring} ${
-                              isPinSelected ? 'scale-115 ring-[#1C1610]' : ''
+                            className={`w-7 h-7 rounded-full ${col.bg} text-white text-xs font-extrabold flex items-center justify-center shadow-md ring-2 ${col.ring} ${
+                              isSel ? 'scale-110 ring-[#1C1610]' : ''
                             }`}
                           >
                             {pIdx + 1}
                           </div>
                           <div
                             className={`pointer-events-none transition-opacity absolute left-1/2 -translate-x-1/2 bottom-full mb-1.5 px-2.5 py-1 rounded-lg bg-stone-950/92 text-white text-[11px] font-bold whitespace-nowrap shadow-lg ${
-                              isPinSelected
-                                ? 'opacity-100'
-                                : 'opacity-0 group-hover:opacity-100'
+                              isSel ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
                             }`}
                           >
                             <div>{pin.label}</div>
-                            {pin.note && isPinSelected && (
+                            {pin.note && isSel && (
                               <div className="text-[10px] font-normal text-stone-300">
                                 {pin.note}
                               </div>
@@ -2893,10 +2316,7 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                     })}
                     {pendingPinCoord && (
                       <div
-                        style={{
-                          left: `${pendingPinCoord.x}%`,
-                          top: `${pendingPinCoord.y}%`,
-                        }}
+                        style={{ left: `${pendingPinCoord.x}%`, top: `${pendingPinCoord.y}%` }}
                         className="absolute -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-[#1C1610] text-white text-xs font-bold flex items-center justify-center animate-bounce ring-2 ring-white z-20"
                       >
                         +
@@ -2904,11 +2324,10 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                     )}
                   </div>
 
-                  {/* Pending Pin Form */}
-                  {pendingPinCoord && canEdit && (
+                  {pendingPinCoord && canVenue && (
                     <div className="rounded-2xl bg-[#FAF6EE] border border-[#C5A059]/60 p-3 space-y-2">
                       <div className="text-xs font-extrabold text-[#8B6914]">
-                        Simpan Penanda di Titik Terpilih
+                        Simpan Pin di Titik Terpilih
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <input
@@ -2916,33 +2335,30 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                           value={pendingPinLabel}
                           onChange={(e) => setPendingPinLabel(e.target.value)}
                           placeholder="Label (cth: Meja Penerima Tamu)"
-                          className="px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-xs"
+                          className="px-3 py-2 rounded-xl bg-white border border-stone-200 text-xs"
                         />
                         <input
                           type="text"
                           value={pendingPinNote}
                           onChange={(e) => setPendingPinNote(e.target.value)}
-                          placeholder="Catatan singkat (opsional)"
-                          className="px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-xs"
+                          placeholder="Catatan (opsional)"
+                          className="px-3 py-2 rounded-xl bg-white border border-stone-200 text-xs"
                         />
                         <div className="flex items-center gap-1.5">
-                          {(
-                            Object.keys(PIN_COLOR_MAP) as Array<
-                              NonNullable<VenueMapPin['color']>
-                            >
-                          ).map((cKey) => (
-                            <button
-                              key={cKey}
-                              type="button"
-                              onClick={() => setPinColorDraft(cKey)}
-                              className={`w-6 h-6 rounded-full ${PIN_COLOR_MAP[cKey].bg} cursor-pointer ${
-                                pinColorDraft === cKey
-                                  ? 'ring-2 ring-offset-1 ring-[#1C1610]'
-                                  : 'opacity-70'
-                              }`}
-                              title={PIN_COLOR_MAP[cKey].label}
-                            />
-                          ))}
+                          {(Object.keys(PIN_COLOR_MAP) as Array<NonNullable<VenueMapPin['color']>>).map(
+                            (cKey) => (
+                              <button
+                                key={cKey}
+                                type="button"
+                                onClick={() => setPinColorDraft(cKey)}
+                                className={`w-6 h-6 rounded-full ${PIN_COLOR_MAP[cKey].bg} cursor-pointer ${
+                                  pinColorDraft === cKey
+                                    ? 'ring-2 ring-offset-1 ring-[#1C1610]'
+                                    : 'opacity-70'
+                                }`}
+                              />
+                            )
+                          )}
                         </div>
                       </div>
                       <div className="flex justify-end gap-2">
@@ -2955,8 +2371,34 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => void handleConfirmAddPin()}
-                          className="px-3 py-1.5 rounded-lg bg-[#1C1610] text-white text-xs font-bold cursor-pointer"
+                          onClick={() => {
+                            if (!pendingPinLabel.trim()) return;
+                            const newPinId = makeCommitteeId('pin');
+                            const lbl = pendingPinLabel.trim();
+                            const nt = pendingPinNote.trim();
+                            const coord = pendingPinCoord;
+                            setPendingPinCoord(null);
+                            setPendingPinLabel('');
+                            setPendingPinNote('');
+                            setPinModeActive(false);
+                            setSelectedPinId(newPinId);
+                            void dispatch(
+                              {
+                                type: 'ADD_PIN',
+                                assetId: activeAsset.id,
+                                pin: {
+                                  id: newPinId,
+                                  xPercent: coord.x,
+                                  yPercent: coord.y,
+                                  label: lbl,
+                                  note: nt,
+                                  color: pinColorDraft,
+                                },
+                              },
+                              `Pin "${lbl}" ditandai.`
+                            );
+                          }}
+                          className="px-3.5 py-1.5 rounded-lg bg-[#1C1610] text-white text-xs font-bold cursor-pointer"
                         >
                           Pasang Pin
                         </button>
@@ -2964,128 +2406,102 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                     </div>
                   )}
 
-                  {/* Pin Legend List */}
+                  {/* Legend */}
                   {(activeAsset.pins || []).length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="text-[11px] font-extrabold text-stone-700">
-                        Legenda Titik Denah ({(activeAsset.pins || []).length}):
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                        {(activeAsset.pins || []).map((pin, pIdx) => {
-                          const col = PIN_COLOR_MAP[pin.color || 'gold'];
-                          return (
-                            <div
-                              key={pin.id}
-                              className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-stone-50 border border-stone-200"
-                            >
-                              <div className="flex items-center gap-2 min-w-0">
-                                <span
-                                  className={`w-5 h-5 rounded-full ${col.bg} text-white text-[10px] font-extrabold flex items-center justify-center shrink-0`}
-                                >
-                                  {pIdx + 1}
-                                </span>
-                                <div className="min-w-0">
-                                  <div className="text-xs font-bold text-[#1C1610] truncate">
-                                    {pin.label}
-                                  </div>
-                                  {pin.note && (
-                                    <div className="text-[10px] text-stone-500 truncate">
-                                      {pin.note}
-                                    </div>
-                                  )}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {(activeAsset.pins || []).map((pin, pIdx) => {
+                        const col = PIN_COLOR_MAP[pin.color || 'gold'];
+                        return (
+                          <div
+                            key={pin.id}
+                            onClick={() => setSelectedPinId(pin.id)}
+                            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border cursor-pointer ${
+                              selectedPinId === pin.id
+                                ? 'bg-[#FAF6EE] border-[#C5A059]'
+                                : 'bg-stone-50 border-stone-200'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className={`w-5 h-5 rounded-full ${col.bg} text-white text-[10px] font-extrabold flex items-center justify-center shrink-0`}
+                              >
+                                {pIdx + 1}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-[#1C1610] truncate">
+                                  {pin.label}
                                 </div>
+                                {pin.note && (
+                                  <div className="text-[10px] text-stone-500 truncate">
+                                    {pin.note}
+                                  </div>
+                                )}
                               </div>
-                              {canEdit && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    void commitHub({
-                                      ...hub,
-                                      venueAssets: hub.venueAssets.map((a) =>
-                                        a.id !== activeAsset.id
-                                          ? a
-                                          : {
-                                              ...a,
-                                              pins: (a.pins || []).filter(
-                                                (x) => x.id !== pin.id
-                                              ),
-                                            }
-                                      ),
-                                    })
-                                  }
-                                  className="text-stone-400 hover:text-rose-600 cursor-pointer shrink-0"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                </button>
-                              )}
                             </div>
-                          );
-                        })}
-                      </div>
+                            {canVenue && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void dispatch({
+                                    type: 'DELETE_PIN',
+                                    assetId: activeAsset.id,
+                                    pinId: pin.id,
+                                  });
+                                }}
+                                className="text-stone-400 hover:text-rose-600 cursor-pointer shrink-0"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
 
                   {/* Zone Checklist */}
                   <div className="pt-2 border-t border-stone-100 space-y-2">
                     <div className="text-[11px] font-extrabold text-stone-700">
-                      Checklist Kesiapan Zona Venue:
+                      Checklist Kesiapan Zona:
                     </div>
                     <div className="space-y-1.5">
                       {(activeAsset.zoneChecklist || []).map((zn) => (
                         <div
                           key={zn.id}
-                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[#FAF6EE]/60 border border-stone-200/70"
+                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#FAF6EE]/60 border border-stone-200/70"
                         >
                           <label className="flex items-center gap-2 cursor-pointer min-w-0">
                             <input
                               type="checkbox"
-                              disabled={!canEdit}
+                              disabled={!canVenue}
                               checked={zn.checked}
                               onChange={(e) =>
-                                void commitHub({
-                                  ...hub,
-                                  venueAssets: hub.venueAssets.map((a) =>
-                                    a.id !== activeAsset.id
-                                      ? a
-                                      : {
-                                          ...a,
-                                          zoneChecklist: (a.zoneChecklist || []).map((z) =>
-                                            z.id === zn.id
-                                              ? { ...z, checked: e.target.checked }
-                                              : z
-                                          ),
-                                        }
-                                  ),
+                                void dispatch({
+                                  type: 'TOGGLE_ZONE',
+                                  assetId: activeAsset.id,
+                                  zoneId: zn.id,
+                                  checked: e.target.checked,
                                 })
                               }
-                              className="accent-emerald-600"
+                              className="accent-emerald-600 w-4 h-4 shrink-0"
                             />
                             <span
-                              className={`text-xs truncate ${
-                                zn.checked
-                                  ? 'line-through text-stone-400'
-                                  : 'text-stone-800'
+                              className={`text-xs leading-snug ${
+                                zn.checked ? 'line-through text-stone-400' : 'text-stone-800'
                               }`}
                             >
                               {zn.label}
                             </span>
                           </label>
-                          {canEdit && (
+                          {canVenue && (
                             <button
                               type="button"
                               onClick={() =>
-                                void commitHub({
-                                  ...hub,
-                                  venueAssets: hub.venueAssets.map((a) =>
-                                    a.id !== activeAsset.id
-                                      ? a
-                                      : {
-                                          ...a,
-                                          zoneChecklist: (a.zoneChecklist || []).filter(
-                                            (z) => z.id !== zn.id
-                                          ),
-                                        }
-                                  ),
+                                void dispatch({
+                                  type: 'DELETE_ZONE',
+                                  assetId: activeAsset.id,
+                                  zoneId: zn.id,
                                 })
                               }
                               className="text-stone-400 hover:text-rose-600 cursor-pointer"
@@ -3096,14 +2512,14 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                         </div>
                       ))}
                     </div>
-                    {canEdit && (
+                    {canVenue && (
                       <div className="flex gap-1.5">
                         <input
                           type="text"
                           value={newZoneLabel}
                           onChange={(e) => setNewZoneLabel(e.target.value)}
-                          placeholder="Tambah item cek zona (cth: Listrik panggung & AC nyala)..."
-                          className="flex-1 px-2.5 py-1.5 rounded-lg border border-stone-200 text-xs"
+                          placeholder="Tambah cek zona (cth: AC & listrik panggung)..."
+                          className="flex-1 px-3 py-2 rounded-xl border border-stone-200 text-xs"
                         />
                         <button
                           type="button"
@@ -3111,26 +2527,13 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                             if (!newZoneLabel.trim()) return;
                             const lbl = newZoneLabel.trim();
                             setNewZoneLabel('');
-                            void commitHub({
-                              ...hub,
-                              venueAssets: hub.venueAssets.map((a) =>
-                                a.id !== activeAsset.id
-                                  ? a
-                                  : {
-                                      ...a,
-                                      zoneChecklist: [
-                                        ...(a.zoneChecklist || []),
-                                        {
-                                          id: makeCommitteeId('zn'),
-                                          label: lbl,
-                                          checked: false,
-                                        },
-                                      ],
-                                    }
-                              ),
+                            void dispatch({
+                              type: 'ADD_ZONE',
+                              assetId: activeAsset.id,
+                              label: lbl,
                             });
                           }}
-                          className="px-3 py-1.5 rounded-lg bg-[#C5A059] text-white text-xs font-bold cursor-pointer"
+                          className="px-3.5 py-2 rounded-xl bg-[#C5A059] text-white text-xs font-bold cursor-pointer"
                         >
                           + Cek
                         </button>
@@ -3145,7 +2548,7 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
       )}
 
       {/* ===================================================================== */}
-      {/* TAB 5: DRAFT BACAAN ACARA, SKRIP MC + CUE & CEK PELAFALAN NAMA        */}
+      {/* TAB 5: NASKAH MC + CUE HIGHLIGHT + SOFT-LOCK + CEK PELAFALAN NAMA     */}
       {/* ===================================================================== */}
       {subTab === 'scripts' && (
         <div className="space-y-4">
@@ -3159,7 +2562,8 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                       key={scr.id}
                       type="button"
                       onClick={async () => {
-                        if (scriptDirty) await flushScriptDraft();
+                        if (isEditingScript && scriptDirty) await flushScriptDraft();
+                        setIsEditingScript(false);
                         setActiveScriptId(scr.id);
                       }}
                       className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer ${
@@ -3183,37 +2587,44 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                     </button>
                   );
                 })}
-                {canEdit && (
+                {canScripts && (
                   <button
                     type="button"
-                    onClick={() => setShowAddScript((v) => !v)}
+                    onClick={() => {
+                      setNewScriptDraft({ title: '', sessionLabel: '' });
+                      setShowNewScriptSheet(true);
+                    }}
                     className="shrink-0 px-3 py-2 rounded-xl border border-dashed border-[#C5A059] text-[#8B6914] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Naskah Baru
+                    <Plus className="w-3.5 h-3.5" /> Naskah
                   </button>
                 )}
               </div>
 
               {activeScript && (
                 <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
-                  {canEdit && (
+                  {canScripts && (
                     <button
                       type="button"
                       onClick={async () => {
-                        if (!scriptPreviewMode && scriptDirty) {
-                          await flushScriptDraft();
+                        if (isEditingScript && scriptDirty) {
+                          await flushScriptDraft(true);
                         }
-                        setScriptPreviewMode((v) => !v);
+                        setIsEditingScript((v) => !v);
                       }}
-                      className="px-3 py-1.5 rounded-xl bg-[#FAF6EE] border border-[#D4AF37]/45 text-[#8B6914] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 cursor-pointer ${
+                        isEditingScript
+                          ? 'bg-[#1C1610] text-white'
+                          : 'bg-[#FAF6EE] border border-[#D4AF37]/45 text-[#8B6914]'
+                      }`}
                     >
-                      {scriptPreviewMode ? (
+                      {isEditingScript ? (
                         <>
-                          <Edit3 className="w-3.5 h-3.5" /> Mode Edit
+                          <Eye className="w-3.5 h-3.5" /> Selesai &amp; Baca MC
                         </>
                       ) : (
                         <>
-                          <Eye className="w-3.5 h-3.5" /> Mode Baca MC
+                          <Edit3 className="w-3.5 h-3.5" /> Edit Naskah
                         </>
                       )}
                     </button>
@@ -3223,67 +2634,30 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                     onClick={handlePrintScript}
                     className="px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <Printer className="w-3.5 h-3.5" /> Cetak / PDF
+                    <Printer className="w-3.5 h-3.5" /> PDF
                   </button>
                 </div>
               )}
             </div>
 
-            {showAddScript && canEdit && (
-              <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-stone-100">
-                <input
-                  type="text"
-                  value={newScriptTitle}
-                  onChange={(e) => setNewScriptTitle(e.target.value)}
-                  placeholder="Judul naskah (cth: Teks Sambutan Keluarga / Teks Doa)"
-                  className="flex-1 px-3 py-2 rounded-xl border border-stone-200 text-xs"
-                />
-                <input
-                  type="text"
-                  value={newScriptSession}
-                  onChange={(e) => setNewScriptSession(e.target.value)}
-                  placeholder="Sesi (cth: Resepsi)"
-                  className="w-full sm:w-40 px-3 py-2 rounded-xl border border-stone-200 text-xs"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!newScriptTitle.trim()) return;
-                    const doc: CommitteeScriptDoc = {
-                      id: makeCommitteeId('scr'),
-                      title: newScriptTitle.trim(),
-                      sessionLabel: newScriptSession.trim(),
-                      status: 'DRAFT',
-                      content: `[CUE: Siapkan mic & musik pengiring]\n\nTulis naskah bacaan di sini...`,
-                      updatedBy: actorName,
-                      updatedAt: new Date().toISOString(),
-                    };
-                    setNewScriptTitle('');
-                    setNewScriptSession('');
-                    setShowAddScript(false);
-                    setActiveScriptId(doc.id);
-                    setScriptPreviewMode(false);
-                    void commitHub(
-                      { ...hub, scripts: [...hub.scripts, doc] },
-                      `Naskah "${doc.title}" dibuat.`
-                    );
-                  }}
-                  className="px-4 py-2 rounded-xl bg-[#1C1610] text-white text-xs font-bold cursor-pointer"
-                >
-                  Buat Naskah
-                </button>
-              </div>
-            )}
-
             {activeScript ? (
               <div className="space-y-3 pt-1">
+                {/* Soft-lock indicator when another crew is editing this exact script */}
+                {(() => {
+                  const lock = getOtherEditorLock(`script:${activeScript.id}`);
+                  return lock ? (
+                    <div className="px-3 py-2 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold flex items-center gap-2">
+                      <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        Naskah ini sedang diedit oleh {lock.actorName} ({lock.passLabel}). Tunggu sebentar atau klik Sync sebelum mengedit agar tidak bentrok.
+                      </span>
+                    </div>
+                  ) : null;
+                })()}
+
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-stone-100">
-                  <div className="flex items-center gap-2 flex-1 min-w-0">
-                    {scriptPreviewMode || !canEdit ? (
-                      <h3 className="font-serif text-base sm:text-lg font-bold text-[#1C1610] leading-snug">
-                        {scriptDraftTitle || activeScript.title}
-                      </h3>
-                    ) : (
+                  <div className="flex-1 min-w-0">
+                    {isEditingScript && canScripts ? (
                       <input
                         type="text"
                         value={scriptDraftTitle}
@@ -3291,45 +2665,49 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                           setScriptDraftTitle(e.target.value);
                           setScriptDirty(true);
                         }}
-                        onBlur={() => void flushScriptDraft()}
-                        className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-sm font-extrabold text-[#1C1610]"
+                        className="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-sm font-extrabold text-[#1C1610]"
                       />
+                    ) : (
+                      <h3 className="font-serif text-base sm:text-lg font-bold text-[#1C1610] leading-snug">
+                        {scriptDraftTitle || activeScript.title}
+                      </h3>
                     )}
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="text-[11px] font-semibold text-stone-500">Status:</span>
                     <select
-                      disabled={!canEdit}
+                      disabled={!canScripts}
                       value={activeScript.status}
                       onChange={(e) =>
-                        void commitHub(
+                        void dispatch(
                           {
-                            ...hub,
-                            scripts: hub.scripts.map((s) =>
-                              s.id === activeScript.id
-                                ? {
-                                    ...s,
-                                    status: e.target.value as CommitteeScriptStatus,
-                                  }
-                                : s
-                            ),
+                            type: 'UPSERT_SCRIPT',
+                            script: {
+                              id: activeScript.id,
+                              title: scriptDraftTitle || activeScript.title,
+                              content: scriptDraftContent || activeScript.content,
+                              status: e.target.value as CommitteeScriptStatus,
+                            },
                           },
-                          `Status naskah diubah ke ${e.target.value}.`
+                          `Status naskah → ${e.target.value}`
                         )
                       }
                       className="px-2.5 py-1.5 rounded-xl border border-stone-200 text-xs font-bold bg-white cursor-pointer"
                     >
                       <option value="DRAFT">Draft</option>
-                      <option value="REVIEW">Sedang Direview</option>
-                      <option value="FINAL">Final (Siap Baca)</option>
+                      <option value="REVIEW">Review</option>
+                      <option value="FINAL">Final ✓</option>
                     </select>
-                    {canEdit && (
+                    {canScripts && (
                       <button
                         type="button"
                         onClick={() => {
                           const rem = hub.scripts.filter((s) => s.id !== activeScript.id);
                           setActiveScriptId(rem[0]?.id || '');
-                          void commitHub({ ...hub, scripts: rem }, 'Naskah dihapus.');
+                          setIsEditingScript(false);
+                          void dispatch(
+                            { type: 'DELETE_SCRIPT', scriptId: activeScript.id },
+                            'Naskah dihapus.'
+                          );
                         }}
                         className="p-1.5 rounded-xl text-stone-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
                         title="Hapus naskah"
@@ -3340,7 +2718,7 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                   </div>
                 </div>
 
-                {scriptPreviewMode || !canEdit ? (
+                {!isEditingScript || !canScripts ? (
                   <div className="rounded-2xl bg-[#FAF6EE]/60 border border-[#D4AF37]/35 p-4 sm:p-6 space-y-2 text-sm sm:text-base font-serif">
                     {renderCueHighlightedLines(scriptDraftContent || activeScript.content)}
                   </div>
@@ -3348,23 +2726,24 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] text-stone-500">
                       <span>
-                        Tips: gunakan <code className="px-1 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">[CUE: ...]</code> agar otomatis ditandai emas di Mode Baca MC & PDF.
+                        Gunakan <code className="px-1 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">[CUE: ...]</code> buat aba-aba musik/LO.
                       </span>
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => {
-                            const nextText = `${scriptDraftContent}\n[CUE: Musik / Lampu / LO — isi aba-aba di sini]\n`;
-                            setScriptDraftContent(nextText);
+                            setScriptDraftContent(
+                              (c) => `${c}\n[CUE: Musik / Lampu / LO — isi aba-aba]\n`
+                            );
                             setScriptDirty(true);
                           }}
                           className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold cursor-pointer"
                         >
-                          + Sisipkan [CUE]
+                          + [CUE]
                         </button>
                         <button
                           type="button"
-                          onClick={() => void flushScriptDraft(undefined, true)}
+                          onClick={() => void flushScriptDraft(true)}
                           className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer ${
                             scriptDirty
                               ? 'bg-[#1C1610] text-white'
@@ -3382,224 +2761,117 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                         setScriptDraftContent(e.target.value);
                         setScriptDirty(true);
                       }}
-                      onBlur={() => void flushScriptDraft()}
-                      className="w-full px-4 py-3 rounded-2xl border border-stone-200 focus:border-[#C5A059] focus:outline-none text-sm leading-relaxed font-sans"
-                      placeholder="Tulis susunan narasi MC, sambutan, atau doa acara..."
+                      className="w-full px-4 py-3 rounded-2xl border border-stone-200 focus:border-[#C5A059] focus:outline-none text-sm leading-relaxed"
                     />
                   </div>
                 )}
               </div>
             ) : (
               <p className="text-xs text-stone-500 py-6 text-center">
-                Belum ada naskah bacaan. Klik tombol &ldquo;Naskah Baru&rdquo; di atas.
+                Belum ada naskah bacaan MC.
               </p>
             )}
           </div>
 
-          {/* Pronunciation & Important Titles Check Table */}
+          {/* Pronunciation Check Table */}
           <div className="rounded-3xl bg-white border border-stone-200 p-4 sm:p-5 space-y-3">
-            <div>
-              <h3 className="text-sm font-extrabold text-[#1C1610]">
-                Tabel Cek Pelafalan Nama & Gelar Penting (Untuk MC)
-              </h3>
-              <p className="text-[11px] text-stone-500">
-                Supaya MC tidak salah sebut nama Pendeta/Romo, Penghulu, Orang Tua, Saksi, atau tamu VIP.
-              </p>
-            </div>
-            <div className="space-y-2">
-              {hub.pronunciations.map((p) => {
-                const isEditingPron = editingPronId === p.id && editingPronDraft;
-                return isEditingPron && canEdit ? (
-                  <div
-                    key={p.id}
-                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-2xl bg-[#FAF6EE] border border-[#C5A059]/60"
-                  >
-                    <input
-                      type="text"
-                      value={editingPronDraft.roleLabel}
-                      onChange={(e) =>
-                        setEditingPronDraft((d) =>
-                          d ? { ...d, roleLabel: e.target.value } : d
-                        )
-                      }
-                      className="sm:col-span-3 px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-xs font-bold"
-                    />
-                    <input
-                      type="text"
-                      value={editingPronDraft.fullNameAndTitle}
-                      onChange={(e) =>
-                        setEditingPronDraft((d) =>
-                          d ? { ...d, fullNameAndTitle: e.target.value } : d
-                        )
-                      }
-                      className="sm:col-span-4 px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-xs"
-                    />
-                    <input
-                      type="text"
-                      value={editingPronDraft.pronunciationNote || ''}
-                      onChange={(e) =>
-                        setEditingPronDraft((d) =>
-                          d ? { ...d, pronunciationNote: e.target.value } : d
-                        )
-                      }
-                      className="sm:col-span-3 px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-xs"
-                    />
-                    <div className="sm:col-span-2 flex items-center justify-end gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingPronId(null);
-                          setEditingPronDraft(null);
-                        }}
-                        className="px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-stone-600 text-[11px] font-bold cursor-pointer"
-                      >
-                        Batal
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const saved = editingPronDraft;
-                          setEditingPronId(null);
-                          setEditingPronDraft(null);
-                          void commitHub(
-                            {
-                              ...hub,
-                              pronunciations: hub.pronunciations.map((x) =>
-                                x.id === p.id ? saved : x
-                              ),
-                            },
-                            'Daftar nama & gelar diperbarui.'
-                          );
-                        }}
-                        className="px-2.5 py-1.5 rounded-lg bg-[#1C1610] text-white text-[11px] font-bold cursor-pointer"
-                      >
-                        Simpan
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div
-                    key={p.id}
-                    className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-2xl bg-[#FAF6EE]/60 border border-stone-200/80"
-                  >
-                    <div className="sm:col-span-3 text-xs font-extrabold text-[#8B6914]">
-                      {p.roleLabel}
-                    </div>
-                    <div className="sm:col-span-4 text-xs font-bold text-[#1C1610]">
-                      {p.fullNameAndTitle}
-                    </div>
-                    <div className="sm:col-span-4 text-xs text-stone-600">
-                      {p.pronunciationNote || '-'}
-                    </div>
-                    {canEdit && (
-                      <div className="sm:col-span-1 flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingPronId(p.id);
-                            setEditingPronDraft({ ...p });
-                          }}
-                          className="p-1 text-stone-400 hover:text-[#8B6914] cursor-pointer"
-                          title="Edit nama & gelar"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void commitHub({
-                              ...hub,
-                              pronunciations: hub.pronunciations.filter((x) => x.id !== p.id),
-                            })
-                          }
-                          className="p-1 text-stone-400 hover:text-rose-600 cursor-pointer"
-                          title="Hapus baris"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {canEdit && (
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1">
-                <input
-                  type="text"
-                  value={newPronRole}
-                  onChange={(e) => setNewPronRole(e.target.value)}
-                  placeholder="Peran (cth: Saksi / Pendeta)"
-                  className="sm:col-span-3 px-3 py-2 rounded-xl border border-stone-200 text-xs"
-                />
-                <input
-                  type="text"
-                  value={newPronName}
-                  onChange={(e) => setNewPronName(e.target.value)}
-                  placeholder="Nama Lengkap & Gelar"
-                  className="sm:col-span-4 px-3 py-2 rounded-xl border border-stone-200 text-xs"
-                />
-                <input
-                  type="text"
-                  value={newPronNote}
-                  onChange={(e) => setNewPronNote(e.target.value)}
-                  placeholder="Catatan pelafalan / jabatan"
-                  className="sm:col-span-3 px-3 py-2 rounded-xl border border-stone-200 text-xs"
-                />
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-extrabold text-[#1C1610]">
+                  Cek Pelafalan Nama &amp; Gelar Penting
+                </h3>
+                <p className="text-[11px] text-stone-500">
+                  Panduan cepat MC agar tidak salah sebut gelar tokoh/keluarga.
+                </p>
+              </div>
+              {canScripts && (
                 <button
                   type="button"
                   onClick={() => {
-                    if (!newPronRole.trim() || !newPronName.trim()) return;
-                    const item: CommitteePronunciationItem = {
-                      id: makeCommitteeId('pro'),
-                      roleLabel: newPronRole.trim(),
-                      fullNameAndTitle: newPronName.trim(),
-                      pronunciationNote: newPronNote.trim(),
-                    };
-                    setNewPronRole('');
-                    setNewPronName('');
-                    setNewPronNote('');
-                    void commitHub({
-                      ...hub,
-                      pronunciations: [...hub.pronunciations, item],
-                    });
+                    setPronDraft({});
+                    setShowPronSheet(true);
                   }}
-                  className="sm:col-span-2 px-3 py-2 rounded-xl bg-[#1C1610] text-white text-xs font-bold cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl bg-[#1C1610] text-white text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
                 >
-                  + Tambah
+                  <Plus className="w-3.5 h-3.5" /> Nama
                 </button>
-              </div>
-            )}
+              )}
+            </div>
+
+            <div className="space-y-2">
+              {hub.pronunciations.map((p) => (
+                <div
+                  key={p.id}
+                  className="flex items-start justify-between gap-2 p-3 rounded-2xl bg-[#FAF6EE]/65 border border-stone-200/80"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-[11px] font-extrabold text-[#8B6914]">
+                      {p.roleLabel}
+                    </div>
+                    <div className="text-xs font-bold text-[#1C1610]">
+                      {p.fullNameAndTitle}
+                    </div>
+                    {p.pronunciationNote && (
+                      <div className="text-[11px] text-stone-600">{p.pronunciationNote}</div>
+                    )}
+                  </div>
+                  {canScripts && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPronDraft({ ...p });
+                          setShowPronSheet(true);
+                        }}
+                        className="p-1.5 rounded-lg text-stone-400 hover:text-[#8B6914] hover:bg-white cursor-pointer"
+                        title="Edit nama & gelar"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void dispatch({ type: 'DELETE_PRONUNCIATION', itemId: p.id })
+                        }
+                        className="p-1.5 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-white cursor-pointer"
+                        title="Hapus"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}
 
       {/* ===================================================================== */}
-      {/* TAB 6: DISKUSI, USULAN & KOMENTAR PANITIA                             */}
+      {/* TAB 6: DISKUSI & MASUKAN PANITIA                                      */}
       {/* ===================================================================== */}
       {subTab === 'discussion' && (
         <div className="rounded-3xl bg-white border border-stone-200 p-4 sm:p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-extrabold text-[#1C1610]">
-                Diskusi, Revisi & Usulan Panitia
+                Diskusi &amp; Usulan Revisi Tim
               </h3>
               <p className="text-[11px] text-stone-500">
-                Catat masukan revisi jam, naskah MC, atau denah biar tidak tenggelam di grup WhatsApp.
+                Terbuka untuk seluruh kru (termasuk pass baca-saja) agar masukan nggak tenggelam di grup WA.
               </p>
             </div>
-            <div className="flex items-center gap-1 flex-wrap">
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
               {(['ALL', 'RUNDOWN', 'SCRIPT', 'VENUE', 'DIVISION', 'GENERAL'] as const).map(
                 (f) => (
                   <button
                     key={f}
                     type="button"
                     onClick={() => setCommentFilter(f)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                    className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
                       commentFilter === f
                         ? 'bg-[#1C1610] text-white'
-                        : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                        : 'bg-stone-100 text-stone-600'
                     }`}
                   >
                     {f === 'ALL' ? 'Semua' : COMMENT_TARGET_LABELS[f]}
@@ -3609,45 +2881,54 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
             </div>
           </div>
 
-          {/* Comment composer — always open even in read-only mode */}
           <div className="rounded-2xl bg-[#FAF6EE] border border-[#D4AF37]/35 p-3 space-y-2">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[11px] font-bold text-[#8B6914]">Topik:</span>
-              {(Object.keys(COMMENT_TARGET_LABELS) as CommitteeCommentTarget[]).map(
-                (tgt) => (
-                  <button
-                    key={tgt}
-                    type="button"
-                    onClick={() => setCommentTarget(tgt)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
-                      commentTarget === tgt
-                        ? 'bg-[#C5A059] text-white'
-                        : 'bg-white border border-stone-200 text-stone-600'
-                    }`}
-                  >
-                    {COMMENT_TARGET_LABELS[tgt]}
-                  </button>
-                )
-              )}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {(Object.keys(COMMENT_TARGET_LABELS) as CommitteeCommentTarget[]).map((tgt) => (
+                <button
+                  key={tgt}
+                  type="button"
+                  onClick={() => setCommentTarget(tgt)}
+                  className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                    commentTarget === tgt
+                      ? 'bg-[#C5A059] text-white'
+                      : 'bg-white border border-stone-200 text-stone-600'
+                  }`}
+                >
+                  {COMMENT_TARGET_LABELS[tgt]}
+                </button>
+              ))}
             </div>
-            <div className="flex flex-col sm:flex-row gap-2">
+            <div className="flex gap-2">
               <input
                 type="text"
                 value={commentMessage}
                 onChange={(e) => setCommentMessage(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
+                  if (e.key === 'Enter' && commentMessage.trim()) {
                     e.preventDefault();
-                    void handleSubmitComment();
+                    const msg = commentMessage.trim();
+                    setCommentMessage('');
+                    void dispatch(
+                      { type: 'ADD_COMMENT', targetType: commentTarget, message: msg },
+                      'Masukan terkirim.'
+                    );
                   }
                 }}
                 placeholder={`Tulis masukan sebagai ${actorName}...`}
-                className="flex-1 px-3 py-2 rounded-xl bg-white border border-stone-200 text-xs"
+                className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-white border border-stone-200 text-xs"
               />
               <button
                 type="button"
-                onClick={() => void handleSubmitComment()}
-                className="px-4 py-2 rounded-xl bg-[#1C1610] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                onClick={() => {
+                  if (!commentMessage.trim()) return;
+                  const msg = commentMessage.trim();
+                  setCommentMessage('');
+                  void dispatch(
+                    { type: 'ADD_COMMENT', targetType: commentTarget, message: msg },
+                    'Masukan terkirim.'
+                  );
+                }}
+                className="px-4 py-2.5 rounded-xl bg-[#1C1610] text-white text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" /> Kirim
               </button>
@@ -3657,7 +2938,7 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
           <div className="space-y-2">
             {filteredComments.length === 0 ? (
               <p className="text-xs text-stone-500 text-center py-6">
-                Belum ada komentar atau usulan di kategori ini.
+                Belum ada diskusi di kategori ini.
               </p>
             ) : (
               filteredComments.map((cmt) => {
@@ -3666,13 +2947,11 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                   <div
                     key={cmt.id}
                     className={`rounded-2xl border p-3.5 flex items-start justify-between gap-3 ${
-                      resolved
-                        ? 'bg-stone-50 border-stone-200 opacity-75'
-                        : 'bg-white border-stone-200'
+                      resolved ? 'bg-stone-50 border-stone-200 opacity-75' : 'bg-white border-stone-200'
                     }`}
                   >
                     <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-xs font-extrabold text-[#1C1610]">
                           {cmt.author}
                         </span>
@@ -3692,30 +2971,26 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                         {cmt.message}
                       </p>
                     </div>
-                    {canEdit && (
+                    {canModerate && (
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
                           onClick={() =>
-                            void commitHub({
-                              ...hub,
-                              comments: hub.comments.map((x) =>
-                                x.id === cmt.id
-                                  ? { ...x, status: resolved ? 'OPEN' : 'RESOLVED' }
-                                  : x
-                              ),
+                            void dispatch({
+                              type: 'TOGGLE_COMMENT_STATUS',
+                              commentId: cmt.id,
                             })
                           }
                           className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-emerald-50 text-stone-700 hover:text-emerald-700 text-[11px] font-bold cursor-pointer"
                         >
-                          {resolved ? 'Buka Lagi' : 'Selesai ✓'}
+                          {resolved ? 'Buka' : 'Selesai ✓'}
                         </button>
                         <button
                           type="button"
                           onClick={() =>
-                            void commitHub({
-                              ...hub,
-                              comments: hub.comments.filter((x) => x.id !== cmt.id),
+                            void dispatch({
+                              type: 'DELETE_COMMENT',
+                              commentId: cmt.id,
                             })
                           }
                           className="p-1 text-stone-400 hover:text-rose-600 cursor-pointer"
@@ -3732,17 +3007,558 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
         </div>
       )}
 
-      {/* LIGHTBOX FOR VENUE ASSET */}
+      {/* ===================================================================== */}
+      {/* TAB 7: AKSES MULTI-PASS TIM / EO (OWNER ADMIN ONLY)                   */}
+      {/* ===================================================================== */}
+      {subTab === 'access' && isOwnerAdmin && onSaveHub && (
+        <CommitteeAccessPassSheet
+          hub={hub}
+          eventLabel={eventLabel}
+          siteOrigin={siteOrigin}
+          onSaveHub={onSaveHub}
+          onCopyFeedback={(m) => {
+            if (onNotify) onNotify(m);
+            else notify(m);
+          }}
+        />
+      )}
+
+      {/* ===================================================================== */}
+      {/* FIXED MOBILE THUMB-ZONE BOTTOM DOCK (Standalone /panitia/[token])     */}
+      {/* ===================================================================== */}
+      {isStandalonePortal && (
+        <nav
+          aria-label="Navigasi Ruang Panitia Mobile"
+          className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xl border-t border-[#D4AF37]/35 shadow-[0_-6px_24px_rgba(28,22,16,0.08)] px-1 pt-1.5 pb-2"
+        >
+          <div className="grid grid-cols-6 gap-0.5">
+            {navItems.slice(0, 6).map((t) => {
+              const Icon = t.icon;
+              const active = subTab === t.id;
+              return (
+                <button
+                  key={`mob-${t.id}`}
+                  type="button"
+                  onClick={() => {
+                    setSubTab(t.id);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className={`relative py-1.5 px-0.5 rounded-xl flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-all ${
+                    active
+                      ? 'bg-[#1C1610] text-[#FAF6EE]'
+                      : 'text-stone-500 hover:bg-[#FAF6EE]'
+                  }`}
+                >
+                  <Icon
+                    className={`w-4 h-4 shrink-0 ${active ? 'text-[#D4AF37]' : 'text-stone-400'}`}
+                  />
+                  <span className="text-[10px] font-bold leading-tight truncate max-w-full">
+                    {t.shortLabel}
+                  </span>
+                  {t.id === 'discussion' && stats.openComments > 0 && !active && (
+                    <span className="absolute top-1 right-2 w-2 h-2 rounded-full bg-rose-500" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      )}
+
+      {/* ===================================================================== */}
+      {/* CLEAN MOBILE-FIRST BOTTOM-SHEET MODALS                                */}
+      {/* ===================================================================== */}
+
+      {/* 1. Briefing Sheet */}
+      <SheetModal
+        open={showAnnSheet}
+        title="Posting Briefing / Info Penting"
+        subtitle="Muncul di Beranda Live seluruh tim panitia"
+        onClose={() => setShowAnnSheet(false)}
+      >
+        <input
+          type="text"
+          value={annDraft.title}
+          onChange={(e) => setAnnDraft((d) => ({ ...d, title: e.target.value }))}
+          placeholder="Judul (cth: Dresscode Panitia & Jam Kumpul)"
+          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm"
+        />
+        <textarea
+          rows={3}
+          value={annDraft.body}
+          onChange={(e) => setAnnDraft((d) => ({ ...d, body: e.target.value }))}
+          placeholder="Tulis info penting untuk seluruh tim..."
+          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm resize-none"
+        />
+        <label className="inline-flex items-center gap-2 text-xs font-semibold text-stone-700 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={annDraft.pinned}
+            onChange={(e) => setAnnDraft((d) => ({ ...d, pinned: e.target.checked }))}
+            className="accent-[#C5A059] w-4 h-4"
+          />
+          Sematkan di posisi paling atas
+        </label>
+        <button
+          type="button"
+          onClick={() => {
+            if (!annDraft.title.trim() && !annDraft.body.trim()) return;
+            const payload = { ...annDraft };
+            setShowAnnSheet(false);
+            setAnnDraft({ title: '', body: '', pinned: true });
+            void dispatch(
+              {
+                type: 'ADD_ANNOUNCEMENT',
+                title: payload.title,
+                body: payload.body,
+                pinned: payload.pinned,
+              },
+              'Briefing diposting.'
+            );
+          }}
+          className="w-full py-3 rounded-xl bg-[#1C1610] text-white text-sm font-extrabold cursor-pointer"
+        >
+          Posting Briefing
+        </button>
+      </SheetModal>
+
+      {/* 2. Meeting Note Sheet */}
+      <SheetModal
+        open={showMtgSheet}
+        title="Tambah Notulensi Rapat"
+        onClose={() => setShowMtgSheet(false)}
+      >
+        <input
+          type="text"
+          value={mtgDraft.dateLabel}
+          onChange={(e) => setMtgDraft((d) => ({ ...d, dateLabel: e.target.value }))}
+          placeholder="Judul / Tanggal Rapat (cth: Rapat Final H-3)"
+          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm"
+        />
+        <textarea
+          rows={3}
+          value={mtgDraft.summary}
+          onChange={(e) => setMtgDraft((d) => ({ ...d, summary: e.target.value }))}
+          placeholder="Ringkasan hasil keputusan rapat..."
+          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm resize-none"
+        />
+        <button
+          type="button"
+          onClick={() => {
+            if (!mtgDraft.dateLabel.trim() && !mtgDraft.summary.trim()) return;
+            const p = { ...mtgDraft };
+            setShowMtgSheet(false);
+            setMtgDraft({ dateLabel: '', summary: '' });
+            void dispatch(
+              { type: 'ADD_MEETING_NOTE', dateLabel: p.dateLabel, summary: p.summary },
+              'Notulen rapat ditambahkan.'
+            );
+          }}
+          className="w-full py-3 rounded-xl bg-[#1C1610] text-white text-sm font-extrabold cursor-pointer"
+        >
+          Simpan Notulen
+        </button>
+      </SheetModal>
+
+      {/* 3. Rundown Session Sheet */}
+      <SheetModal
+        open={showSessionSheet}
+        title={sessionSheetDraft.id ? 'Ubah Info Sesi' : 'Tambah Sesi Acara Baru'}
+        onClose={() => setShowSessionSheet(false)}
+      >
+        <input
+          type="text"
+          value={sessionSheetDraft.name}
+          onChange={(e) => setSessionSheetDraft((d) => ({ ...d, name: e.target.value }))}
+          placeholder="Nama sesi (cth: Acara 2 — Resepsi)"
+          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm font-bold"
+        />
+        <input
+          type="text"
+          value={sessionSheetDraft.dateLabel}
+          onChange={(e) => setSessionSheetDraft((d) => ({ ...d, dateLabel: e.target.value }))}
+          placeholder="Tanggal (cth: Sabtu, 19 Desember 2026)"
+          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm"
+        />
+        <input
+          type="text"
+          value={sessionSheetDraft.venueLabel}
+          onChange={(e) => setSessionSheetDraft((d) => ({ ...d, venueLabel: e.target.value }))}
+          placeholder="Lokasi / Gedung"
+          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm"
+        />
+        <div className="flex gap-2 pt-1">
+          {sessionSheetDraft.id && hub.rundowns.length > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                const delId = sessionSheetDraft.id!;
+                setShowSessionSheet(false);
+                setActiveSessionId(hub.rundowns.find((s) => s.id !== delId)?.id || '');
+                void dispatch({ type: 'DELETE_SESSION', sessionId: delId }, 'Sesi dihapus.');
+              }}
+              className="px-4 py-3 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold cursor-pointer"
+            >
+              Hapus Sesi
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (!sessionSheetDraft.name.trim()) return;
+              const sid = sessionSheetDraft.id || makeCommitteeId('ses');
+              const payload = { ...sessionSheetDraft, id: sid };
+              setShowSessionSheet(false);
+              setActiveSessionId(sid);
+              void dispatch(
+                { type: 'UPSERT_SESSION', session: payload },
+                'Sesi rundown disimpan.'
+              );
+            }}
+            className="flex-1 py-3 rounded-xl bg-[#1C1610] text-white text-sm font-extrabold cursor-pointer"
+          >
+            Simpan Sesi
+          </button>
+        </div>
+      </SheetModal>
+
+      {/* 4. Add / Edit Agenda Sheet */}
+      <SheetModal
+        open={showAgendaSheet}
+        title={agendaDraft.id ? 'Edit Agenda Rundown' : 'Tambah Agenda Rundown'}
+        subtitle={activeSession?.name}
+        onClose={() => setShowAgendaSheet(false)}
+      >
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="block text-[11px] font-bold text-stone-600 mb-1">Mulai</label>
+            <input
+              type="time"
+              value={agendaDraft.startTime}
+              onChange={(e) => setAgendaDraft((d) => ({ ...d, startTime: e.target.value }))}
+              className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-sm font-mono"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-stone-600 mb-1">Selesai</label>
+            <input
+              type="time"
+              value={agendaDraft.endTime}
+              onChange={(e) => setAgendaDraft((d) => ({ ...d, endTime: e.target.value }))}
+              className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-sm font-mono"
+            />
+          </div>
+        </div>
+        <input
+          type="text"
+          value={agendaDraft.title}
+          onChange={(e) => setAgendaDraft((d) => ({ ...d, title: e.target.value }))}
+          placeholder="Nama kegiatan *"
+          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm font-bold"
+        />
+        <div className="grid grid-cols-2 gap-2">
+          <input
+            type="text"
+            value={agendaDraft.pic}
+            onChange={(e) => setAgendaDraft((d) => ({ ...d, pic: e.target.value }))}
+            placeholder="PIC (cth: MC / LO)"
+            className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-xs"
+          />
+          <input
+            type="text"
+            value={agendaDraft.location}
+            onChange={(e) => setAgendaDraft((d) => ({ ...d, location: e.target.value }))}
+            placeholder="Lokasi / Area"
+            className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-xs"
+          />
+        </div>
+        <textarea
+          rows={2}
+          value={agendaDraft.notes}
+          onChange={(e) => setAgendaDraft((d) => ({ ...d, notes: e.target.value }))}
+          placeholder="Catatan lapangan / cue musik (opsional)..."
+          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-xs resize-none"
+        />
+        <button
+          type="button"
+          onClick={() => {
+            if (!activeSession || !agendaDraft.title.trim()) return;
+            const payload = { ...agendaDraft };
+            setShowAgendaSheet(false);
+            void dispatch(
+              {
+                type: 'UPSERT_RUNDOWN_ITEM',
+                sessionId: activeSession.id,
+                item: payload,
+              },
+              payload.id ? 'Agenda diperbarui.' : 'Agenda ditambahkan.'
+            );
+          }}
+          className="w-full py-3 rounded-xl bg-[#1C1610] text-white text-sm font-extrabold cursor-pointer"
+        >
+          Simpan Agenda
+        </button>
+      </SheetModal>
+
+      {/* 5. Add / Edit Division Sheet */}
+      <SheetModal
+        open={showDivSheet}
+        title={divDraft.id ? 'Ubah Seksi Panitia' : 'Tambah Seksi Panitia'}
+        onClose={() => setShowDivSheet(false)}
+      >
+        <input
+          type="text"
+          value={divDraft.name}
+          onChange={(e) => setDivDraft((d) => ({ ...d, name: e.target.value }))}
+          placeholder="Nama seksi (cth: Seksi Acara & LO)"
+          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm font-bold"
+        />
+        <textarea
+          rows={3}
+          value={divDraft.jobdesk}
+          onChange={(e) => setDivDraft((d) => ({ ...d, jobdesk: e.target.value }))}
+          placeholder="Rincian tugas / jobdesk seksi ini..."
+          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm resize-none"
+        />
+        <button
+          type="button"
+          onClick={() => {
+            if (!divDraft.name.trim()) return;
+            const p = { ...divDraft };
+            setShowDivSheet(false);
+            void dispatch(
+              { type: 'UPSERT_DIVISION', division: p },
+              p.id ? 'Seksi diperbarui.' : 'Seksi baru ditambahkan.'
+            );
+          }}
+          className="w-full py-3 rounded-xl bg-[#1C1610] text-white text-sm font-extrabold cursor-pointer"
+        >
+          Simpan Seksi
+        </button>
+      </SheetModal>
+
+      {/* 6. Add Member Sheet */}
+      <SheetModal
+        open={Boolean(memberSheetDiv)}
+        title="Tambah Anggota Panitia"
+        subtitle={memberSheetDiv?.name}
+        onClose={() => setMemberSheetDiv(null)}
+      >
+        <input
+          type="text"
+          value={memberDraft.name}
+          onChange={(e) => setMemberDraft((d) => ({ ...d, name: e.target.value }))}
+          placeholder="Nama lengkap *"
+          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm font-bold"
+        />
+        <input
+          type="text"
+          value={memberDraft.roleTitle}
+          onChange={(e) => setMemberDraft((d) => ({ ...d, roleTitle: e.target.value }))}
+          placeholder="Peran (cth: Koordinator / LO Pengantin)"
+          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm"
+        />
+        <input
+          type="tel"
+          value={memberDraft.phone}
+          onChange={(e) => setMemberDraft((d) => ({ ...d, phone: e.target.value }))}
+          placeholder="No WhatsApp (cth: 0812...)"
+          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm font-mono"
+        />
+        <button
+          type="button"
+          onClick={() => {
+            if (!memberSheetDiv || !memberDraft.name.trim()) return;
+            const divId = memberSheetDiv.id;
+            const mem = { ...memberDraft };
+            setMemberSheetDiv(null);
+            void dispatch(
+              { type: 'ADD_MEMBER', divisionId: divId, member: mem },
+              `${mem.name} ditambahkan ke tim.`
+            );
+          }}
+          className="w-full py-3 rounded-xl bg-[#C5A059] text-white text-sm font-extrabold cursor-pointer"
+        >
+          Simpan Anggota
+        </button>
+      </SheetModal>
+
+      {/* 7. Upload Venue Sheet */}
+      <SheetModal
+        open={showUploadSheet}
+        title="Upload Denah Gedung / Foto Venue"
+        subtitle="JPG, PNG, WEBP • Maksimal 8 MB"
+        onClose={() => setShowUploadSheet(false)}
+      >
+        <input
+          type="text"
+          value={uploadDraft.title}
+          onChange={(e) => setUploadDraft((d) => ({ ...d, title: e.target.value }))}
+          placeholder="Judul (cth: Denah Gedung Resepsi Lt. 1)"
+          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm font-bold"
+        />
+        <select
+          value={uploadDraft.category}
+          onChange={(e) =>
+            setUploadDraft((d) => ({
+              ...d,
+              category: e.target.value as CommitteeAssetCategory,
+            }))
+          }
+          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm bg-white"
+        >
+          {Object.entries(ASSET_CATEGORY_LABELS).map(([k, lbl]) => (
+            <option key={k} value={k}>
+              {lbl}
+            </option>
+          ))}
+        </select>
+        <input
+          type="text"
+          value={uploadDraft.description}
+          onChange={(e) => setUploadDraft((d) => ({ ...d, description: e.target.value }))}
+          placeholder="Keterangan singkat (opsional)"
+          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm"
+        />
+        <input
+          ref={assetFileInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void handleAssetFileSelected(f);
+          }}
+        />
+        <button
+          type="button"
+          disabled={isUploadingAsset}
+          onClick={() => assetFileInputRef.current?.click()}
+          className="w-full py-3 rounded-xl bg-gradient-to-r from-[#C5A059] to-[#A8833D] text-white text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+        >
+          {isUploadingAsset ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" /> Mengunggah ke Cloud...
+            </>
+          ) : (
+            <>
+              <Upload className="w-4 h-4" /> Pilih Foto dari Galeri / File
+            </>
+          )}
+        </button>
+      </SheetModal>
+
+      {/* 8. New Script Sheet */}
+      <SheetModal
+        open={showNewScriptSheet}
+        title="Buat Naskah / Draft Bacaan Baru"
+        onClose={() => setShowNewScriptSheet(false)}
+      >
+        <input
+          type="text"
+          value={newScriptDraft.title}
+          onChange={(e) => setNewScriptDraft((d) => ({ ...d, title: e.target.value }))}
+          placeholder="Judul (cth: Teks Sambutan Keluarga / Doa)"
+          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm font-bold"
+        />
+        <input
+          type="text"
+          value={newScriptDraft.sessionLabel}
+          onChange={(e) => setNewScriptDraft((d) => ({ ...d, sessionLabel: e.target.value }))}
+          placeholder="Sesi (cth: Pemberkatan / Resepsi)"
+          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm"
+        />
+        <button
+          type="button"
+          onClick={() => {
+            if (!newScriptDraft.title.trim()) return;
+            const newId = makeCommitteeId('scr');
+            const p = { ...newScriptDraft };
+            setShowNewScriptSheet(false);
+            setActiveScriptId(newId);
+            setIsEditingScript(true);
+            void dispatch(
+              {
+                type: 'UPSERT_SCRIPT',
+                script: {
+                  id: newId,
+                  title: p.title.trim(),
+                  sessionLabel: p.sessionLabel.trim(),
+                  status: 'DRAFT',
+                },
+              },
+              `Naskah "${p.title.trim()}" dibuat.`
+            );
+          }}
+          className="w-full py-3 rounded-xl bg-[#1C1610] text-white text-sm font-extrabold cursor-pointer"
+        >
+          Buat Naskah
+        </button>
+      </SheetModal>
+
+      {/* 9. Add / Edit Pronunciation Sheet */}
+      <SheetModal
+        open={showPronSheet}
+        title={pronDraft.id ? 'Ubah Nama & Gelar' : 'Tambah Daftar Cek Nama MC'}
+        onClose={() => setShowPronSheet(false)}
+      >
+        <input
+          type="text"
+          value={pronDraft.roleLabel || ''}
+          onChange={(e) => setPronDraft((d) => ({ ...d, roleLabel: e.target.value }))}
+          placeholder="Peran (cth: Pendeta / Saksi / Orang Tua) *"
+          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm font-bold"
+        />
+        <input
+          type="text"
+          value={pronDraft.fullNameAndTitle || ''}
+          onChange={(e) => setPronDraft((d) => ({ ...d, fullNameAndTitle: e.target.value }))}
+          placeholder="Nama Lengkap & Gelar *"
+          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm"
+        />
+        <input
+          type="text"
+          value={pronDraft.pronunciationNote || ''}
+          onChange={(e) => setPronDraft((d) => ({ ...d, pronunciationNote: e.target.value }))}
+          placeholder="Catatan pelafalan / jabatan (opsional)"
+          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm"
+        />
+        <button
+          type="button"
+          onClick={() => {
+            if (!pronDraft.roleLabel?.trim() || !pronDraft.fullNameAndTitle?.trim()) return;
+            const p = { ...pronDraft };
+            setShowPronSheet(false);
+            void dispatch(
+              {
+                type: 'UPSERT_PRONUNCIATION',
+                item: {
+                  id: p.id,
+                  roleLabel: p.roleLabel!.trim(),
+                  fullNameAndTitle: p.fullNameAndTitle!.trim(),
+                  pronunciationNote: p.pronunciationNote?.trim() || '',
+                },
+              },
+              'Daftar pelafalan nama diperbarui.'
+            );
+          }}
+          className="w-full py-3 rounded-xl bg-[#1C1610] text-white text-sm font-extrabold cursor-pointer"
+        >
+          Simpan Nama
+        </button>
+      </SheetModal>
+
+      {/* Lightbox Zoom for Venue Asset */}
       {lightboxAsset && (
         <div
-          className="fixed inset-0 z-50 bg-stone-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-stone-950/85 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setLightboxAsset(null)}
         >
           <div
             className="max-w-4xl w-full bg-white rounded-3xl overflow-hidden border border-[#D4AF37]/40 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="relative bg-stone-950 flex items-center justify-center max-h-[78vh] overflow-hidden">
+            <div className="bg-stone-950 flex items-center justify-center max-h-[78vh] overflow-hidden">
               <img
                 src={lightboxAsset.imageUrl}
                 alt={lightboxAsset.title}
@@ -3750,18 +3566,18 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
               />
             </div>
             <div className="p-4 flex items-center justify-between gap-3">
-              <div>
-                <h4 className="text-sm font-extrabold text-[#1C1610]">
+              <div className="min-w-0">
+                <h4 className="text-sm font-extrabold text-[#1C1610] truncate">
                   {lightboxAsset.title}
                 </h4>
                 {lightboxAsset.description && (
-                  <p className="text-xs text-stone-500">{lightboxAsset.description}</p>
+                  <p className="text-xs text-stone-500 truncate">{lightboxAsset.description}</p>
                 )}
               </div>
               <button
                 type="button"
                 onClick={() => setLightboxAsset(null)}
-                className="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs font-bold text-stone-700 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-stone-100 text-xs font-bold text-stone-700 cursor-pointer shrink-0"
               >
                 Tutup
               </button>

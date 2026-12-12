@@ -24,10 +24,9 @@ function extractTokenInput(raw: string): string {
 }
 
 /**
- * GET /api/committee/auth?token=<shareToken>
- * Checks if a Ruang Panitia link is active and whether the current browser
- * already holds a valid session (PIN cookie or Admin session).
- * Never exposes PINs, rundown, or committee data on unauthenticated GET.
+ * GET /api/committee/auth?token=<21-char-Base62>
+ * Checks if a Master or Scoped EO Pass link is active and whether the current
+ * browser already holds a valid session cookie. Never leaks PINs or committee data.
  */
 export async function GET(req: NextRequest) {
   try {
@@ -81,8 +80,11 @@ export async function GET(req: NextRequest) {
       {
         success: true,
         found: true,
-        enabled: ws.hub.access.enabled,
+        enabled: ws.passEnabled,
         eventLabel: ws.eventLabel,
+        passLabel: ws.passLabel,
+        passDivisionHint: ws.passDivisionHint || '',
+        allowedScopes: ws.allowedScopes,
         alreadyAuthenticated: isAdminForWs || hasValidPinSession,
         actorName: isAdminForWs
           ? adminSession?.nama || adminSession?.username || 'Admin'
@@ -103,7 +105,8 @@ export async function GET(req: NextRequest) {
 
 /**
  * POST /api/committee/auth
- * Verifies a short shareToken + 4-6 digit PIN and issues a signed HttpOnly cookie.
+ * Verifies a 21-char Base62 Master or Scoped Team Pass token + AES-256-GCM PIN
+ * and issues a signed HttpOnly cookie bound to that specific pass.
  */
 export async function POST(req: NextRequest) {
   try {
@@ -138,7 +141,7 @@ export async function POST(req: NextRequest) {
       .slice(0, 60);
 
     if (!isValidCommitteeToken(token)) {
-      return apiError('Kode atau link Ruang Panitia tidak valid.', 400, {
+      return apiError('Tautan Ruang Panitia tidak valid.', 400, {
         code: 'INVALID_TOKEN',
       });
     }
@@ -155,7 +158,7 @@ export async function POST(req: NextRequest) {
     });
     if (!tokenLimit.allowed) {
       return apiError(
-        'Terlalu banyak percobaan gagal pada ruang ini. Minta pemilik acara cek/ganti PIN.',
+        'Terlalu banyak percobaan gagal pada tautan ini. Minta koordinator cek/ganti PIN.',
         429,
         {
           code: 'RATE_LIMITED',
@@ -166,25 +169,27 @@ export async function POST(req: NextRequest) {
 
     const state = await serverStore.reconcileWithSupabase();
     const ws = findWorkspaceByCommitteeToken(state, token);
-    if (!ws || !ws.hub.access.enabled) {
+    if (!ws || !ws.passEnabled) {
       return apiError(
-        'Ruang Panitia tidak ditemukan atau sedang dinonaktifkan oleh pemilik acara.',
+        'Tautan Ruang Panitia tidak ditemukan atau sedang dinonaktifkan.',
         404,
         { code: 'COMMITTEE_NOT_FOUND' }
       );
     }
 
-    const expectedPin = decryptCommitteePin(ws.hub.access.pinCode);
+    const expectedPin = decryptCommitteePin(ws.matchedEncryptedPin);
     if (!expectedPin || !timingSafeStringEqual(pin, expectedPin)) {
-      return apiError('PIN salah. Periksa kembali PIN yang dibagikan pemilik acara.', 401, {
+      return apiError('PIN salah. Periksa kembali PIN khusus tim Anda.', 401, {
         code: 'WRONG_PIN',
       });
     }
 
-    const safeActor = actorName || 'Panitia';
+    const safeActor = actorName || ws.passDivisionHint || 'Panitia';
     const sessionJwt = createCommitteeSessionToken({
       clientId: ws.clientId,
-      shareToken: ws.hub.access.shareToken,
+      passId: ws.passId,
+      passLabel: ws.passLabel,
+      shareToken: ws.matchedShareToken,
       actorName: safeActor,
       pinCode: expectedPin,
     });
@@ -192,9 +197,13 @@ export async function POST(req: NextRequest) {
     const response = NextResponse.json(
       {
         success: true,
-        token: ws.hub.access.shareToken,
+        token: ws.matchedShareToken,
         clientId: ws.clientId,
         eventLabel: ws.eventLabel,
+        passId: ws.passId,
+        passLabel: ws.passLabel,
+        allowedScopes: ws.allowedScopes,
+        canUpload: ws.canUpload,
         actorName: safeActor,
       },
       { headers: { 'Cache-Control': 'no-store, max-age=0' } }

@@ -84,11 +84,16 @@ import { PlannerAnalyticsCharts } from '@/components/charts/PlannerAnalyticsChar
 import { SessionRbacModal } from '@/components/admin/SessionRbacModal';
 import { SuperadminClientDirectory } from '@/components/admin/SuperadminClientDirectory';
 import { WorkspaceSwitcherPopover } from '@/components/admin/WorkspaceSwitcherPopover';
-import { CommitteeHubPanel } from '@/components/committee/CommitteeHubPanel';
 import {
+  CommitteeHubPanel,
+  CommitteePresenceInfo,
+} from '@/components/committee/CommitteeHubPanel';
+import {
+  ALL_COMMITTEE_SCOPES,
   buildCoupleOrEventLabel,
   ensureCommitteeHubConfig,
 } from '@/lib/committeeHub';
+import type { CommitteeAtomicOp } from '@/lib/committeeOps';
 import { FilterPopover } from '@/components/ui/FilterPopover';
 import {
   exportBudgetToExcel,
@@ -3426,6 +3431,46 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   );
 
   const committeeInitWorkspaceRef = useRef<string>('');
+  const [committeePresence, setCommitteePresence] = useState<CommitteePresenceInfo[]>([]);
+  const [committeeRefreshing, setCommitteeRefreshing] = useState<boolean>(false);
+  const committeeEditingTargetRef = useRef<string | null>(null);
+
+  const syncCommitteeFromServer = async (silent = false) => {
+    const cid = activeWorkspaceClientId || 'client-utama';
+    if (!silent) setCommitteeRefreshing(true);
+    try {
+      const params = new URLSearchParams({ clientId: cid, tab: 'admin' });
+      if (committeeEditingTargetRef.current) {
+        params.set('editing', committeeEditingTargetRef.current);
+      }
+      const res = await fetch(`/api/committee/workspace?${params.toString()}`, {
+        cache: 'no-store',
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        hub?: WeddingSettings['committeeHub'];
+        presence?: CommitteePresenceInfo[];
+      };
+      if (res.ok && json.success) {
+        if (Array.isArray(json.presence)) setCommitteePresence(json.presence);
+        if (json.hub) {
+          setSettingsFormInternal((prev) => {
+            const localRev = prev.committeeHub?.revision || 0;
+            const serverRev = json.hub?.revision || 0;
+            if (!prev.committeeHub || serverRev >= localRev) {
+              return { ...prev, committeeHub: json.hub };
+            }
+            return prev;
+          });
+        }
+      }
+    } catch {
+      // ignore transient poll error
+    } finally {
+      if (!silent) setCommitteeRefreshing(false);
+    }
+  };
+
   useEffect(() => {
     const wsKey = activeWorkspaceClientId || 'client-utama';
     if (
@@ -3447,6 +3492,17 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     state.settings.committeeHub,
     effectiveCommitteeHub,
   ]);
+
+  // Live crew presence & cloud revision sync while Admin has Panitia tab open
+  useEffect(() => {
+    if (activeTab !== 'committee' || !settingsForm.committeeHub) return;
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void syncCommitteeFromServer(true);
+      }
+    }, 15_000);
+    return () => window.clearInterval(id);
+  }, [activeTab, activeWorkspaceClientId, Boolean(settingsForm.committeeHub)]);
 
   const isGlobalShareActive = useMemo(
     () => isWorkspaceGlobalShareEnabled(settingsForm),
@@ -11007,7 +11063,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         )}
 
         {/* =====================================================================
-            MODUL 4B: RUANG KOLABORASI PANITIA (RUNDOWN, SUSUNAN, DENAH, SKRIP MC & PIN)
+            MODUL 4B: RUANG KOLABORASI PANITIA (MULTI-PASS EO, ATOMIC ANTI-TIMPA & LIVE)
            ===================================================================== */}
         {activeTab === 'committee' && (
           <div className="w-full space-y-4">
@@ -11015,17 +11071,59 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               hub={effectiveCommitteeHub}
               eventLabel={buildCoupleOrEventLabel(settingsForm)}
               actorName={adminUser.nama || adminUser.username || 'Pemilik Acara'}
+              passLabel={adminUser.jabatan || (isPanitia ? 'Akun Panitia' : 'Pemilik Acara')}
               isOwnerAdmin={!isPanitia}
-              canEdit={true}
+              allowedScopes={ALL_COMMITTEE_SCOPES}
               canUpload={true}
               suppressInlineNotice={true}
+              onNotify={(msg) => showToast(msg)}
               settingsForTemplate={settingsForm}
               vendorContacts={committeeVendorContacts}
+              presence={committeePresence}
+              isRefreshing={committeeRefreshing}
               siteOrigin={
                 typeof window !== 'undefined' && window.location.origin
                   ? window.location.origin
                   : 'https://meplan.biz.id'
               }
+              onRefresh={() => syncCommitteeFromServer(false)}
+              onEditingTargetChange={(key) => {
+                committeeEditingTargetRef.current = key;
+              }}
+              onDispatchOp={async (op: CommitteeAtomicOp, toastMessage?: string) => {
+                const cid = activeWorkspaceClientId || 'client-utama';
+                const res = await fetch('/api/committee/workspace', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    clientId: cid,
+                    action: 'OP',
+                    op,
+                  }),
+                });
+                const json = (await res.json().catch(() => ({}))) as {
+                  success?: boolean;
+                  hub?: WeddingSettings['committeeHub'];
+                  presence?: CommitteePresenceInfo[];
+                  error?: string;
+                };
+                if (!res.ok || !json.success || !json.hub) {
+                  throw new Error(json.error || 'Gagal menyinkronkan perubahan Ruang Panitia.');
+                }
+                setSettingsFormInternal((prev) => ({
+                  ...prev,
+                  committeeHub: json.hub,
+                }));
+                if (Array.isArray(json.presence)) setCommitteePresence(json.presence);
+                appendAuditLog({
+                  actor: adminUser.nama || adminUser.username || 'Admin',
+                  module: 'RUANG_PANITIA',
+                  action: 'SIMPAN',
+                  status: 'SUCCESS',
+                  summary: toastMessage || `Aksi ${op.type} disinkronkan.`,
+                });
+                if (toastMessage) showToast(toastMessage);
+              }}
               onSaveHub={async (nextHub, toastMessage) => {
                 await commitImmediateSettings({
                   ...settingsForm,
@@ -11036,7 +11134,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   module: 'RUANG_PANITIA',
                   action: 'SIMPAN',
                   status: 'SUCCESS',
-                  summary: toastMessage || 'Pembaruan Ruang Panitia disimpan ke cloud.',
+                  summary: toastMessage || 'Pengaturan Ruang Panitia disimpan ke cloud.',
                 });
                 if (toastMessage) {
                   showToast(toastMessage);

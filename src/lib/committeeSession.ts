@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { AUTH_SECRET, isProduction } from '@/lib/env';
 import {
+  ALL_COMMITTEE_SCOPES,
   buildCoupleOrEventLabel,
   ensureCommitteeHubConfig,
   isValidCommitteeToken,
@@ -11,6 +12,7 @@ import { decryptCommitteePin } from '@/lib/committeeCrypto';
 import type {
   BudgetVendorItem,
   CommitteeHubConfig,
+  CommitteePermissionScope,
   WeddingDatabaseSchema,
   WeddingScheduleEvent,
   WeddingSettings,
@@ -25,6 +27,8 @@ export const COMMITTEE_SESSION_TTL_SECONDS = 60 * 60 * 24; // 24 hours
 export interface CommitteeSessionPayload {
   iss: 'meplan-committee';
   clientId: string;
+  passId: string; // 'master' or CommitteeAccessPass.id
+  passLabel: string;
   shareToken: string;
   actorName: string;
   pinDigest: string;
@@ -39,6 +43,14 @@ export interface CommitteeVendorContact {
   vendorContact: string;
 }
 
+export interface CommitteePresenceItem {
+  actorName: string;
+  passLabel: string;
+  activeTab: string;
+  editingTargetKey?: string; // e.g. 'script:<id>' or 'rundown:<id>'
+  lastSeenAt: number;
+}
+
 export interface ResolvedCommitteeWorkspace {
   clientId: string;
   eventLabel: string;
@@ -46,6 +58,16 @@ export interface ResolvedCommitteeWorkspace {
   hub: CommitteeHubConfig;
   vendorContacts: CommitteeVendorContact[];
   schedules: WeddingScheduleEvent[];
+  // Matched pass details (either Master Pass or a specific Crew/EO Access Pass)
+  passId: string;
+  passLabel: string;
+  passDivisionHint?: string;
+  isMasterPass: boolean;
+  passEnabled: boolean;
+  matchedShareToken: string;
+  matchedEncryptedPin: string;
+  allowedScopes: CommitteePermissionScope[];
+  canUpload: boolean;
 }
 
 function getSecret(): string {
@@ -74,6 +96,8 @@ export function computePinDigest(pinCode: string): string {
 
 export function createCommitteeSessionToken(params: {
   clientId: string;
+  passId: string;
+  passLabel: string;
   shareToken: string;
   actorName: string;
   pinCode: string;
@@ -81,6 +105,8 @@ export function createCommitteeSessionToken(params: {
   const payload: CommitteeSessionPayload = {
     iss: 'meplan-committee',
     clientId: params.clientId,
+    passId: params.passId || 'master',
+    passLabel: params.passLabel.trim().slice(0, 60) || 'Panitia',
     shareToken: params.shareToken,
     actorName: params.actorName.trim().slice(0, 60) || 'Panitia',
     pinDigest: computePinDigest(params.pinCode),
@@ -135,6 +161,8 @@ export function verifyCommitteeSessionToken(
     return {
       iss: 'meplan-committee',
       clientId: String(parsed.clientId),
+      passId: String(parsed.passId || 'master'),
+      passLabel: String(parsed.passLabel || 'Panitia').slice(0, 60),
       shareToken: String(parsed.shareToken),
       actorName: String(parsed.actorName || 'Panitia').slice(0, 60),
       pinDigest: String(parsed.pinDigest),
@@ -206,7 +234,8 @@ export function sanitizeCommitteeVendorContacts(
 }
 
 /**
- * Strips the raw PIN code before sending CommitteeHubConfig to a PIN-only panitia browser.
+ * Strips ALL PIN codes & other crew pass tokens before sending CommitteeHubConfig
+ * to a PIN-only panitia browser.
  */
 export function sanitizeHubForPanitia(
   hub: CommitteeHubConfig
@@ -217,11 +246,13 @@ export function sanitizeHubForPanitia(
       ...hub.access,
       pinCode: '',
     },
+    accessPasses: [],
   };
 }
 
 /**
- * Resolves the workspace owning a given committee shareToken across primary & multi-client workspaces.
+ * Resolves the workspace AND specific pass (Master Pass OR any Scoped EO/Crew Pass)
+ * owning a given 21-char Base62 committee shareToken across primary & multi-client workspaces.
  */
 export function findWorkspaceByCommitteeToken(
   state: WeddingDatabaseSchema,
@@ -255,13 +286,15 @@ export function findWorkspaceByCommitteeToken(
 
   for (const cand of candidates) {
     const rawHub = cand.settings.committeeHub;
-    if (!rawHub?.access?.shareToken) continue;
-    const targetToken = rawHub.access.shareToken.trim();
+    if (!rawHub?.access) continue;
+    const hub = ensureCommitteeHubConfig(rawHub, cand.settings);
+
+    // 1. Check Master Pass token
+    const masterToken = hub.access.shareToken.trim();
     if (
-      targetToken.length === cleanToken.length &&
-      timingSafeStringEqual(targetToken, cleanToken)
+      masterToken.length === cleanToken.length &&
+      timingSafeStringEqual(masterToken, cleanToken)
     ) {
-      const hub = ensureCommitteeHubConfig(rawHub, cand.settings);
       return {
         clientId: cand.clientId,
         eventLabel: buildCoupleOrEventLabel(cand.settings),
@@ -271,7 +304,44 @@ export function findWorkspaceByCommitteeToken(
         schedules: Array.isArray(cand.settings.scheduleEvents)
           ? cand.settings.scheduleEvents
           : [],
+        passId: 'master',
+        passLabel: 'Koordinator Utama (Master)',
+        isMasterPass: true,
+        passEnabled: hub.access.enabled !== false,
+        matchedShareToken: masterToken,
+        matchedEncryptedPin: hub.access.pinCode,
+        allowedScopes: hub.access.allowPanitiaEdit ? [...ALL_COMMITTEE_SCOPES] : [],
+        canUpload: hub.access.allowPanitiaUpload !== false,
       };
+    }
+
+    // 2. Check Scoped Team / EO Crew Passes
+    for (const pass of hub.accessPasses || []) {
+      const pToken = (pass.shareToken || '').trim();
+      if (
+        pToken.length === cleanToken.length &&
+        timingSafeStringEqual(pToken, cleanToken)
+      ) {
+        return {
+          clientId: cand.clientId,
+          eventLabel: buildCoupleOrEventLabel(cand.settings),
+          settings: cand.settings,
+          hub,
+          vendorContacts: sanitizeCommitteeVendorContacts(cand.budgetItems),
+          schedules: Array.isArray(cand.settings.scheduleEvents)
+            ? cand.settings.scheduleEvents
+            : [],
+          passId: pass.id,
+          passLabel: pass.label || 'Tim Panitia',
+          passDivisionHint: pass.divisionHint,
+          isMasterPass: false,
+          passEnabled: hub.access.enabled !== false && pass.enabled !== false,
+          matchedShareToken: pToken,
+          matchedEncryptedPin: pass.pinCode,
+          allowedScopes: Array.isArray(pass.scopes) ? pass.scopes : [],
+          canUpload: Boolean(pass.allowUpload),
+        };
+      }
     }
   }
 
@@ -279,18 +349,74 @@ export function findWorkspaceByCommitteeToken(
 }
 
 /**
- * Verifies that a committee session cookie still matches the live workspace token,
- * live PIN digest, and active enabled flag.
+ * Verifies that a committee session cookie still matches the live pass token,
+ * live encrypted PIN digest, and active enabled flag.
  */
 export function isCommitteeSessionValidForWorkspace(
   session: CommitteeSessionPayload | null,
   ws: ResolvedCommitteeWorkspace
 ): boolean {
-  if (!session || !ws.hub.access.enabled) return false;
+  if (!session || !ws.passEnabled) return false;
   if (session.clientId !== ws.clientId) return false;
-  if (!timingSafeStringEqual(session.shareToken, ws.hub.access.shareToken)) {
+  if (session.passId !== ws.passId) return false;
+  if (!timingSafeStringEqual(session.shareToken, ws.matchedShareToken)) {
     return false;
   }
-  const liveDigest = computePinDigest(ws.hub.access.pinCode);
+  const liveDigest = computePinDigest(ws.matchedEncryptedPin);
   return timingSafeStringEqual(session.pinDigest, liveDigest);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Active Multi-Crew Presence & Soft-Lock Heartbeat (45s TTL in-memory)       */
+/* -------------------------------------------------------------------------- */
+
+const PRESENCE_TTL_MS = 45_000;
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __mepCommitteePresence: Map<string, Map<string, CommitteePresenceItem>> | undefined;
+}
+
+function getPresenceStore(): Map<string, Map<string, CommitteePresenceItem>> {
+  if (!globalThis.__mepCommitteePresence) {
+    globalThis.__mepCommitteePresence = new Map();
+  }
+  return globalThis.__mepCommitteePresence;
+}
+
+export function touchCommitteePresence(
+  clientId: string,
+  entry: Omit<CommitteePresenceItem, 'lastSeenAt'>
+): CommitteePresenceItem[] {
+  const store = getPresenceStore();
+  let wsMap = store.get(clientId);
+  if (!wsMap) {
+    wsMap = new Map();
+    store.set(clientId, wsMap);
+  }
+  const key = `${entry.actorName.toLowerCase()}::${entry.passLabel.toLowerCase()}`;
+  const now = Date.now();
+  wsMap.set(key, {
+    actorName: entry.actorName.slice(0, 60),
+    passLabel: entry.passLabel.slice(0, 60),
+    activeTab: entry.activeTab.slice(0, 32),
+    editingTargetKey: entry.editingTargetKey?.slice(0, 96) || undefined,
+    lastSeenAt: now,
+  });
+  return getCommitteePresence(clientId);
+}
+
+export function getCommitteePresence(clientId: string): CommitteePresenceItem[] {
+  const wsMap = getPresenceStore().get(clientId);
+  if (!wsMap) return [];
+  const now = Date.now();
+  const active: CommitteePresenceItem[] = [];
+  wsMap.forEach((item, key) => {
+    if (now - item.lastSeenAt > PRESENCE_TTL_MS) {
+      wsMap.delete(key);
+    } else {
+      active.push(item);
+    }
+  });
+  return active.sort((a, b) => b.lastSeenAt - a.lastSeenAt);
 }

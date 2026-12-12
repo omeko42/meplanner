@@ -56,7 +56,7 @@ export async function POST(req: NextRequest) {
         const pinSession = readCommitteeSession(req);
         if (
           isCommitteeSessionValidForWorkspace(pinSession, ws) &&
-          ws.hub.access.allowPanitiaUpload
+          ws.canUpload
         ) {
           authorized = true;
           clientId = ws.clientId;

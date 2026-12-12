@@ -1,12 +1,105 @@
 import type {
+  CommitteeAccessPass,
   CommitteeDivision,
   CommitteeHubConfig,
+  CommitteePermissionScope,
   CommitteePronunciationItem,
   CommitteeRundownItem,
   CommitteeRundownSession,
   CommitteeScriptDoc,
   WeddingSettings,
 } from '@/types';
+
+export const ALL_COMMITTEE_SCOPES: CommitteePermissionScope[] = [
+  'rundown',
+  'divisions',
+  'venue',
+  'scripts',
+  'briefing',
+];
+
+export const COMMITTEE_SCOPE_LABELS: Record<CommitteePermissionScope, string> = {
+  rundown: 'Rundown & Perlengkapan',
+  divisions: 'Susunan Panitia',
+  venue: 'Denah & Foto Venue',
+  scripts: 'Naskah MC & Pelafalan',
+  briefing: 'Briefing & Notulen',
+};
+
+export interface CommitteePassPreset {
+  id: string;
+  label: string;
+  divisionHint: string;
+  description: string;
+  scopes: CommitteePermissionScope[];
+  allowUpload: boolean;
+}
+
+export const COMMITTEE_PASS_PRESETS: CommitteePassPreset[] = [
+  {
+    id: 'stage_acara',
+    label: 'Tim Acara & Stage Manager',
+    divisionHint: 'Seksi Acara',
+    description: 'Boleh atur Rundown, Mode Live Hari-H, Briefing & Notulen.',
+    scopes: ['rundown', 'briefing'],
+    allowUpload: false,
+  },
+  {
+    id: 'mc_musik',
+    label: 'MC & Operator Musik',
+    divisionHint: 'MC / Musik',
+    description: 'Khusus edit Naskah MC, aba-aba [CUE] & Tabel Cek Nama.',
+    scopes: ['scripts'],
+    allowUpload: false,
+  },
+  {
+    id: 'venue_dekor',
+    label: 'Tim Venue, Dekor & Perlengkapan',
+    divisionHint: 'Perlengkapan',
+    description: 'Khusus upload Denah/Foto, pasang Pin Lokasi & cek perlengkapan.',
+    scopes: ['venue', 'rundown'],
+    allowUpload: true,
+  },
+  {
+    id: 'koordinator_tim',
+    label: 'Koordinator Seksi / EO Lead',
+    divisionHint: 'Koordinator EO',
+    description: 'Akses penuh seluruh modul operasional & upload (tanpa ubah PIN/Pass).',
+    scopes: ['rundown', 'divisions', 'venue', 'scripts', 'briefing'],
+    allowUpload: true,
+  },
+  {
+    id: 'lapangan_readonly',
+    label: 'Kru Lapangan & LO (Baca + Komentar)',
+    divisionHint: 'Kru Lapangan',
+    description: 'Lihat Live Rundown, Denah, Kontak WA, tandai Sudah Baca & kirim masukan tanpa risiko mengubah data.',
+    scopes: [],
+    allowUpload: false,
+  },
+];
+
+export function createCommitteeAccessPass(input: {
+  label: string;
+  divisionHint?: string;
+  scopes: CommitteePermissionScope[];
+  allowUpload?: boolean;
+  pinCode?: string;
+}): CommitteeAccessPass {
+  const cleanPin = isValidCommitteePin(input.pinCode)
+    ? normalizeCommitteePin(input.pinCode)
+    : generateCommitteePin(6);
+  return {
+    id: makeCommitteeId('pass'),
+    label: input.label.trim() || 'Tim Panitia',
+    divisionHint: input.divisionHint?.trim() || '',
+    shareToken: generateCommitteeShareToken(21),
+    pinCode: cleanPin,
+    enabled: true,
+    scopes: Array.from(new Set(input.scopes)),
+    allowUpload: Boolean(input.allowUpload),
+    updatedAt: new Date().toISOString(),
+  };
+}
 
 const BASE62_ALPHABET =
   '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
@@ -776,6 +869,38 @@ export function ensureCommitteeHubConfig(
       ? normalizeCommitteePin(rawPin)
       : generateCommitteePin(6);
 
+  const normalizedPasses: CommitteeAccessPass[] = Array.isArray(raw.accessPasses)
+    ? raw.accessPasses
+        .filter((p) => p && typeof p === 'object')
+        .map((p) => {
+          const pToken = isValidCommitteeToken(p.shareToken)
+            ? p.shareToken.trim()
+            : generateCommitteeShareToken(21);
+          const pRawPin = String(p.pinCode || '').trim();
+          const pPin = pRawPin.startsWith(ENCRYPTED_PIN_PREFIX)
+            ? pRawPin
+            : isValidCommitteePin(pRawPin)
+              ? normalizeCommitteePin(pRawPin)
+              : generateCommitteePin(6);
+          const validScopes = Array.isArray(p.scopes)
+            ? p.scopes.filter((s): s is CommitteePermissionScope =>
+                ALL_COMMITTEE_SCOPES.includes(s as CommitteePermissionScope)
+              )
+            : [];
+          return {
+            id: p.id || makeCommitteeId('pass'),
+            label: String(p.label || 'Tim Panitia').trim().slice(0, 60),
+            divisionHint: p.divisionHint ? String(p.divisionHint).trim().slice(0, 40) : '',
+            shareToken: pToken,
+            pinCode: pPin,
+            enabled: p.enabled !== false,
+            scopes: Array.from(new Set(validScopes)),
+            allowUpload: Boolean(p.allowUpload),
+            updatedAt: p.updatedAt,
+          };
+        })
+    : [];
+
   return {
     access: {
       enabled: raw.access.enabled !== false,
@@ -785,6 +910,7 @@ export function ensureCommitteeHubConfig(
       allowPanitiaUpload: raw.access.allowPanitiaUpload !== false,
       updatedAt: raw.access.updatedAt || raw.updatedAt,
     },
+    accessPasses: normalizedPasses,
     rundowns: Array.isArray(raw.rundowns) ? raw.rundowns : [],
     divisions: Array.isArray(raw.divisions) ? raw.divisions : [],
     venueAssets: Array.isArray(raw.venueAssets) ? raw.venueAssets : [],
@@ -793,29 +919,50 @@ export function ensureCommitteeHubConfig(
     announcements: Array.isArray(raw.announcements) ? raw.announcements : [],
     meetingNotes: Array.isArray(raw.meetingNotes) ? raw.meetingNotes : [],
     comments: Array.isArray(raw.comments) ? raw.comments : [],
+    activityLog: Array.isArray(raw.activityLog) ? raw.activityLog.slice(0, 40) : [],
+    revision: typeof raw.revision === 'number' && Number.isFinite(raw.revision) ? raw.revision : 1,
     updatedAt: raw.updatedAt,
     updatedBy: raw.updatedBy,
   };
 }
 
 /**
- * Formats a WhatsApp-ready committee invite message with short link + PIN.
+ * Formats a WhatsApp-ready committee invite message with encrypted link + PIN
+ * (supports both Master Lead Pass and Scoped Team/EO Crew Passes).
  */
 export function buildCommitteeWaShareMessage(params: {
   eventLabel: string;
   shareUrl: string;
   pinCode: string;
   allowPanitiaEdit: boolean;
+  passLabel?: string;
+  scopes?: CommitteePermissionScope[];
 }): string {
-  const modeNote = params.allowPanitiaEdit
-    ? 'Tinggal masukkan nama & PIN untuk ikut menyusun rundown, susunan panitia, upload denah venue, dan review skrip MC bareng.'
-    : 'Tinggal masukkan nama & PIN untuk melihat rundown terbaru, susunan panitia, denah venue, dan memberi komentar/masukan.';
+  const teamLine = params.passLabel
+    ? `Pass Khusus: *${params.passLabel}*\n`
+    : '';
+  let modeNote: string;
+  if (params.scopes && params.scopes.length > 0) {
+    const scopeNames = params.scopes
+      .map((s) => COMMITTEE_SCOPE_LABELS[s] || s)
+      .join(', ');
+    modeNote = `Wewenang edit tim ini: *${scopeNames}* (modul lain aman dari salah ubah, tetap bisa dilihat live & dikomentari).`;
+  } else if (params.scopes && params.scopes.length === 0) {
+    modeNote =
+      'Akses *Live Monitoring + Komentar*: lihat rundown real-time, denah lokasi, kontak WA tim, tandai sudah baca & kirim masukan.';
+  } else if (params.allowPanitiaEdit) {
+    modeNote =
+      'Tinggal klik link, ketik nama & PIN untuk berkolaborasi menyusun rundown, panitia, denah venue, dan skrip MC secara aman (anti saling timpa).';
+  } else {
+    modeNote =
+      'Tinggal klik link, ketik nama & PIN untuk memantau rundown terbaru, denah venue, dan memberi masukan.';
+  }
   return (
     `Halo Tim Panitia *${params.eventLabel}* 🙏\n\n` +
-    `Ruang Koordinasi Panitia di MEPlan sudah siap dipakai bersama:\n` +
-    `🔗 Link Ruang Panitia:\n${params.shareUrl}\n` +
+    `${teamLine}` +
+    `🔗 Link Ruang Panitia (Terenkripsi):\n${params.shareUrl}\n` +
     `🔑 PIN Akses: *${params.pinCode}*\n\n` +
     `${modeNote}\n` +
-    `Terima kasih banyak atas bantuannya! ✨`
+    `Terima kasih banyak atas kerja samanya! ✨`
   );
 }

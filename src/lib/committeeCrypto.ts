@@ -85,20 +85,44 @@ export function decryptCommitteePin(storedPin?: string | null): string {
 function transformHubPin(
   hub: CommitteeHubConfig | undefined,
   mode: 'ENCRYPT' | 'DECRYPT' | 'STRIP',
-  fallbackExistingPin?: string
+  fallbackExistingHub?: CommitteeHubConfig
 ): CommitteeHubConfig | undefined {
   if (!hub || !hub.access) return hub;
   const currentPin = hub.access.pinCode;
+  const fallbackMasterPin = fallbackExistingHub?.access?.pinCode;
 
   let nextPin = currentPin || '';
   if (mode === 'STRIP') {
     nextPin = '';
   } else if (mode === 'ENCRYPT') {
-    const effective = (currentPin || '').trim() || (fallbackExistingPin || '').trim();
+    const effective = (currentPin || '').trim() || (fallbackMasterPin || '').trim();
     nextPin = effective ? encryptCommitteePin(effective) : '';
   } else if (mode === 'DECRYPT') {
     nextPin = currentPin ? decryptCommitteePin(currentPin) : '';
   }
+
+  const existingPassMap = new Map(
+    (fallbackExistingHub?.accessPasses || []).map((p) => [p.id, p.pinCode])
+  );
+  const nextPasses = Array.isArray(hub.accessPasses)
+    ? hub.accessPasses.map((p) => {
+        const curPassPin = p.pinCode || '';
+        const fbPassPin = existingPassMap.get(p.id) || '';
+        let outPassPin = curPassPin;
+        if (mode === 'STRIP') {
+          outPassPin = '';
+        } else if (mode === 'ENCRYPT') {
+          const eff = curPassPin.trim() || fbPassPin.trim();
+          outPassPin = eff ? encryptCommitteePin(eff) : '';
+        } else if (mode === 'DECRYPT') {
+          outPassPin = curPassPin ? decryptCommitteePin(curPassPin) : '';
+        }
+        return {
+          ...p,
+          pinCode: outPassPin,
+        };
+      })
+    : undefined;
 
   return {
     ...hub,
@@ -106,6 +130,7 @@ function transformHubPin(
       ...hub.access,
       pinCode: nextPin,
     },
+    ...(nextPasses !== undefined ? { accessPasses: nextPasses } : {}),
   };
 }
 
@@ -120,7 +145,7 @@ function transformSettingsCommitteePins(
     nextSettings.committeeHub = transformHubPin(
       nextSettings.committeeHub,
       mode,
-      existingSettings?.committeeHub?.access?.pinCode
+      existingSettings?.committeeHub
     );
   }
 
@@ -129,9 +154,6 @@ function transformSettingsCommitteePins(
     for (const [cid, ws] of Object.entries(nextSettings.clientWorkspaces)) {
       if (!ws) continue;
       if (ws.settings?.committeeHub) {
-        const existingWsPin =
-          existingSettings?.clientWorkspaces?.[cid]?.settings?.committeeHub?.access
-            ?.pinCode;
         nextWsMap[cid] = {
           ...ws,
           settings: {
@@ -139,7 +161,7 @@ function transformSettingsCommitteePins(
             committeeHub: transformHubPin(
               ws.settings.committeeHub,
               mode,
-              existingWsPin
+              existingSettings?.clientWorkspaces?.[cid]?.settings?.committeeHub
             ),
           },
         };

@@ -874,6 +874,33 @@ export type CommitteeCommentTarget =
   | 'VENUE'
   | 'DIVISION'
   | 'GENERAL';
+export type CommitteePermissionScope =
+  | 'rundown'
+  | 'divisions'
+  | 'venue'
+  | 'scripts'
+  | 'briefing';
+
+export interface CommitteeAccessPass {
+  id: string;
+  label: string; // e.g. "Tim Acara & Stage", "MC & Musik", "Tim Venue"
+  divisionHint?: string;
+  shareToken: string; // Strict 21-char Base62 CSPRNG
+  pinCode: string; // AES-256-GCM encrypted at rest (enc:v1:...)
+  enabled: boolean;
+  scopes: CommitteePermissionScope[]; // Editable modules; [] = read-only + comment + ack
+  allowUpload: boolean;
+  updatedAt?: string;
+}
+
+export interface CommitteeActivityEntry {
+  id: string;
+  actor: string;
+  roleBadge?: string;
+  module: CommitteePermissionScope | 'discussion' | 'access';
+  summary: string;
+  createdAt: string;
+}
 
 export interface CommitteeAccessConfig {
   enabled: boolean;
@@ -1005,6 +1032,7 @@ export interface CommitteeComment {
 
 export interface CommitteeHubConfig {
   access: CommitteeAccessConfig;
+  accessPasses?: CommitteeAccessPass[]; // Additional scoped EO/crew passes (each with own 21-char key + AES-256 PIN + module scopes)
   rundowns: CommitteeRundownSession[];
   divisions: CommitteeDivision[];
   venueAssets: CommitteeVenueAsset[];
@@ -1013,6 +1041,8 @@ export interface CommitteeHubConfig {
   announcements: CommitteeAnnouncement[];
   meetingNotes: CommitteeMeetingNote[];
   comments: CommitteeComment[];
+  activityLog?: CommitteeActivityEntry[];
+  revision?: number;
   updatedAt?: string;
   updatedBy?: string;
 }
