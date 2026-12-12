@@ -5,20 +5,28 @@ import Link from 'next/link';
 import {
   AlertCircle,
   ArrowRight,
+  Calendar,
   Eye,
   EyeOff,
   KeyRound,
   Loader2,
   LogOut,
+  MapPin,
   ShieldCheck,
+  Sparkles,
   User,
-  Users,
+  UserPlus,
+  Zap,
 } from 'lucide-react';
 import {
   CommitteeHubPanel,
   CommitteePresenceInfo,
   CommitteeVendorContactItem,
 } from '@/components/committee/CommitteeHubPanel';
+import { CommitteeBrandShell } from '@/components/committee/CommitteeBrandShell';
+import { WeddingRingsIcon } from '@/components/WeddingRingsIcon';
+import TurnstileWidget from '@/components/TurnstileWidget';
+import { TURNSTILE_PUBLIC_SITE_KEY } from '@/lib/turnstileClient';
 import { COMMITTEE_SCOPE_LABELS } from '@/lib/committeeHub';
 import { applyAtomicCommitteeOp, CommitteeAtomicOp } from '@/lib/committeeOps';
 import type {
@@ -57,11 +65,17 @@ export const CommitteePortalClient: React.FC<CommitteePortalClientProps> = ({
   const [pinInput, setPinInput] = useState<string>('');
   const [showPin, setShowPin] = useState<boolean>(false);
   const [actorNameInput, setActorNameInput] = useState<string>('');
+  const [turnstileToken, setTurnstileToken] = useState<string>('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState<number>(0);
 
   const [isCheckingMeta, setIsCheckingMeta] = useState<boolean>(Boolean(initialToken.trim()));
   const [metaFound, setMetaFound] = useState<boolean>(true);
   const [metaEnabled, setMetaEnabled] = useState<boolean>(true);
+  const [metaRequirePin, setMetaRequirePin] = useState<boolean>(true);
   const [eventLabel, setEventLabel] = useState<string>('');
+  const [eventDateLabel, setEventDateLabel] = useState<string>('');
+  const [eventVenue, setEventVenue] = useState<string>('');
+  const [metaTeamJoinToken, setMetaTeamJoinToken] = useState<string>('');
   const [metaPassLabel, setMetaPassLabel] = useState<string>('');
   const [metaDivisionHint, setMetaDivisionHint] = useState<string>('');
   const [metaAllowedScopes, setMetaAllowedScopes] = useState<CommitteePermissionScope[]>([]);
@@ -114,7 +128,7 @@ export const CommitteePortalClient: React.FC<CommitteePortalClientProps> = ({
       if (!res.ok || !data.success || !data.hub) {
         if (res.status === 401) {
           setWorkspace(null);
-          setAuthError(data.error || 'Sesi berakhir. Silakan masukkan PIN kembali.');
+          setAuthError(data.error || 'Sesi berakhir. Silakan verifikasi ulang.');
         }
         return false;
       }
@@ -159,7 +173,11 @@ export const CommitteePortalClient: React.FC<CommitteePortalClientProps> = ({
         const data = (await res.json().catch(() => ({}))) as {
           found?: boolean;
           enabled?: boolean;
+          requirePin?: boolean;
           eventLabel?: string;
+          eventDateLabel?: string;
+          eventVenue?: string;
+          teamJoinInviteToken?: string;
           passLabel?: string;
           passDivisionHint?: string;
           allowedScopes?: CommitteePermissionScope[];
@@ -168,7 +186,11 @@ export const CommitteePortalClient: React.FC<CommitteePortalClientProps> = ({
         if (cancelled) return;
         setMetaFound(Boolean(data.found));
         setMetaEnabled(Boolean(data.enabled));
+        setMetaRequirePin(data.requirePin !== false);
         if (data.eventLabel) setEventLabel(data.eventLabel);
+        if (data.eventDateLabel) setEventDateLabel(data.eventDateLabel);
+        if (data.eventVenue) setEventVenue(data.eventVenue);
+        if (data.teamJoinInviteToken) setMetaTeamJoinToken(data.teamJoinInviteToken);
         if (data.passLabel) setMetaPassLabel(data.passLabel);
         if (data.passDivisionHint) setMetaDivisionHint(data.passDivisionHint);
         if (Array.isArray(data.allowedScopes)) setMetaAllowedScopes(data.allowedScopes);
@@ -206,7 +228,7 @@ export const CommitteePortalClient: React.FC<CommitteePortalClientProps> = ({
         });
         if (res.status === 401) {
           setWorkspace(null);
-          setAuthError('Sesi berakhir atau PIN telah diperbarui oleh pemilik acara.');
+          setAuthError('Sesi berakhir atau akses telah diperbarui oleh pemilik acara.');
           return;
         }
         const json = (await res.json().catch(() => ({}))) as {
@@ -245,8 +267,12 @@ export const CommitteePortalClient: React.FC<CommitteePortalClientProps> = ({
       setAuthError('Buka langsung melalui link terenkripsi Ruang Panitia dari WhatsApp.');
       return;
     }
-    if (!rawPin || rawPin.length < 4) {
+    if (metaRequirePin && (!rawPin || rawPin.length < 4)) {
       setAuthError('Masukkan PIN Panitia (minimal 4 karakter).');
+      return;
+    }
+    if (TURNSTILE_PUBLIC_SITE_KEY && !turnstileToken) {
+      setAuthError('Selesaikan verifikasi keamanan Cloudflare terlebih dahulu.');
       return;
     }
 
@@ -264,8 +290,9 @@ export const CommitteePortalClient: React.FC<CommitteePortalClientProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           token: rawTok,
-          pin: rawPin,
-          actorName: rawActor || metaDivisionHint || 'Panitia',
+          ...(metaRequirePin ? { pin: rawPin } : {}),
+          actorName: rawActor || metaDivisionHint || metaPassLabel || 'Panitia',
+          turnstileToken,
         }),
       });
       const json = (await res.json().catch(() => ({}))) as {
@@ -275,9 +302,12 @@ export const CommitteePortalClient: React.FC<CommitteePortalClientProps> = ({
       };
       if (!res.ok || !json.success || !json.token) {
         setAuthError(json.error || 'Tautan atau PIN salah.');
+        setTurnstileToken('');
+        setTurnstileResetKey((k) => k + 1);
         return;
       }
       setPinInput('');
+      setTurnstileToken('');
       await loadWorkspace(json.token);
     } catch {
       setAuthError('Koneksi bermasalah. Silakan coba lagi.');
@@ -294,13 +324,14 @@ export const CommitteePortalClient: React.FC<CommitteePortalClientProps> = ({
     }
     setWorkspace(null);
     setPinInput('');
+    setTurnstileToken('');
+    setTurnstileResetKey((k) => k + 1);
   };
 
   // Atomic per-item mutation dispatcher (ZERO crew overwrite!)
   const handleDispatchOp = async (op: CommitteeAtomicOp) => {
     if (!activeToken || !workspace) return;
 
-    // Optimistic local preview using exact same reducer
     const optimistic = applyAtomicCommitteeOp(workspace.hub, op, {
       actorName: workspace.actorName,
       roleBadge: workspace.passLabel,
@@ -334,9 +365,8 @@ export const CommitteePortalClient: React.FC<CommitteePortalClientProps> = ({
       if (!res.ok || !json.success) {
         if (res.status === 401) {
           setWorkspace(null);
-          setAuthError(json.error || 'Sesi berakhir. Silakan masukkan PIN kembali.');
+          setAuthError(json.error || 'Sesi berakhir. Silakan masuk kembali.');
         } else {
-          // Revert to authoritative cloud state
           await loadWorkspace(activeToken, true);
         }
         throw new Error(json.error || 'Gagal menyimpan perubahan.');
@@ -384,13 +414,14 @@ export const CommitteePortalClient: React.FC<CommitteePortalClientProps> = ({
   // --- AUTHENTICATED PORTAL VIEW ---
   if (workspace) {
     return (
-      <div className="min-h-screen bg-[#FAF6EE]/60 text-[#1C1610]">
+      <div className="min-h-screen flex flex-col bg-[#FAF6EE]/60 text-[#1C1610]">
         <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#D4AF37]/30 px-3.5 sm:px-5 py-2.5">
           <div className="max-w-5xl mx-auto flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#C5A059] to-[#8B6914] text-white font-serif font-extrabold text-sm flex items-center justify-center shrink-0 shadow-xs">
-                M
-              </div>
+              <WeddingRingsIcon
+                className="w-8 h-8 shrink-0 rounded-xl shadow-xs"
+                withSquircleBg
+              />
               <div className="min-w-0">
                 <div className="text-xs font-extrabold text-[#1C1610] truncate">
                   MEPlan • {workspace.passLabel}
@@ -426,7 +457,7 @@ export const CommitteePortalClient: React.FC<CommitteePortalClientProps> = ({
           </div>
         </header>
 
-        <main className="max-w-5xl mx-auto px-3 sm:px-5 py-4">
+        <main className="flex-1 w-full max-w-5xl mx-auto px-3 sm:px-5 py-4">
           <CommitteeHubPanel
             hub={workspace.hub}
             eventLabel={workspace.eventLabel}
@@ -462,146 +493,247 @@ export const CommitteePortalClient: React.FC<CommitteePortalClientProps> = ({
     );
   }
 
-  // --- PIN GATE / UNLOCK SCREEN ---
+  // --- BRANDED ACCESS GATE / DIRECT ENTRY SCREEN ---
   return (
-    <div className="min-h-screen bg-gradient-to-b from-[#FAF6EE] via-white to-[#F5EBD6]/70 flex items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-3xl bg-white border border-[#D4AF37]/40 shadow-[0_20px_60px_rgba(140,108,44,0.12)] p-6 sm:p-8 space-y-5">
-        <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#C5A059] to-[#8B6914] text-white flex items-center justify-center mx-auto shadow-md">
-            <Users className="w-6 h-6" />
+    <CommitteeBrandShell
+      subtitle={
+        eventLabel ? `Ruang Panitia • ${eventLabel}` : 'Ruang Kolaborasi Panitia'
+      }
+    >
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left: Rich Event & MEPlan Brand Info Card */}
+        <div className="lg:col-span-5 space-y-4">
+          <div className="rounded-3xl bg-stone-950 text-white p-6 shadow-xl border border-[#D4AF37]/40 space-y-4 relative overflow-hidden">
+            <div className="absolute -right-10 -top-10 w-36 h-36 rounded-full bg-[#D4AF37]/15 blur-2xl pointer-events-none" />
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/35 text-[#E8C77B] text-[10px] font-extrabold uppercase tracking-wider">
+              <Sparkles className="w-3 h-3" />
+              <span>MEPlan Official Event Portal</span>
+            </div>
+
+            <div className="space-y-1.5">
+              <p className="text-[11px] uppercase tracking-[0.2em] text-stone-400 font-bold">
+                Ruang Kolaborasi Panitia
+              </p>
+              <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#FAF6EE] leading-snug">
+                {eventLabel || 'Acara Resmi MEPlan'}
+              </h1>
+            </div>
+
+            {(eventDateLabel || eventVenue) && (
+              <div className="space-y-1.5 pt-1 text-xs text-stone-300">
+                {eventDateLabel && (
+                  <p className="flex items-center gap-2">
+                    <Calendar className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                    <span>{eventDateLabel}</span>
+                  </p>
+                )}
+                {eventVenue && (
+                  <p className="flex items-center gap-2">
+                    <MapPin className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                    <span>{eventVenue}</span>
+                  </p>
+                )}
+              </div>
+            )}
+
+            {metaPassLabel && metaFound && metaEnabled && (
+              <div className="pt-3 border-t border-white/10 space-y-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#F3D77D] text-[11px] font-extrabold">
+                    Pass: {metaPassLabel}
+                  </span>
+                  {!metaRequirePin && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-extrabold">
+                      <Zap className="w-3 h-3" />
+                      Buka Langsung Tanpa PIN
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-stone-300 leading-relaxed">
+                  {metaAllowedScopes.length > 0
+                    ? `Wewenang edit aktif: ${metaAllowedScopes
+                        .map((s) => COMMITTEE_SCOPE_LABELS[s])
+                        .join(', ')}.`
+                    : 'Mode Baca Live Hari-H + Diskusi & Komentar.'}
+                </p>
+              </div>
+            )}
           </div>
-          <div className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#8B6914]">
-            MEPlan • Ruang Kolaborasi Panitia
-          </div>
-          <h1 className="font-serif text-2xl font-bold text-[#1C1610]">
-            {eventLabel ? `Panitia ${eventLabel}` : 'Masuk Ruang Panitia'}
-          </h1>
-          {metaPassLabel && metaFound && metaEnabled && (
-            <div className="pt-1 flex flex-col items-center gap-1">
-              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#FAF3E3] border border-[#D4AF37]/45 text-[#8B6914] text-xs font-extrabold">
-                Pass: {metaPassLabel}
-              </span>
-              <span className="text-[11px] text-stone-500">
-                {metaAllowedScopes.length > 0
-                  ? `Wewenang edit: ${metaAllowedScopes
-                      .map((s) => COMMITTEE_SCOPE_LABELS[s])
-                      .join(', ')}`
-                  : 'Mode Baca Live Hari-H + Diskusi & Komentar'}
-              </span>
+
+          {metaTeamJoinToken && (
+            <div className="rounded-2xl bg-white/95 border border-[#D4AF37]/40 p-4 space-y-2 shadow-2xs">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-[#1C1610]">
+                <UserPlus className="w-4 h-4 text-[#8B6914]" />
+                <span>Butuh Akun Login Dashboard (Tamu / QR / Menu Lain)?</span>
+              </div>
+              <p className="text-[11px] text-stone-600 leading-relaxed">
+                Anda bisa mengajukan akun panitia pribadi — setelah disetujui pemilik acara, menu sesuai tugas Anda langsung terbuka.
+              </p>
+              <Link
+                href={`/panitia/daftar/${encodeURIComponent(metaTeamJoinToken)}`}
+                className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#8B6914] hover:underline"
+              >
+                <span>Daftar Akun Tim Acara Ini &rarr;</span>
+              </Link>
             </div>
           )}
         </div>
 
-        {isCheckingMeta ? (
-          <div className="py-8 flex flex-col items-center justify-center gap-2 text-stone-500 text-xs">
-            <Loader2 className="w-6 h-6 animate-spin text-[#C5A059]" />
-            <span>Memeriksa tautan terenkripsi...</span>
-          </div>
-        ) : !initialToken || !metaFound || !metaEnabled ? (
-          <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-center space-y-2">
-            <AlertCircle className="w-6 h-6 text-rose-500 mx-auto" />
-            <div className="text-sm font-extrabold text-rose-900">
-              {!metaFound || !initialToken
-                ? 'Link Ruang Panitia Tidak Ditemukan'
-                : 'Akses Pass Panitia Sedang Dinonaktifkan'}
+        {/* Right: Unlock / Direct Entry Form Card */}
+        <div className="lg:col-span-7">
+          <div className="rounded-3xl bg-white border border-[#D4AF37]/40 shadow-[0_20px_60px_rgba(140,108,44,0.12)] p-6 sm:p-8 space-y-5">
+            <div className="space-y-1">
+              <div className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#8B6914]">
+                {metaRequirePin ? 'Verifikasi Akses Tim' : 'Akses Cepat Link WhatsApp'}
+              </div>
+              <h2 className="font-serif text-xl sm:text-2xl font-bold text-[#1C1610]">
+                {metaRequirePin
+                  ? 'Masuk ke Ruang Panitia'
+                  : 'Lanjut Buka Ruang Panitia'}
+              </h2>
+              <p className="text-xs text-stone-500">
+                {metaRequirePin
+                  ? 'Cukup ketik nama & PIN 1× — sesi tersimpan otomatis 7 hari di perangkat ini.'
+                  : 'Pemilik acara mengaktifkan mode Buka Langsung Tanpa PIN untuk tautan ini.'}
+              </p>
             </div>
-            <p className="text-xs text-rose-700 leading-relaxed">
-              Minta pemilik acara / koordinator membagikan link terenkripsi &amp; PIN terbaru lewat WhatsApp.
-            </p>
-            <div className="pt-2">
+
+            {isCheckingMeta ? (
+              <div className="py-10 flex flex-col items-center justify-center gap-2 text-stone-500 text-xs">
+                <Loader2 className="w-6 h-6 animate-spin text-[#C5A059]" />
+                <span>Memeriksa tautan terenkripsi...</span>
+              </div>
+            ) : !initialToken || !metaFound || !metaEnabled ? (
+              <div className="rounded-2xl bg-rose-50 border border-rose-200 p-5 text-center space-y-2.5">
+                <AlertCircle className="w-6 h-6 text-rose-500 mx-auto" />
+                <div className="text-sm font-extrabold text-rose-900">
+                  {!metaFound || !initialToken
+                    ? 'Link Ruang Panitia Tidak Ditemukan'
+                    : 'Akses Pass Panitia Sedang Dinonaktifkan'}
+                </div>
+                <p className="text-xs text-rose-700 leading-relaxed">
+                  Minta pemilik acara / koordinator membagikan link terenkripsi terbaru lewat WhatsApp.
+                </p>
+                <div className="pt-2">
+                  <Link
+                    href="/login"
+                    className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-white border border-rose-200 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                  >
+                    Login Akun Tim Terdaftar
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleUnlockSubmit} className="space-y-4">
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-stone-700">
+                    Nama Anda (tampil di log &amp; saat koordinasi)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={actorNameInput}
+                    onChange={(e) => setActorNameInput(e.target.value)}
+                    placeholder={
+                      metaDivisionHint
+                        ? `Contoh: Mbak Anik — ${metaDivisionHint}`
+                        : 'Contoh: Mbak Anik — Seksi Acara'
+                    }
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 focus:border-[#C5A059] focus:outline-none text-sm"
+                  />
+                </div>
+
+                {metaRequirePin && (
+                  <div className="space-y-1">
+                    <label className="block text-xs font-bold text-stone-700">
+                      PIN Akses Tim
+                    </label>
+                    <div className="relative">
+                      <KeyRound className="w-4 h-4 text-[#C5A059] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type={showPin ? 'text' : 'password'}
+                        inputMode="text"
+                        autoComplete="one-time-code"
+                        required
+                        maxLength={8}
+                        value={pinInput}
+                        onChange={(e) => setPinInput(e.target.value.replace(/\s+/g, ''))}
+                        placeholder="Ketik 4–8 digit PIN"
+                        className="w-full pl-10 pr-10 py-3 rounded-xl border border-stone-200 focus:border-[#C5A059] focus:outline-none text-base font-mono font-extrabold tracking-[0.22em] placeholder:tracking-normal placeholder:font-sans placeholder:font-normal placeholder:text-sm text-[#1C1610]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPin((v) => !v)}
+                        aria-label={showPin ? 'Sembunyikan PIN' : 'Tampilkan PIN'}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700 cursor-pointer"
+                      >
+                        {showPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {TURNSTILE_PUBLIC_SITE_KEY && (
+                  <div className="pt-1">
+                    <TurnstileWidget
+                      siteKey={TURNSTILE_PUBLIC_SITE_KEY}
+                      action="committee_pin"
+                      onToken={setTurnstileToken}
+                      onError={(msg) => setAuthError(msg)}
+                      resetKey={turnstileResetKey}
+                    />
+                  </div>
+                )}
+
+                {authError && (
+                  <div className="px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{authError}</span>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={
+                    isSubmittingPin ||
+                    (Boolean(TURNSTILE_PUBLIC_SITE_KEY) && !turnstileToken)
+                  }
+                  className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#C5A059] to-[#A8833D] hover:opacity-95 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer disabled:opacity-60"
+                >
+                  {isSubmittingPin ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Membuka Ruang Panitia...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>
+                        {metaRequirePin
+                          ? 'Masuk Ruang Panitia'
+                          : 'Masuk Langsung ke Ruang Panitia'}
+                      </span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
+              </form>
+            )}
+
+            <div className="pt-3 border-t border-stone-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <div className="inline-flex items-center gap-1.5 text-[11px] text-stone-500">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>Terenkripsi AES-256 • Anggaran &amp; amplop tersembunyi</span>
+              </div>
               <Link
                 href="/login"
-                className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-white border border-rose-200 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                className="font-bold text-[#8B6914] hover:underline whitespace-nowrap"
               >
-                Login Akun Terdaftar
+                Login Akun Terdaftar &rarr;
               </Link>
             </div>
           </div>
-        ) : (
-          <form onSubmit={handleUnlockSubmit} className="space-y-3.5">
-            <div className="space-y-1">
-              <label className="block text-xs font-bold text-stone-700">
-                Nama Anda (tampil di log &amp; saat edit)
-              </label>
-              <input
-                type="text"
-                required
-                value={actorNameInput}
-                onChange={(e) => setActorNameInput(e.target.value)}
-                placeholder={
-                  metaDivisionHint
-                    ? `Contoh: Budi — ${metaDivisionHint}`
-                    : 'Contoh: Budi — Seksi Acara'
-                }
-                className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 focus:border-[#C5A059] focus:outline-none text-sm"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="block text-xs font-bold text-stone-700">
-                PIN Akses Tim
-              </label>
-              <div className="relative">
-                <KeyRound className="w-4 h-4 text-[#C5A059] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type={showPin ? 'text' : 'password'}
-                  inputMode="text"
-                  autoComplete="one-time-code"
-                  required
-                  maxLength={8}
-                  value={pinInput}
-                  onChange={(e) => setPinInput(e.target.value.replace(/\s+/g, ''))}
-                  placeholder="Ketik 4–8 digit PIN"
-                  className="w-full pl-10 pr-10 py-3 rounded-xl border border-stone-200 focus:border-[#C5A059] focus:outline-none text-base font-mono font-extrabold tracking-[0.22em] placeholder:tracking-normal placeholder:font-sans placeholder:font-normal placeholder:text-sm text-[#1C1610]"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPin((v) => !v)}
-                  aria-label={showPin ? 'Sembunyikan PIN' : 'Tampilkan PIN'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700 cursor-pointer"
-                >
-                  {showPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-
-            {authError && (
-              <div className="px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{authError}</span>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={isSubmittingPin}
-              className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#C5A059] to-[#A8833D] hover:opacity-95 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer disabled:opacity-60"
-            >
-              {isSubmittingPin ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Memverifikasi PIN...</span>
-                </>
-              ) : (
-                <>
-                  <span>Masuk Ruang Panitia</span>
-                  <ArrowRight className="w-4 h-4" />
-                </>
-              )}
-            </button>
-          </form>
-        )}
-
-        <div className="pt-3 border-t border-stone-100 flex flex-col items-center gap-2 text-center">
-          <div className="inline-flex items-center justify-center gap-1.5 text-[11px] text-stone-500">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            <span>PIN terenkripsi AES-256 • Anggaran &amp; amplop tersembunyi</span>
-          </div>
-          <Link href="/login" className="text-xs font-bold text-[#8B6914] hover:underline">
-            Punya akun Admin / Panitia terdaftar? Login di sini →
-          </Link>
         </div>
       </div>
-    </div>
+    </CommitteeBrandShell>
   );
 };

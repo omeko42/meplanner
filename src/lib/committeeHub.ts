@@ -7,6 +7,7 @@ import type {
   CommitteeRundownItem,
   CommitteeRundownSession,
   CommitteeScriptDoc,
+  TeamJoinConfig,
   WeddingSettings,
 } from '@/types';
 
@@ -894,6 +895,7 @@ export function ensureCommitteeHubConfig(
             shareToken: pToken,
             pinCode: pPin,
             enabled: p.enabled !== false,
+            requirePin: p.requirePin !== false,
             scopes: Array.from(new Set(validScopes)),
             allowUpload: Boolean(p.allowUpload),
             updatedAt: p.updatedAt,
@@ -906,6 +908,7 @@ export function ensureCommitteeHubConfig(
       enabled: raw.access.enabled !== false,
       shareToken,
       pinCode,
+      requirePin: raw.access.requirePin !== false,
       allowPanitiaEdit: raw.access.allowPanitiaEdit !== false,
       allowPanitiaUpload: raw.access.allowPanitiaUpload !== false,
       updatedAt: raw.access.updatedAt || raw.updatedAt,
@@ -926,8 +929,41 @@ export function ensureCommitteeHubConfig(
   };
 }
 
+export function ensureTeamJoinConfig(
+  raw?: Partial<TeamJoinConfig> | null
+): TeamJoinConfig {
+  const inviteToken = isValidCommitteeToken(raw?.inviteToken)
+    ? String(raw?.inviteToken).trim()
+    : generateCommitteeShareToken(21);
+  return {
+    enabled: raw?.enabled !== false,
+    inviteToken,
+    welcomeNote: raw?.welcomeNote
+      ? String(raw.welcomeNote).trim().slice(0, 320)
+      : '',
+    updatedAt: raw?.updatedAt,
+  };
+}
+
+export function buildTeamJoinWaShareMessage(params: {
+  eventLabel: string;
+  joinUrl: string;
+  welcomeNote?: string;
+}): string {
+  const noteLine = params.welcomeNote
+    ? `\n📝 Catatan: ${params.welcomeNote}\n`
+    : '';
+  return (
+    `Halo Rekan Panitia *${params.eventLabel}* 🙏\n\n` +
+    `Silakan daftarkan akun panitia Anda masing-masing lewat link resmi MEPlan di bawah ini:\n` +
+    `🔗 ${params.joinUrl}\n` +
+    `${noteLine}\n` +
+    `Isi Nama, Seksi/Tugas Anda, Username & PIN pribadi (atau tautkan email Google). Setelah mendaftar, kami akan langsung menyetujui dan membuka menu sesuai tugas Anda. Terima kasih! ✨`
+  );
+}
+
 /**
- * Formats a WhatsApp-ready committee invite message with encrypted link + PIN
+ * Formats a WhatsApp-ready committee invite message with encrypted link + optional PIN
  * (supports both Master Lead Pass and Scoped Team/EO Crew Passes).
  */
 export function buildCommitteeWaShareMessage(params: {
@@ -937,10 +973,15 @@ export function buildCommitteeWaShareMessage(params: {
   allowPanitiaEdit: boolean;
   passLabel?: string;
   scopes?: CommitteePermissionScope[];
+  requirePin?: boolean;
 }): string {
+  const requirePin = params.requirePin !== false;
   const teamLine = params.passLabel
     ? `Pass Khusus: *${params.passLabel}*\n`
     : '';
+  const pinLine = requirePin
+    ? `🔑 PIN Akses: *${params.pinCode}*\n\n`
+    : `⚡ *Buka Langsung Tanpa PIN* (cukup klik link di atas & isi nama Anda — tersimpan otomatis 7 hari).\n\n`;
   let modeNote: string;
   if (params.scopes && params.scopes.length > 0) {
     const scopeNames = params.scopes
@@ -951,17 +992,19 @@ export function buildCommitteeWaShareMessage(params: {
     modeNote =
       'Akses *Live Monitoring + Komentar*: lihat rundown real-time, denah lokasi, kontak WA tim, tandai sudah baca & kirim masukan.';
   } else if (params.allowPanitiaEdit) {
-    modeNote =
-      'Tinggal klik link, ketik nama & PIN untuk berkolaborasi menyusun rundown, panitia, denah venue, dan skrip MC secara aman (anti saling timpa).';
+    modeNote = requirePin
+      ? 'Tinggal klik link, ketik nama & PIN 1× saja untuk berkolaborasi menyusun rundown, panitia, denah venue, dan skrip MC secara aman (anti saling timpa).'
+      : 'Tinggal klik link di atas untuk langsung berkolaborasi menyusun rundown, panitia, denah venue, dan skrip MC secara aman (anti saling timpa).';
   } else {
-    modeNote =
-      'Tinggal klik link, ketik nama & PIN untuk memantau rundown terbaru, denah venue, dan memberi masukan.';
+    modeNote = requirePin
+      ? 'Tinggal klik link, ketik nama & PIN 1× saja untuk memantau rundown terbaru, denah venue, dan memberi masukan.'
+      : 'Tinggal klik link di atas untuk langsung memantau rundown terbaru, denah venue, dan memberi masukan.';
   }
   return (
     `Halo Tim Panitia *${params.eventLabel}* 🙏\n\n` +
     `${teamLine}` +
     `🔗 Link Ruang Panitia (Terenkripsi):\n${params.shareUrl}\n` +
-    `🔑 PIN Akses: *${params.pinCode}*\n\n` +
+    `${pinLine}` +
     `${modeNote}\n` +
     `Terima kasih banyak atas kerja samanya! ✨`
   );

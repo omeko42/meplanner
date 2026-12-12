@@ -35,6 +35,10 @@ import {
   sanitizeAdminUserPermissions,
 } from '@/lib/adminPermissions';
 import {
+  ensureTeamJoinConfig,
+  generateCommitteeShareToken,
+} from '@/lib/committeeHub';
+import {
   ensureDefaultTenant,
   findWorkspaceSlugForUser,
 } from '@/lib/tenantResolver';
@@ -1113,6 +1117,284 @@ export async function PUT(request: NextRequest) {
         success: true,
         updatedCount,
         message: `Matriks hak akses untuk ${updatedCount} akun tim berhasil disimpan!`,
+        data: fullState,
+      });
+    }
+
+    // 1C. Atur Link Pendaftaran Panitia Global (Aktifkan / Matikan / Reset Link 21-Kar / Pesan Sambutan)
+    if (action === 'UPDATE_TEAM_JOIN_CONFIG') {
+      if (!canManageWorkspaceTeam(sessionUser)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              'Akses ditolak (403 Forbidden). Akun Anda tidak memiliki izin mengatur link pendaftaran panitia.',
+          },
+          { status: 403 }
+        );
+      }
+      const callerClientId = (sessionUser.clientId || 'client-utama').trim();
+      const requestedClientId = String(body.clientId || callerClientId).trim();
+      if (
+        sessionUser.role !== 'SUPERADMIN' &&
+        requestedClientId !== callerClientId
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              'Akses ditolak (403 Forbidden). Anda hanya dapat mengatur link di ruang kerja klien Anda sendiri.',
+          },
+          { status: 403 }
+        );
+      }
+      const targetCid =
+        sessionUser.role === 'SUPERADMIN' ? requestedClientId : callerClientId;
+      const currentState = serverStore.getFullState(false, false);
+      const existingRaw =
+        targetCid === 'client-utama'
+          ? currentState.settings.teamJoinConfig
+          : currentState.settings.clientWorkspaces?.[targetCid]?.settings
+              ?.teamJoinConfig;
+      const baseCfg = ensureTeamJoinConfig(existingRaw);
+      const nextCfg = serverStore.updateTeamJoinConfigForWorkspace(targetCid, {
+        enabled:
+          typeof body.enabled === 'boolean' ? body.enabled : baseCfg.enabled,
+        inviteToken: body.rotateToken
+          ? generateCommitteeShareToken(21)
+          : baseCfg.inviteToken,
+        welcomeNote:
+          body.welcomeNote !== undefined
+            ? String(body.welcomeNote || '').trim().slice(0, 320)
+            : baseCfg.welcomeNote,
+      });
+      if (!nextCfg) {
+        return NextResponse.json(
+          { success: false, error: 'Ruang kerja klien tidak ditemukan.' },
+          { status: 404 }
+        );
+      }
+      await serverStore.persistStateToSupabaseDirect();
+      const fullState = serverStore.getFullState(
+        !callerPerms.finance,
+        !callerPerms.workspaceAdmin
+      );
+      return NextResponse.json({
+        success: true,
+        teamJoinConfig: nextCfg,
+        message: body.rotateToken
+          ? 'Link pendaftaran panitia global berhasil direset dengan kode terenkripsi baru.'
+          : nextCfg.enabled
+            ? 'Link pendaftaran panitia global aktif.'
+            : 'Link pendaftaran panitia global dinonaktifkan.',
+        data: fullState,
+      });
+    }
+
+    // 1D. Setujui (ACC) Pendaftar Panitia Global + Terapkan Centang Menu Custom
+    if (action === 'APPROVE_TEAM_JOIN') {
+      if (!canManageWorkspaceTeam(sessionUser)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              'Akses ditolak (403 Forbidden). Akun Anda tidak memiliki izin menyetujui pendaftar panitia.',
+          },
+          { status: 403 }
+        );
+      }
+      const requestId = String(body.requestId || '').trim();
+      const callerClientId = (sessionUser.clientId || 'client-utama').trim();
+      const requestedClientId = String(body.clientId || callerClientId).trim();
+      if (
+        sessionUser.role !== 'SUPERADMIN' &&
+        requestedClientId !== callerClientId
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              'Akses ditolak (403 Forbidden). Anda hanya dapat menyetujui pendaftar di ruang kerja klien Anda sendiri.',
+          },
+          { status: 403 }
+        );
+      }
+      const targetCid =
+        sessionUser.role === 'SUPERADMIN' ? requestedClientId : callerClientId;
+      if (!requestId) {
+        return NextResponse.json(
+          { success: false, error: 'ID permintaan pendaftaran wajib disertakan.' },
+          { status: 400 }
+        );
+      }
+
+      const pendingList = serverStore.getPendingTeamJoinRequests(targetCid);
+      const pending = pendingList.find((r) => r.id === requestId);
+      if (!pending) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Permintaan pendaftaran tidak ditemukan atau sudah diproses.',
+          },
+          { status: 404 }
+        );
+      }
+
+      const sanitizedPermissions = sanitizeAdminUserPermissions(body.permissions);
+      if (!isPrivilegedDefaultOrSuperUser(sessionUser)) {
+        if (sanitizedPermissions.finance && !callerPerms.finance) {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                'Akses ditolak (403 Forbidden). Anda tidak dapat mencentang menu Anggaran karena akun Anda sendiri tidak memegangnya.',
+            },
+            { status: 403 }
+          );
+        }
+        if (
+          (sanitizedPermissions.settingsContent && !callerPerms.settingsContent) ||
+          (sanitizedPermissions.settingsTheme && !callerPerms.settingsTheme) ||
+          (sanitizedPermissions.settingsSchedule && !callerPerms.settingsSchedule) ||
+          (sanitizedPermissions.settingsDatabase && !callerPerms.settingsDatabase)
+        ) {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                'Akses ditolak (403 Forbidden). Anda tidak dapat memberikan akses sub-menu Pengaturan yang tidak Anda miliki.',
+            },
+            { status: 403 }
+          );
+        }
+      }
+
+      const dbAdmins = serverStore.getAdminUsers();
+      const cleanUsername = String(body.username || pending.username)
+        .trim()
+        .toLowerCase();
+      if (
+        dbAdmins.some((u) => u.username.trim().toLowerCase() === cleanUsername)
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Username "@${cleanUsername}" sudah digunakan oleh akun lain.`,
+          },
+          { status: 400 }
+        );
+      }
+
+      // Retrieve scrypt password hash from server-only vault (or local pending record)
+      const vaultHash = await serverStore.fetchVaultCredentialByUserId(pending.id);
+      const effectiveHash =
+        vaultHash ||
+        pending.passwordHash ||
+        (body.password && String(body.password).trim().length >= 4
+          ? hashPassword(String(body.password).trim())
+          : undefined);
+
+      const approvedJabatan =
+        String(body.jabatan || pending.requestedRole || 'Panitia Acara').trim() ||
+        'Panitia Acara';
+      const approvedNama = String(body.nama || pending.nama).trim() || pending.nama;
+      const approvedEmail =
+        body.email !== undefined
+          ? String(body.email).trim().toLowerCase()
+          : pending.email;
+
+      const panitiaUser = serverStore.upsertPanitiaUser({
+        id: pending.id,
+        username: cleanUsername,
+        nama: approvedNama,
+        ...(approvedEmail ? { email: approvedEmail } : {}),
+        jabatan: approvedJabatan,
+        clientId: targetCid,
+        clientName: String(
+          body.clientName || sessionUser.clientName || 'Klien Utama • Agung & Selo'
+        ).trim(),
+        permissions: sanitizedPermissions,
+        ...(effectiveHash ? { passwordHash: effectiveHash } : {}),
+      });
+
+      if (panitiaUser.passwordHash) {
+        await serverStore.persistUserCredentialToVault(panitiaUser);
+      }
+      serverStore.removePendingTeamJoinRequest(targetCid, pending.id);
+      await serverStore.persistStateToSupabaseDirect();
+
+      const fullState = serverStore.getFullState(
+        !callerPerms.finance,
+        !callerPerms.workspaceAdmin
+      );
+      return NextResponse.json({
+        success: true,
+        message: `Akun "${panitiaUser.nama}" (@${panitiaUser.username}) disetujui dan langsung aktif!`,
+        panitiaUser: {
+          id: panitiaUser.id,
+          username: panitiaUser.username,
+          nama: panitiaUser.nama,
+          email: panitiaUser.email,
+          role: panitiaUser.role,
+          jabatan: panitiaUser.jabatan,
+          clientId: panitiaUser.clientId,
+          clientName: panitiaUser.clientName,
+          permissions: panitiaUser.permissions,
+          isDefaultUser: false,
+        },
+        applicantPhone: pending.phone || '',
+        data: fullState,
+      });
+    }
+
+    // 1E. Tolak / Hapus Permintaan Gabung Panitia Global
+    if (action === 'REJECT_TEAM_JOIN') {
+      if (!canManageWorkspaceTeam(sessionUser)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              'Akses ditolak (403 Forbidden). Akun Anda tidak memiliki izin menolak pendaftaran panitia.',
+          },
+          { status: 403 }
+        );
+      }
+      const requestId = String(body.requestId || '').trim();
+      const callerClientId = (sessionUser.clientId || 'client-utama').trim();
+      const requestedClientId = String(body.clientId || callerClientId).trim();
+      if (
+        sessionUser.role !== 'SUPERADMIN' &&
+        requestedClientId !== callerClientId
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              'Akses ditolak (403 Forbidden). Anda hanya dapat mengelola antrean klien Anda sendiri.',
+          },
+          { status: 403 }
+        );
+      }
+      const targetCid =
+        sessionUser.role === 'SUPERADMIN' ? requestedClientId : callerClientId;
+      const removed = serverStore.removePendingTeamJoinRequest(
+        targetCid,
+        requestId
+      );
+      if (!removed) {
+        return NextResponse.json(
+          { success: false, error: 'Permintaan tidak ditemukan.' },
+          { status: 404 }
+        );
+      }
+      await serverStore.persistStateToSupabaseDirect();
+      const fullState = serverStore.getFullState(
+        !callerPerms.finance,
+        !callerPerms.workspaceAdmin
+      );
+      return NextResponse.json({
+        success: true,
+        message: `Permintaan dari "${removed.nama}" ditolak dan dihapus dari antrean.`,
         data: fullState,
       });
     }

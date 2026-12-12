@@ -912,6 +912,31 @@ export function mergeFullDatabaseMultiDevice(
       }
     }
 
+    // Merge teamJoinConfig by latest updatedAt so activating/rotating Global Join link is never clobbered
+    if (nextSettings.teamJoinConfig || cs.teamJoinConfig) {
+      const localJoin = nextSettings.teamJoinConfig;
+      const cloudJoin = cs.teamJoinConfig;
+      if (!localJoin && cloudJoin) {
+        nextSettings.teamJoinConfig = cloudJoin;
+      } else if (localJoin && cloudJoin) {
+        const localTs = Date.parse(localJoin.updatedAt || '') || 0;
+        const cloudTs = Date.parse(cloudJoin.updatedAt || '') || 0;
+        if (cloudTs > localTs) {
+          nextSettings.teamJoinConfig = cloudJoin;
+        }
+      }
+    }
+
+    // Preserve pendingTeamRequests from cloud when local browser has not explicitly replaced them
+    if (
+      Array.isArray(cs.pendingTeamRequests) &&
+      cs.pendingTeamRequests.length > 0 &&
+      (!Array.isArray(nextSettings.pendingTeamRequests) ||
+        nextSettings.pendingTeamRequests.length === 0)
+    ) {
+      nextSettings.pendingTeamRequests = cs.pendingTeamRequests;
+    }
+
     // Merge clientGroups by id
     if (
       Array.isArray(nextSettings.clientGroups) ||

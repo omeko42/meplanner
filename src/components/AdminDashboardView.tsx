@@ -92,7 +92,9 @@ import {
   ALL_COMMITTEE_SCOPES,
   COMMITTEE_SCOPE_LABELS,
   buildCoupleOrEventLabel,
+  buildTeamJoinWaShareMessage,
   ensureCommitteeHubConfig,
+  ensureTeamJoinConfig,
   generateCommitteePin,
 } from '@/lib/committeeHub';
 import {
@@ -184,6 +186,7 @@ import {
   AdminUserPermissions,
   CommitteePermissionScope,
   GuestAccessLevel,
+  PendingTeamJoinRequest,
 } from '@/types';
 import {
   MEPLANNER_THEME_PRESETS,
@@ -3206,6 +3209,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [teamViewMode, setTeamViewMode] = useState<'list' | 'matrix'>('list');
   const [matrixDrafts, setMatrixDrafts] = useState<Record<string, AdminUserPermissions>>({});
   const [isSavingMatrix, setIsSavingMatrix] = useState(false);
+  const [approvingJoinRequest, setApprovingJoinRequest] =
+    useState<PendingTeamJoinRequest | null>(null);
+  const [isUpdatingJoinConfig, setIsUpdatingJoinConfig] = useState(false);
+  const [recentApprovedWaInfo, setRecentApprovedWaInfo] = useState<{
+    nama: string;
+    username: string;
+    phone?: string;
+    role: string;
+  } | null>(null);
 
   const openSettingsPopup = (
     modalType: NonNullable<typeof activeSettingsModal>
@@ -6523,28 +6535,50 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     }
     setIsSavingPanitia(true);
     try {
+      const targetClientId = isSuperadmin
+        ? panitiaClientId || 'client-utama'
+        : userClientId;
       const targetGroup = effectiveClientGroups.find(
-        (g) => g.id === panitiaClientId
+        (g) => g.id === targetClientId
       );
+      const isApproving = Boolean(approvingJoinRequest);
       const res = await fetch('/api/auth', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'UPSERT_PANITIA',
-          actorUser: adminUser,
-          id: panitiaEditId,
-          username: panitiaUsername,
-          nama: panitiaNama,
-          email: panitiaEmail.trim(),
-          jabatan: panitiaJabatan,
-          password: panitiaPassword,
-          permissions: panitiaPermissions,
-          clientId: isSuperadmin ? panitiaClientId || 'client-utama' : userClientId,
-          clientName:
-            targetGroup?.clientName ||
-            adminUser.clientName ||
-            'Client Utama • Eko & Selo',
-        }),
+        body: JSON.stringify(
+          isApproving && approvingJoinRequest
+            ? {
+                action: 'APPROVE_TEAM_JOIN',
+                requestId: approvingJoinRequest.id,
+                username: panitiaUsername,
+                nama: panitiaNama,
+                email: panitiaEmail.trim(),
+                jabatan: panitiaJabatan,
+                ...(panitiaPassword.trim() ? { password: panitiaPassword.trim() } : {}),
+                permissions: panitiaPermissions,
+                clientId: targetClientId,
+                clientName:
+                  targetGroup?.clientName ||
+                  adminUser.clientName ||
+                  'Klien Utama • Agung & Selo',
+              }
+            : {
+                action: 'UPSERT_PANITIA',
+                actorUser: adminUser,
+                id: panitiaEditId,
+                username: panitiaUsername,
+                nama: panitiaNama,
+                email: panitiaEmail.trim(),
+                jabatan: panitiaJabatan,
+                password: panitiaPassword,
+                permissions: panitiaPermissions,
+                clientId: targetClientId,
+                clientName:
+                  targetGroup?.clientName ||
+                  adminUser.clientName ||
+                  'Client Utama • Eko & Selo',
+              }
+        ),
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
@@ -6553,15 +6587,20 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           module: 'AKUN_PANITIA',
           action: 'ERROR',
           status: 'ERROR',
-          summary: `Gagal menyimpan akun Panitia (@${panitiaUsername})`,
+          summary: `Gagal menyimpan akun Tim (@${panitiaUsername})`,
           detail: json.error || `HTTP ${res.status}`,
         });
-        showToast(json.error || 'Gagal menyimpan akun Panitia.');
+        showToast(json.error || 'Gagal menyimpan akun Tim.');
         return;
       }
       const isEdit = Boolean(panitiaEditId);
       const savedUsername = panitiaUsername;
+      const savedNama = panitiaNama;
+      const savedRole = panitiaJabatan;
+      const approvedPhone =
+        json.applicantPhone || approvingJoinRequest?.phone || '';
       setPanitiaEditId(undefined);
+      setApprovingJoinRequest(null);
       setPanitiaUsername('');
       setPanitiaNama('');
       setPanitiaEmail('');
@@ -6569,17 +6608,27 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       setPanitiaPassword('');
       setPanitiaPermissions({ ...EMPTY_CUSTOM_PERMISSIONS });
       setActiveSettingsModal(null);
+      if (isApproving) {
+        setRecentApprovedWaInfo({
+          nama: savedNama,
+          username: savedUsername,
+          phone: approvedPhone,
+          role: savedRole,
+        });
+      }
       if (onSyncStateAndUser && json.data) {
         onSyncStateAndUser(json.data);
       }
       appendAuditLog({
         actor: adminUser.username,
         module: 'AKUN_PANITIA',
-        action: isEdit ? 'EDIT' : 'TAMBAH',
+        action: isApproving ? 'TAMBAH' : isEdit ? 'EDIT' : 'TAMBAH',
         status: 'SUCCESS',
-        summary: `${isEdit ? 'Memperbarui' : 'Menambahkan'} akun Panitia (@${savedUsername})`,
+        summary: isApproving
+          ? `Menyetujui pendaftaran panitia "${savedNama}" (@${savedUsername})`
+          : `${isEdit ? 'Memperbarui' : 'Menambahkan'} akun Tim (@${savedUsername})`,
       });
-      showToast(json.message || '✓ Tersimpan: Akun Panitia berhasil disimpan!');
+      showToast(json.message || '✓ Tersimpan: Akun Tim berhasil disimpan!');
     } catch (err) {
       appendAuditLog({
         actor: adminUser.username,
@@ -6630,6 +6679,75 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     } finally {
       setIsSavingMatrix(false);
     }
+  };
+
+  const handleUpdateTeamJoinConfig = async (
+    clientId: string,
+    opts: { enabled?: boolean; rotateToken?: boolean; welcomeNote?: string }
+  ) => {
+    setIsUpdatingJoinConfig(true);
+    try {
+      const res = await fetch('/api/auth', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'UPDATE_TEAM_JOIN_CONFIG',
+          clientId,
+          ...opts,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        showToast(json.error || 'Gagal memperbarui link pendaftaran panitia.');
+        return null;
+      }
+      if (onSyncStateAndUser && json.data) {
+        onSyncStateAndUser(json.data);
+      }
+      showToast(json.message || '✓ Link pendaftaran panitia diperbarui.');
+      return json.teamJoinConfig as { enabled: boolean; inviteToken: string; welcomeNote?: string };
+    } catch {
+      showToast('Gagal menghubungi server.');
+      return null;
+    } finally {
+      setIsUpdatingJoinConfig(false);
+    }
+  };
+
+  const handleRejectTeamJoinRequest = (
+    clientId: string,
+    req: PendingTeamJoinRequest
+  ) => {
+    requestConfirm({
+      title: 'Tolak Permintaan Panitia?',
+      message: `Permintaan gabung dari "${req.nama}" (@${req.username} — ${req.requestedRole}) akan ditolak dan dihapus dari antrean.`,
+      confirmLabel: 'Ya, Tolak',
+      variant: 'danger',
+      onConfirm: async () => {
+        try {
+          const res = await fetch('/api/auth', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'REJECT_TEAM_JOIN',
+              clientId,
+              requestId: req.id,
+            }),
+          });
+          const json = await res.json();
+          if (!res.ok || !json.success) {
+            showToast(json.error || 'Gagal menolak permintaan.');
+            return;
+          }
+          if (onSyncStateAndUser && json.data) {
+            onSyncStateAndUser(json.data);
+          }
+          showToast(json.message || 'Permintaan ditolak.');
+        } catch {
+          showToast('Gagal menghubungi server.');
+        }
+      },
+    });
   };
 
   const handleDeletePanitiaAccount = (id: string, username: string) => {
@@ -19444,6 +19562,26 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     effectiveClientGroups.find(
                       (cg) => cg.id === activeClientScopeId
                     ) || effectiveClientGroups[0];
+                  const activeWorkspaceSettings =
+                    activeClientScopeId === 'client-utama'
+                      ? state.settings
+                      : state.settings.clientWorkspaces?.[activeClientScopeId]?.settings ||
+                        state.settings;
+                  const savedTeamJoinCfg = activeWorkspaceSettings.teamJoinConfig;
+                  const activeTeamJoinCfg = ensureTeamJoinConfig(savedTeamJoinCfg);
+                  const activePendingJoinRequests = (
+                    Array.isArray(activeWorkspaceSettings.pendingTeamRequests)
+                      ? activeWorkspaceSettings.pendingTeamRequests
+                      : []
+                  ).filter((r) => r.status === 'PENDING');
+                  const siteOriginNow =
+                    typeof window !== 'undefined' && window.location.origin
+                      ? window.location.origin
+                      : 'https://meplan.biz.id';
+                  const activeJoinUrl = `${siteOriginNow.replace(/\/+$/, '')}/panitia/daftar/${activeTeamJoinCfg.inviteToken}`;
+                  const activeEventLabel = buildCoupleOrEventLabel(
+                    activeWorkspaceSettings
+                  );
                   const effectiveKeamananTab = isPanitia
                     ? 'panitia'
                     : keamananSubTab;
@@ -19522,6 +19660,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             <span className="truncate">
                               Tim, Panitia &amp; Admin IT ({activeWorkspacePanitiaUsers.length})
                             </span>
+                            {activePendingJoinRequests.length > 0 && (
+                              <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold shrink-0">
+                                +{activePendingJoinRequests.length} ACC
+                              </span>
+                            )}
                           </button>
                         </div>
                       )}
@@ -19613,6 +19756,249 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       {/* SUB-TAB 2: AKUN TIM & CENTANG MENU CUSTOM (ACTIVE WORKSPACE ONLY) */}
                       {effectiveKeamananTab === 'panitia' && (
                         <div className="space-y-4">
+                          {/* KARTU LINK PENDAFTARAN PANITIA GLOBAL (SELF-REGISTER + ACC ADMIN) */}
+                          <div className="rounded-2xl bg-gradient-to-br from-[#FAF3E3]/80 via-[#FFFDF9] to-white border border-[#D4AF37]/45 p-4 space-y-3">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="space-y-0.5 min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="text-xs sm:text-sm font-extrabold text-[#1C1610] inline-flex items-center gap-1.5">
+                                    <UserPlus className="w-4 h-4 text-[#8B6914]" />
+                                    Link Pendaftaran Panitia Global (Self-Register + ACC)
+                                  </span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                                      savedTeamJoinCfg
+                                        ? activeTeamJoinCfg.enabled
+                                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                          : 'bg-stone-100 text-stone-500 border-stone-200'
+                                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                                    }`}
+                                  >
+                                    {savedTeamJoinCfg
+                                      ? activeTeamJoinCfg.enabled
+                                        ? 'Aktif • Siap Dishare ke Grup WA'
+                                        : 'Nonaktif'
+                                      : 'Belum Diaktifkan'}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-stone-600 leading-relaxed">
+                                  Kirim 1 link ini ke grup WA panitia — tiap anggota bisa mendaftarkan diri sendiri (isi nama, seksi tugas, username &amp; PIN). Akun <strong>tidak langsung aktif</strong> sebelum Anda ACC dan centang menunya di bawah.
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={isUpdatingJoinConfig}
+                                onClick={() =>
+                                  void handleUpdateTeamJoinConfig(activeClientScopeId, {
+                                    enabled: savedTeamJoinCfg
+                                      ? !activeTeamJoinCfg.enabled
+                                      : true,
+                                  })
+                                }
+                                className={`px-3 py-1.5 rounded-full text-[11px] font-bold border transition-colors shrink-0 cursor-pointer disabled:opacity-50 ${
+                                  savedTeamJoinCfg && activeTeamJoinCfg.enabled
+                                    ? 'bg-white hover:bg-rose-50 border-stone-300 hover:border-rose-300 text-stone-700 hover:text-rose-700'
+                                    : 'bg-stone-900 hover:bg-stone-800 border-stone-900 text-[#FAF6EE]'
+                                }`}
+                              >
+                                {savedTeamJoinCfg && activeTeamJoinCfg.enabled
+                                  ? 'Tutup Sementara'
+                                  : 'Aktifkan Link Daftar'}
+                              </button>
+                            </div>
+
+                            {savedTeamJoinCfg && (
+                              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                                <input
+                                  type="text"
+                                  readOnly
+                                  value={activeJoinUrl}
+                                  className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white border border-stone-200 font-mono text-[11px] text-stone-800"
+                                />
+                                <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      try {
+                                        await navigator.clipboard.writeText(activeJoinUrl);
+                                        showToast('✓ Link Pendaftaran Panitia Global disalin!');
+                                      } catch {
+                                        showToast('Gagal menyalin otomatis.');
+                                      }
+                                    }}
+                                    className="px-3 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Copy className="w-3.5 h-3.5" />
+                                    <span>Salin Link</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      const msg = buildTeamJoinWaShareMessage({
+                                        eventLabel: activeEventLabel,
+                                        joinUrl: activeJoinUrl,
+                                        welcomeNote: activeTeamJoinCfg.welcomeNote,
+                                      });
+                                      try {
+                                        await navigator.clipboard.writeText(msg);
+                                        showToast('✓ Pesan WA Pendaftaran Panitia disalin — tinggal paste di Grup WA!');
+                                      } catch {
+                                        window.open(
+                                          `https://wa.me/?text=${encodeURIComponent(msg)}`,
+                                          '_blank',
+                                          'noopener,noreferrer'
+                                        );
+                                      }
+                                    }}
+                                    className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Send className="w-3.5 h-3.5" />
+                                    <span>Share Grup WA</span>
+                                  </button>
+                                  <a
+                                    href={activeJoinUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="px-3 py-2 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 text-stone-700 text-[11px] font-bold inline-flex items-center gap-1"
+                                  >
+                                    <ExternalLink className="w-3.5 h-3.5" />
+                                    <span>Buka</span>
+                                  </a>
+                                  <button
+                                    type="button"
+                                    disabled={isUpdatingJoinConfig}
+                                    onClick={() =>
+                                      void handleUpdateTeamJoinConfig(
+                                        activeClientScopeId,
+                                        { rotateToken: true, enabled: true }
+                                      )
+                                    }
+                                    title="Buat kode link acak baru (link lama langsung hangus)"
+                                    className="px-2.5 py-2 rounded-xl bg-white hover:bg-rose-50 border border-stone-200 hover:border-rose-300 text-stone-600 hover:text-rose-700 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                  >
+                                    <RefreshCw className="w-3.5 h-3.5" />
+                                    <span>Reset</span>
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* BANNER KONFIRMASI WA SETELAH ACC */}
+                          {recentApprovedWaInfo && (
+                            <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-900">
+                              <div className="min-w-0">
+                                <p className="font-extrabold">
+                                  ✓ Akun {recentApprovedWaInfo.nama} (@{recentApprovedWaInfo.username}) sudah aktif!
+                                </p>
+                                <p className="text-[11px] text-emerald-800">
+                                  Kirim info ke WhatsApp supaya dia tahu akunnya sudah disetujui dan bisa langsung login.
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <a
+                                  href={buildWaHref(
+                                    recentApprovedWaInfo.phone || '',
+                                    `Halo ${recentApprovedWaInfo.nama} 🙏\n\nAkun panitia Anda (${recentApprovedWaInfo.role}) untuk acara *${activeEventLabel}* sudah disetujui!\n\nSilakan login di:\n🔗 ${siteOriginNow.replace(/\/+$/, '')}/login\n\nUsername: *@${recentApprovedWaInfo.username}*\nPassword/PIN: gunakan PIN/sandi yang tadi Anda buat (atau klik Masuk dengan Google jika sudah menautkan Gmail). Terima kasih! ✨`
+                                  )}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]"
+                                >
+                                  <Send className="w-3 h-3" />
+                                  <span>Kirim Info ACC via WA</span>
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={() => setRecentApprovedWaInfo(null)}
+                                  className="p-1 rounded-full hover:bg-emerald-100 text-emerald-700 cursor-pointer"
+                                  aria-label="Tutup"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* ANTREAN PENDAFTAR MENUNGGU PERSETUJUAN ADMIN */}
+                          {activePendingJoinRequests.length > 0 && (
+                            <div className="rounded-2xl bg-amber-50/75 border border-amber-300/80 overflow-hidden">
+                              <div className="px-4 py-2.5 bg-amber-100/70 border-b border-amber-200 flex items-center justify-between gap-2">
+                                <span className="text-xs font-extrabold text-amber-950 inline-flex items-center gap-1.5">
+                                  <Clock className="w-4 h-4 text-amber-700" />
+                                  Menunggu Persetujuan Anda ({activePendingJoinRequests.length} Pendaftar)
+                                </span>
+                                <span className="text-[10px] font-bold text-amber-800">
+                                  Centang menu dulu sebelum mengaktifkan
+                                </span>
+                              </div>
+                              <div className="divide-y divide-amber-200/70 bg-white/90 px-4">
+                                {activePendingJoinRequests.map((req) => (
+                                  <div
+                                    key={req.id}
+                                    className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                                  >
+                                    <div className="min-w-0 space-y-0.5">
+                                      <p className="font-bold text-stone-900">
+                                        {req.nama}{' '}
+                                        <span className="font-mono text-xs text-stone-500 font-normal">
+                                          (@{req.username})
+                                        </span>
+                                      </p>
+                                      <p className="text-[11px] font-semibold text-[#8B6914]">
+                                        Peran diajukan: {req.requestedRole}
+                                      </p>
+                                      <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-stone-500">
+                                        {req.phone && <span>WA: {req.phone}</span>}
+                                        {req.email && <span>Google: {req.email}</span>}
+                                        {req.note && (
+                                          <span className="italic text-stone-600">
+                                            &ldquo;{req.note}&rdquo;
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setApprovingJoinRequest(req);
+                                          setPanitiaEditId(undefined);
+                                          setPanitiaUsername(req.username);
+                                          setPanitiaNama(req.nama);
+                                          setPanitiaEmail(req.email || '');
+                                          setPanitiaJabatan(req.requestedRole);
+                                          setPanitiaClientId(activeClientScopeId);
+                                          setPanitiaPassword('');
+                                          setPanitiaPermissions({
+                                            ...EMPTY_CUSTOM_PERMISSIONS,
+                                          });
+                                          setActiveSettingsModal('panitia_user');
+                                        }}
+                                        className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-1 cursor-pointer shadow-2xs"
+                                      >
+                                        <Check className="w-3.5 h-3.5" />
+                                        <span>Centang Menu &amp; Setujui</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleRejectTeamJoinRequest(
+                                            activeClientScopeId,
+                                            req
+                                          )
+                                        }
+                                        className="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 font-bold text-xs cursor-pointer"
+                                      >
+                                        Tolak
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
                           <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-stone-100">
                             <span className="text-xs text-stone-500 inline-flex items-center gap-1 flex-wrap">
                               <span>Tim &amp; Akses Menu:</span>
@@ -19655,6 +20041,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => {
+                                  setApprovingJoinRequest(null);
                                   setPanitiaEditId(undefined);
                                   setPanitiaUsername('');
                                   setPanitiaNama('');
@@ -20001,6 +20388,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                       <button
                                         type="button"
                                         onClick={() => {
+                                          setApprovingJoinRequest(null);
                                           setPanitiaEditId(pu.id);
                                           setPanitiaUsername(pu.username);
                                           setPanitiaNama(pu.nama);
@@ -28516,11 +28904,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 {activeSettingsModal === 'panitia_user' && (
                   <>
                     <span>
-                      {panitiaEditId
-                        ? 'Edit Akun Tim & Hak Akses'
-                        : 'Tambah Akun Tim & Hak Akses'}
+                      {approvingJoinRequest
+                        ? `Setujui Pendaftar: ${approvingJoinRequest.nama}`
+                        : panitiaEditId
+                          ? 'Edit Akun Tim & Hak Akses'
+                          : 'Tambah Akun Tim & Hak Akses'}
                     </span>
-                    <InfoTooltip text="Daftarkan username atau tautkan email Google anggota tim, berikan password atau PIN 4–8 karakter, lalu centang modul yang boleh diakses." />
+                    <InfoTooltip text="Centang menu apa saja yang boleh dibuka oleh akun ini. Semua menu terkunci secara default sampai dicentang." />
                   </>
                 )}
                 {activeSettingsModal === 'budget_cap' && (
@@ -30128,10 +30518,20 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </form>
             )}
 
-            {/* 12. MODAL: TAMBAH / EDIT AKUN TIM CUSTOM & CENTANG MENU BEBAS */}
+            {/* 12. MODAL: TAMBAH / EDIT / SETUJUI AKUN TIM CUSTOM & CENTANG MENU BEBAS */}
             {activeSettingsModal === 'panitia_user' && (
               <form onSubmit={handleUpsertPanitiaForm}>
                 <div className="p-5 sm:p-6 space-y-4 max-h-[78vh] overflow-y-auto">
+                  {approvingJoinRequest && (
+                    <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs text-emerald-900 space-y-1">
+                      <p className="font-extrabold">
+                        Menyetujui Pendaftaran Mandiri dari {approvingJoinRequest.nama} (@{approvingJoinRequest.username})
+                      </p>
+                      <p className="text-[11px] text-emerald-800">
+                        PIN/password pribadi sudah dibuat oleh pendaftar saat mendaftar (tidak perlu diisi lagi kecuali ingin menggantinya). Cukup <strong>centang menu yang boleh dibuka</strong> di bawah lalu klik <strong>Setujui &amp; Aktifkan Akun</strong>.
+                      </p>
+                    </div>
+                  )}
                   {/* Workspace Scope */}
                   <div>
                     <label className="block font-medium text-stone-700 mb-1 truncate">
@@ -30203,7 +30603,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <label className="block font-medium text-stone-700 truncate">
-                          Password atau PIN {panitiaEditId ? '(Opsional)' : '*'}
+                          Password atau PIN{' '}
+                          {panitiaEditId || approvingJoinRequest ? '(Opsional)' : '*'}
                         </label>
                         <button
                           type="button"
@@ -30215,11 +30616,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       </div>
                       <input
                         type="text"
-                        required={!panitiaEditId}
+                        required={!panitiaEditId && !approvingJoinRequest}
                         minLength={panitiaPassword ? 4 : undefined}
                         value={panitiaPassword}
                         onChange={(e) => setPanitiaPassword(e.target.value)}
-                        placeholder="Min. 4 karakter (PIN / Sandi)"
+                        placeholder={
+                          approvingJoinRequest
+                            ? 'Kosongkan untuk pakai PIN pilihan pendaftar'
+                            : 'Min. 4 karakter (PIN / Sandi)'
+                        }
                         className="w-full px-3.5 py-2 rounded-lg border border-stone-300 font-mono text-xs sm:text-sm"
                       />
                     </div>
@@ -30651,7 +31056,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 <div className="px-6 py-3.5 border-t border-[#D4AF37]/25 bg-[#FAF8F5] flex justify-end gap-2">
                   <button
                     type="button"
-                    onClick={() => setActiveSettingsModal(null)}
+                    onClick={() => {
+                      setApprovingJoinRequest(null);
+                      setActiveSettingsModal(null);
+                    }}
                     className="px-4 py-2 rounded-full bg-white hover:bg-stone-100 border border-stone-300 text-stone-700 font-bold text-xs cursor-pointer"
                   >
                     Batal
@@ -30659,9 +31067,17 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   <button
                     type="submit"
                     disabled={isSavingPanitia}
-                    className="px-6 py-2 rounded-full bg-gradient-to-r from-[#C5A059] to-[#B68D40] hover:from-[#B68D40] hover:to-[#9A742B] text-white font-bold text-sm shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+                    className={`px-6 py-2 rounded-full font-bold text-sm shadow-xs transition-all disabled:opacity-50 cursor-pointer ${
+                      approvingJoinRequest
+                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                        : 'bg-gradient-to-r from-[#C5A059] to-[#B68D40] hover:from-[#B68D40] hover:to-[#9A742B] text-white'
+                    }`}
                   >
-                    {isSavingPanitia ? 'Menyimpan...' : 'Simpan Akun & Centang Menu'}
+                    {isSavingPanitia
+                      ? 'Menyimpan...'
+                      : approvingJoinRequest
+                        ? '✓ Setujui & Aktifkan Akun'
+                        : 'Simpan Akun & Centang Menu'}
                   </button>
                 </div>
               </form>

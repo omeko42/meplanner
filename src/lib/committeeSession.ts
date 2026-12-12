@@ -5,6 +5,7 @@ import {
   ALL_COMMITTEE_SCOPES,
   buildCoupleOrEventLabel,
   ensureCommitteeHubConfig,
+  ensureTeamJoinConfig,
   isValidCommitteeToken,
   normalizeCommitteePin,
 } from '@/lib/committeeHub';
@@ -22,7 +23,7 @@ export const COMMITTEE_SESSION_COOKIE = 'mep_committee_session';
 export const ACTIVE_COMMITTEE_SESSION_COOKIE = isProduction
   ? `__Host-${COMMITTEE_SESSION_COOKIE}`
   : COMMITTEE_SESSION_COOKIE;
-export const COMMITTEE_SESSION_TTL_SECONDS = 60 * 60 * 24; // 24 hours
+export const COMMITTEE_SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days (immediately invalidated if PIN/pass rotates)
 
 export interface CommitteeSessionPayload {
   iss: 'meplan-committee';
@@ -64,6 +65,10 @@ export interface ResolvedCommitteeWorkspace {
   passDivisionHint?: string;
   isMasterPass: boolean;
   passEnabled: boolean;
+  requirePin: boolean;
+  eventDateLabel: string;
+  eventVenue: string;
+  teamJoinInviteToken?: string;
   matchedShareToken: string;
   matchedEncryptedPin: string;
   allowedScopes: CommitteePermissionScope[];
@@ -288,6 +293,21 @@ export function findWorkspaceByCommitteeToken(
     const rawHub = cand.settings.committeeHub;
     if (!rawHub?.access) continue;
     const hub = ensureCommitteeHubConfig(rawHub, cand.settings);
+    const joinCfg = cand.settings.teamJoinConfig
+      ? ensureTeamJoinConfig(cand.settings.teamJoinConfig)
+      : null;
+    const eventDateLabel =
+      cand.settings.scheduleEvents?.[0]?.dateLabel ||
+      cand.settings.event2DateLabel ||
+      cand.settings.event1DateLabel ||
+      '';
+    const eventVenue =
+      cand.settings.scheduleEvents?.[0]?.venue ||
+      cand.settings.event2Venue ||
+      cand.settings.event1Venue ||
+      '';
+    const teamJoinInviteToken =
+      joinCfg && joinCfg.enabled ? joinCfg.inviteToken : undefined;
 
     // 1. Check Master Pass token
     const masterToken = hub.access.shareToken.trim();
@@ -308,6 +328,10 @@ export function findWorkspaceByCommitteeToken(
         passLabel: 'Koordinator Utama (Master)',
         isMasterPass: true,
         passEnabled: hub.access.enabled !== false,
+        requirePin: hub.access.requirePin !== false,
+        eventDateLabel,
+        eventVenue,
+        teamJoinInviteToken,
         matchedShareToken: masterToken,
         matchedEncryptedPin: hub.access.pinCode,
         allowedScopes: hub.access.allowPanitiaEdit ? [...ALL_COMMITTEE_SCOPES] : [],
@@ -336,12 +360,91 @@ export function findWorkspaceByCommitteeToken(
           passDivisionHint: pass.divisionHint,
           isMasterPass: false,
           passEnabled: hub.access.enabled !== false && pass.enabled !== false,
+          requirePin: pass.requirePin !== false,
+          eventDateLabel,
+          eventVenue,
+          teamJoinInviteToken,
           matchedShareToken: pToken,
           matchedEncryptedPin: pass.pinCode,
           allowedScopes: Array.isArray(pass.scopes) ? pass.scopes : [],
           canUpload: Boolean(pass.allowUpload),
         };
       }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Resolves the workspace owning a 21-char Global Team Join inviteToken
+ * for `/panitia/daftar/[token]`. Never leaks sensitive guest/budget data.
+ */
+export function findWorkspaceByTeamJoinToken(
+  state: WeddingDatabaseSchema,
+  rawToken: string
+): {
+  clientId: string;
+  clientName: string;
+  eventLabel: string;
+  eventDateLabel: string;
+  eventVenue: string;
+  enabled: boolean;
+  welcomeNote: string;
+  inviteToken: string;
+} | null {
+  const cleanToken = String(rawToken || '').trim();
+  if (!isValidCommitteeToken(cleanToken)) return null;
+
+  const candidates: Array<{
+    clientId: string;
+    clientName: string;
+    settings: WeddingSettings;
+  }> = [
+    {
+      clientId: 'client-utama',
+      clientName: `Klien Utama • ${buildCoupleOrEventLabel(state.settings)}`,
+      settings: state.settings,
+    },
+  ];
+
+  if (state.settings.clientWorkspaces) {
+    for (const [cid, ws] of Object.entries(state.settings.clientWorkspaces)) {
+      if (!ws || cid === 'client-utama') continue;
+      const mergedSettings = { ...state.settings, ...(ws.settings || {}) };
+      candidates.push({
+        clientId: cid,
+        clientName: `Klien • ${buildCoupleOrEventLabel(mergedSettings)}`,
+        settings: mergedSettings,
+      });
+    }
+  }
+
+  for (const cand of candidates) {
+    const rawJoin = cand.settings.teamJoinConfig;
+    if (!rawJoin?.inviteToken) continue;
+    const tok = String(rawJoin.inviteToken).trim();
+    if (tok.length === cleanToken.length && timingSafeStringEqual(tok, cleanToken)) {
+      const eventDateLabel =
+        cand.settings.scheduleEvents?.[0]?.dateLabel ||
+        cand.settings.event2DateLabel ||
+        cand.settings.event1DateLabel ||
+        '';
+      const eventVenue =
+        cand.settings.scheduleEvents?.[0]?.venue ||
+        cand.settings.event2Venue ||
+        cand.settings.event1Venue ||
+        '';
+      return {
+        clientId: cand.clientId,
+        clientName: cand.clientName,
+        eventLabel: buildCoupleOrEventLabel(cand.settings),
+        eventDateLabel,
+        eventVenue,
+        enabled: rawJoin.enabled !== false,
+        welcomeNote: String(rawJoin.welcomeNote || '').trim(),
+        inviteToken: tok,
+      };
     }
   }
 

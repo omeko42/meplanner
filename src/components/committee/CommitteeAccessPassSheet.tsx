@@ -281,6 +281,7 @@ export const CommitteeAccessPassSheet: React.FC<CommitteeAccessPassSheetProps> =
                       pinCode: hub.access.pinCode,
                       allowPanitiaEdit: hub.access.allowPanitiaEdit,
                       passLabel: 'Koordinator Utama (Master)',
+                      requirePin: hub.access.requirePin !== false,
                     }),
                     'Pesan WA Master Pass disalin!'
                   )
@@ -404,6 +405,29 @@ export const CommitteeAccessPassSheet: React.FC<CommitteeAccessPassSheetProps> =
                 />
                 <span>Izinkan upload denah &amp; foto (Master Pass)</span>
               </label>
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={hub.access.requirePin === false}
+                  onChange={(e) =>
+                    void onSaveHub(
+                      {
+                        ...hub,
+                        access: {
+                          ...hub.access,
+                          requirePin: !e.target.checked,
+                          updatedAt: new Date().toISOString(),
+                        },
+                      },
+                      e.target.checked
+                        ? 'Mode Buka Langsung Tanpa PIN aktif untuk Link Master (tetap dilindungi Cloudflare & link 21-kar).'
+                        : 'Wajib PIN diaktifkan kembali untuk Link Master.'
+                    )
+                  }
+                  className="accent-emerald-600"
+                />
+                <span>Buka langsung dari link WA tanpa ketik PIN</span>
+              </label>
             </div>
           </div>
         </div>
@@ -496,6 +520,11 @@ export const CommitteeAccessPassSheet: React.FC<CommitteeAccessPassSheetProps> =
                         {pass.allowUpload && (
                           <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
                             Upload ✓
+                          </span>
+                        )}
+                        {pass.requirePin === false && (
+                          <span className="px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-sky-800 text-[10px] font-bold">
+                            ⚡ Buka Langsung Tanpa PIN
                           </span>
                         )}
                       </div>
@@ -599,6 +628,28 @@ export const CommitteeAccessPassSheet: React.FC<CommitteeAccessPassSheetProps> =
                     </button>
                   </div>
 
+                  <label className="inline-flex items-center gap-1.5 text-[11px] text-stone-600 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={pass.requirePin === false}
+                      onChange={(e) =>
+                        void updatePass(
+                          pass.id,
+                          (p) => ({
+                            ...p,
+                            requirePin: !e.target.checked,
+                            updatedAt: new Date().toISOString(),
+                          }),
+                          e.target.checked
+                            ? `Pass "${pass.label}" bisa dibuka langsung dari link WA tanpa ketik PIN.`
+                            : `Pass "${pass.label}" kembali mewajibkan PIN.`
+                        )
+                      }
+                      className="accent-emerald-600"
+                    />
+                    <span>Buka langsung dari link WA tanpa ketik PIN</span>
+                  </label>
+
                   <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
                     <button
                       type="button"
@@ -611,6 +662,7 @@ export const CommitteeAccessPassSheet: React.FC<CommitteeAccessPassSheetProps> =
                             allowPanitiaEdit: pass.scopes.length > 0,
                             passLabel: pass.label,
                             scopes: pass.scopes,
+                            requirePin: pass.requirePin !== false,
                           }),
                           `Pesan WA untuk "${pass.label}" disalin!`
                         )

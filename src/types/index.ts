@@ -682,6 +682,9 @@ export interface WeddingSettings {
 
   // Ruang Panitia (Committee Collaboration Hub — isolated from public invitation!)
   committeeHub?: CommitteeHubConfig;
+  // Link Pendaftaran Panitia Global (Self-Register + ACC Admin)
+  teamJoinConfig?: TeamJoinConfig;
+  pendingTeamRequests?: PendingTeamJoinRequest[];
 
   updatedAt: string;
   updatedBy: string;
@@ -888,9 +891,35 @@ export interface CommitteeAccessPass {
   shareToken: string; // Strict 21-char Base62 CSPRNG
   pinCode: string; // AES-256-GCM encrypted at rest (enc:v1:...)
   enabled: boolean;
+  /** When false, clicking the encrypted WA link allows direct access (Turnstile + name) without re-typing a PIN. Defaults to true. */
+  requirePin?: boolean;
   scopes: CommitteePermissionScope[]; // Editable modules; [] = read-only + comment + ack
   allowUpload: boolean;
   updatedAt?: string;
+}
+
+export interface TeamJoinConfig {
+  enabled: boolean;
+  inviteToken: string; // Strict 21-char Base62 CSPRNG token for /panitia/daftar/<token>
+  welcomeNote?: string;
+  updatedAt?: string;
+}
+
+export interface PendingTeamJoinRequest {
+  id: string;
+  clientId: string;
+  nama: string;
+  requestedRole: string; // Custom role/task entered by applicant
+  username: string;
+  email?: string; // Optional Google email for 1-click login once approved
+  phone?: string; // Optional WhatsApp number
+  note?: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  createdAt: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  /** Server-only scrypt hash; always stripped before sending to browser or wedding_state JSON. */
+  passwordHash?: string;
 }
 
 export interface CommitteeActivityEntry {
@@ -904,8 +933,10 @@ export interface CommitteeActivityEntry {
 
 export interface CommitteeAccessConfig {
   enabled: boolean;
-  shareToken: string; // 12-char Base62 CSPRNG short token for /panitia/<token>
-  pinCode: string; // 4-6 digit PIN code (fast to type on mobile)
+  shareToken: string; // 21-char Base62 CSPRNG token for /panitia/<token>
+  pinCode: string; // 4-8 char PIN code (AES-256-GCM encrypted at rest)
+  /** When false, opening the encrypted Master link allows direct access without re-typing PIN. Defaults to true. */
+  requirePin?: boolean;
   allowPanitiaEdit: boolean; // allow PIN-authenticated panitia to edit rundown/divisions/scripts/notes
   allowPanitiaUpload: boolean; // allow PIN-authenticated panitia to upload venue maps & photos
   updatedAt?: string;

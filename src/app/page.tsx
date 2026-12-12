@@ -2328,6 +2328,12 @@ function WeddingAppContent() {
                 clientWorkspaces:
                   nextState.settings.clientWorkspaces ||
                   prev.settings.clientWorkspaces,
+                ...(nextState.settings.teamJoinConfig !== undefined
+                  ? { teamJoinConfig: nextState.settings.teamJoinConfig }
+                  : {}),
+                ...(nextState.settings.pendingTeamRequests !== undefined
+                  ? { pendingTeamRequests: nextState.settings.pendingTeamRequests }
+                  : {}),
               }
             : prev.settings,
         };

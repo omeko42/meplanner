@@ -4,6 +4,8 @@ import { verifyAdminRequest } from '@/lib/auth';
 import { apiError, rateLimit, rateLimitByIp, rejectDisallowedOrigin } from '@/lib/apiGuard';
 import { isValidCommitteePin, isValidCommitteeToken, normalizeCommitteePin } from '@/lib/committeeHub';
 import { decryptCommitteePin } from '@/lib/committeeCrypto';
+import { verifyTurnstileToken } from '@/lib/turnstile';
+import { resolveClientIp } from '@/lib/env';
 import {
   clearCommitteeSessionCookie,
   createCommitteeSessionToken,
@@ -81,7 +83,11 @@ export async function GET(req: NextRequest) {
         success: true,
         found: true,
         enabled: ws.passEnabled,
+        requirePin: ws.requirePin,
         eventLabel: ws.eventLabel,
+        eventDateLabel: ws.eventDateLabel,
+        eventVenue: ws.eventVenue,
+        teamJoinInviteToken: ws.teamJoinInviteToken,
         passLabel: ws.passLabel,
         passDivisionHint: ws.passDivisionHint || '',
         allowedScopes: ws.allowedScopes,
@@ -132,6 +138,7 @@ export async function POST(req: NextRequest) {
       token?: string;
       pin?: string;
       actorName?: string;
+      turnstileToken?: string;
     } | null;
 
     const token = extractTokenInput(body?.token || '');
@@ -146,10 +153,19 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    if (!isValidCommitteePin(pin)) {
-      return apiError('Masukkan PIN panitia (4–8 karakter).', 400, {
-        code: 'INVALID_PIN_FORMAT',
-      });
+    // Cloudflare Turnstile verification (active when configured in production)
+    const captcha = await verifyTurnstileToken(body?.turnstileToken, {
+      expectedAction: 'committee_pin',
+      remoteIp: resolveClientIp(req.headers),
+    });
+    if (!captcha.success) {
+      return apiError(
+        captcha.skipped
+          ? 'Verifikasi keamanan Cloudflare sedang tidak tersedia. Coba lagi nanti.'
+          : 'Verifikasi Cloudflare Turnstile gagal. Silakan centang ulang lalu coba lagi.',
+        403,
+        { code: 'CAPTCHA_FAILED' }
+      );
     }
 
     const tokenLimit = rateLimit(`committee:pin:token:${token}`, {
@@ -178,10 +194,17 @@ export async function POST(req: NextRequest) {
     }
 
     const expectedPin = decryptCommitteePin(ws.matchedEncryptedPin);
-    if (!expectedPin || !timingSafeStringEqual(pin, expectedPin)) {
-      return apiError('PIN salah. Periksa kembali PIN khusus tim Anda.', 401, {
-        code: 'WRONG_PIN',
-      });
+    if (ws.requirePin) {
+      if (!isValidCommitteePin(pin)) {
+        return apiError('Masukkan PIN panitia (4–8 karakter).', 400, {
+          code: 'INVALID_PIN_FORMAT',
+        });
+      }
+      if (!expectedPin || !timingSafeStringEqual(pin, expectedPin)) {
+        return apiError('PIN salah. Periksa kembali PIN khusus tim Anda.', 401, {
+          code: 'WRONG_PIN',
+        });
+      }
     }
 
     const safeActor = actorName || ws.passDivisionHint || 'Panitia';

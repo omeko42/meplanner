@@ -3,6 +3,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { isGroupGuest } from '@/lib/groupGuestHelper';
 import { sanitizeAdminUserPermissions } from '@/lib/adminPermissions';
+import { ensureTeamJoinConfig } from '@/lib/committeeHub';
 import {
   WeddingDatabaseSchema,
   WeddingSettings,
@@ -18,6 +19,8 @@ import {
   GiftTransactionStatus,
   CommercialPaymentTransaction,
   CommitteeHubConfig,
+  TeamJoinConfig,
+  PendingTeamJoinRequest,
   EnterpriseInquiryRecord,
 } from '@/types';
 import {
@@ -179,9 +182,50 @@ function getStore(): WeddingDatabaseSchema {
  * They stay server-side only; the client identifies accounts by id/username/
  * email/role and authenticates through the session cookie.
  */
+function stripPendingHashesFromSettings(
+  settings: WeddingSettings
+): WeddingSettings {
+  const cleanReqs = (list?: PendingTeamJoinRequest[]) =>
+    Array.isArray(list)
+      ? list.map((r) => {
+          const { passwordHash: _omit, ...rest } = r;
+          void _omit;
+          return rest;
+        })
+      : list;
+
+  const nextWorkspaces = settings.clientWorkspaces
+    ? Object.fromEntries(
+        Object.entries(settings.clientWorkspaces).map(([cid, ws]) => [
+          cid,
+          ws?.settings?.pendingTeamRequests
+            ? {
+                ...ws,
+                settings: {
+                  ...ws.settings,
+                  pendingTeamRequests: cleanReqs(ws.settings.pendingTeamRequests),
+                },
+              }
+            : ws,
+        ])
+      )
+    : settings.clientWorkspaces;
+
+  return {
+    ...settings,
+    ...(settings.pendingTeamRequests
+      ? { pendingTeamRequests: cleanReqs(settings.pendingTeamRequests) }
+      : {}),
+    ...(nextWorkspaces !== settings.clientWorkspaces
+      ? { clientWorkspaces: nextWorkspaces }
+      : {}),
+  };
+}
+
 function sanitizeStoreForClient(store: WeddingDatabaseSchema): WeddingDatabaseSchema {
   return {
     ...store,
+    settings: stripPendingHashesFromSettings(store.settings),
     adminUsers: store.adminUsers.map((u) => ({
       id: u.id,
       username: u.username,
@@ -206,6 +250,7 @@ export function stripCredentialFields(
 ): WeddingDatabaseSchema {
   return {
     ...store,
+    settings: stripPendingHashesFromSettings(store.settings),
     adminUsers: store.adminUsers.map((u) => ({
       id: u.id,
       username: u.username,
@@ -900,7 +945,7 @@ export const serverStore = {
     }
 
     const newPanitia: AdminUser = {
-      id: `panitia_${Date.now().toString(36)}`,
+      id: input.id || `panitia_${Date.now().toString(36)}`,
       username: cleanUsername,
       nama: input.nama.trim(),
       role: 'PANITIA',
@@ -2374,5 +2419,128 @@ export const serverStore = {
     };
     persistStore(store, true, false);
     return stamped;
+  },
+
+  fetchVaultCredentialByUserId: async (
+    userId: string
+  ): Promise<string | undefined> => {
+    const clean = String(userId || '').trim();
+    if (!clean) return undefined;
+    const rows = await fetchVaultCredentials();
+    const matched = rows.find((r) => r.user_id === clean);
+    return matched?.password_hash || undefined;
+  },
+
+  updateTeamJoinConfigForWorkspace: (
+    clientId: string,
+    partial: Partial<TeamJoinConfig>
+  ): TeamJoinConfig | null => {
+    const store = getStore();
+    const cleanId = (clientId || 'client-utama').trim();
+    const nowIso = new Date().toISOString();
+
+    if (cleanId === 'client-utama') {
+      const nextCfg: TeamJoinConfig = {
+        ...ensureTeamJoinConfig(store.settings.teamJoinConfig),
+        ...partial,
+        updatedAt: nowIso,
+      };
+      store.settings.teamJoinConfig = nextCfg;
+      store.settings.updatedAt = nowIso;
+      persistStore(store, true, false);
+      return nextCfg;
+    }
+    const targetWs = store.settings.clientWorkspaces?.[cleanId];
+    if (!targetWs) return null;
+    const nextCfg: TeamJoinConfig = {
+      ...ensureTeamJoinConfig(targetWs.settings?.teamJoinConfig),
+      ...partial,
+      updatedAt: nowIso,
+    };
+    targetWs.settings = {
+      ...(targetWs.settings || {}),
+      teamJoinConfig: nextCfg,
+      updatedAt: nowIso,
+    };
+    persistStore(store, true, false);
+    return nextCfg;
+  },
+
+  getPendingTeamJoinRequests: (clientId: string): PendingTeamJoinRequest[] => {
+    const store = getStore();
+    const cleanId = (clientId || 'client-utama').trim();
+    const raw =
+      cleanId === 'client-utama'
+        ? store.settings.pendingTeamRequests
+        : store.settings.clientWorkspaces?.[cleanId]?.settings?.pendingTeamRequests;
+    return Array.isArray(raw) ? raw : [];
+  },
+
+  addPendingTeamJoinRequest: (
+    clientId: string,
+    req: PendingTeamJoinRequest
+  ): PendingTeamJoinRequest | null => {
+    const store = getStore();
+    const cleanId = (clientId || 'client-utama').trim();
+    const nowIso = new Date().toISOString();
+
+    if (cleanId === 'client-utama') {
+      const existing = Array.isArray(store.settings.pendingTeamRequests)
+        ? store.settings.pendingTeamRequests
+        : [];
+      store.settings.pendingTeamRequests = [req, ...existing].slice(0, 60);
+      store.settings.updatedAt = nowIso;
+      persistStore(store, true, false);
+      return req;
+    }
+    const targetWs = store.settings.clientWorkspaces?.[cleanId];
+    if (!targetWs) return null;
+    const existing = Array.isArray(targetWs.settings?.pendingTeamRequests)
+      ? targetWs.settings.pendingTeamRequests
+      : [];
+    targetWs.settings = {
+      ...(targetWs.settings || {}),
+      pendingTeamRequests: [req, ...existing].slice(0, 60),
+      updatedAt: nowIso,
+    };
+    persistStore(store, true, false);
+    return req;
+  },
+
+  removePendingTeamJoinRequest: (
+    clientId: string,
+    requestId: string
+  ): PendingTeamJoinRequest | null => {
+    const store = getStore();
+    const cleanId = (clientId || 'client-utama').trim();
+    const nowIso = new Date().toISOString();
+
+    if (cleanId === 'client-utama') {
+      const existing = Array.isArray(store.settings.pendingTeamRequests)
+        ? store.settings.pendingTeamRequests
+        : [];
+      const found = existing.find((r) => r.id === requestId) || null;
+      if (!found) return null;
+      store.settings.pendingTeamRequests = existing.filter(
+        (r) => r.id !== requestId
+      );
+      store.settings.updatedAt = nowIso;
+      persistStore(store, true, false);
+      return found;
+    }
+    const targetWs = store.settings.clientWorkspaces?.[cleanId];
+    if (!targetWs) return null;
+    const existing = Array.isArray(targetWs.settings?.pendingTeamRequests)
+      ? targetWs.settings.pendingTeamRequests
+      : [];
+    const found = existing.find((r) => r.id === requestId) || null;
+    if (!found) return null;
+    targetWs.settings = {
+      ...(targetWs.settings || {}),
+      pendingTeamRequests: existing.filter((r) => r.id !== requestId),
+      updatedAt: nowIso,
+    };
+    persistStore(store, true, false);
+    return found;
   },
 };
