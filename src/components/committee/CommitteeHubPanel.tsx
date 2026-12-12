@@ -477,7 +477,7 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
   };
 
   const handleRotateShareLink = async () => {
-    const nextToken = generateCommitteeShareToken(10);
+    const nextToken = generateCommitteeShareToken(21);
     await commitHub(
       {
         ...hub,
@@ -1115,10 +1115,10 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
                   </div>
                   <div>
                     <h3 className="text-sm font-extrabold text-[#1C1610]">
-                      Akses Cepat Panitia (Link Pendek + PIN)
+                      Akses Aman Panitia (Link Terenkripsi 21-Kar + PIN AES-256)
                     </h3>
                     <p className="text-[11px] text-stone-500">
-                      Panitia tinggal buka link di HP lalu ketik PIN singkat — tanpa perlu daftar akun. Anggaran & amplop tetap tersembunyi.
+                      Panitia tinggal tap link terenkripsi dari WA lalu ketik PIN singkat — tanpa perlu daftar akun. PIN dienkripsi AES-256-GCM di server; anggaran &amp; amplop tetap tersembunyi.
                     </p>
                   </div>
                 </div>

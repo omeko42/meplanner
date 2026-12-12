@@ -3,6 +3,7 @@ import { serverStore } from '@/lib/serverStore';
 import { verifyAdminRequest } from '@/lib/auth';
 import { apiError, rateLimit, rateLimitByIp, rejectDisallowedOrigin } from '@/lib/apiGuard';
 import { isValidCommitteePin, isValidCommitteeToken, normalizeCommitteePin } from '@/lib/committeeHub';
+import { decryptCommitteePin } from '@/lib/committeeCrypto';
 import {
   clearCommitteeSessionCookie,
   createCommitteeSessionToken,
@@ -17,7 +18,7 @@ export const dynamic = 'force-dynamic';
 
 function extractTokenInput(raw: string): string {
   const trimmed = String(raw || '').trim();
-  const match = trimmed.match(/\/panitia\/([0-9A-Za-z]{8,32})(?:[/?#]|$)/i);
+  const match = trimmed.match(/\/panitia\/([0-9A-Za-z]{21})(?:[/?#]|$)/i);
   if (match?.[1]) return match[1];
   return trimmed;
 }
@@ -173,8 +174,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const expectedPin = normalizeCommitteePin(ws.hub.access.pinCode);
-    if (!timingSafeStringEqual(pin, expectedPin)) {
+    const expectedPin = decryptCommitteePin(ws.hub.access.pinCode);
+    if (!expectedPin || !timingSafeStringEqual(pin, expectedPin)) {
       return apiError('PIN salah. Periksa kembali PIN yang dibagikan pemilik acara.', 401, {
         code: 'WRONG_PIN',
       });

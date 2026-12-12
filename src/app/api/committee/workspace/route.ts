@@ -13,6 +13,7 @@ import {
   readCommitteeSession,
   sanitizeHubForPanitia,
 } from '@/lib/committeeSession';
+import { decryptCommitteePin, encryptCommitteePin } from '@/lib/committeeCrypto';
 import type { CommitteeCommentTarget, CommitteeHubConfig } from '@/types';
 
 export const dynamic = 'force-dynamic';
@@ -93,7 +94,15 @@ export async function GET(req: NextRequest) {
         isAdmin: ctx.isAdmin,
         canEdit: ctx.canEdit,
         canUpload: ctx.canUpload,
-        hub: ctx.isAdmin ? ctx.ws.hub : sanitizeHubForPanitia(ctx.ws.hub),
+        hub: ctx.isAdmin
+          ? {
+              ...ctx.ws.hub,
+              access: {
+                ...ctx.ws.hub.access,
+                pinCode: decryptCommitteePin(ctx.ws.hub.access.pinCode),
+              },
+            }
+          : sanitizeHubForPanitia(ctx.ws.hub),
         vendorContacts: ctx.ws.vendorContacts,
         schedules: ctx.ws.schedules,
       },
@@ -228,9 +237,21 @@ export async function POST(req: NextRequest) {
       }
       const normalized = ensureCommitteeHubConfig(body.hub, ctx.ws.settings);
       // Security invariant: PIN-only panitia can NEVER overwrite access control, PIN, or shareToken!
+      // Always encrypt PIN at rest before persisting.
+      const nextAccess = ctx.isAdmin
+        ? {
+            ...normalized.access,
+            pinCode: encryptCommitteePin(
+              normalized.access.pinCode || existingHub.access.pinCode
+            ),
+          }
+        : {
+            ...existingHub.access,
+            pinCode: encryptCommitteePin(existingHub.access.pinCode),
+          };
       nextHub = {
         ...normalized,
-        access: ctx.isAdmin ? normalized.access : existingHub.access,
+        access: nextAccess,
         updatedBy: ctx.actorName,
       };
     }
@@ -247,7 +268,15 @@ export async function POST(req: NextRequest) {
         success: true,
         cloudSaved,
         updatedAt: saved.updatedAt,
-        hub: ctx.isAdmin ? saved : sanitizeHubForPanitia(saved),
+        hub: ctx.isAdmin
+          ? {
+              ...saved,
+              access: {
+                ...saved.access,
+                pinCode: decryptCommitteePin(saved.access.pinCode),
+              },
+            }
+          : sanitizeHubForPanitia(saved),
       },
       { headers: { 'Cache-Control': 'no-store, max-age=0' } }
     );

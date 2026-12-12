@@ -10,8 +10,10 @@ import type {
 
 const BASE62_ALPHABET =
   '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
-const TOKEN_REGEX = /^[0-9A-Za-z]{8,32}$/;
+// Hardened 21-character Base62 CSPRNG token (~125 bits of entropy), matching MEPlan guest/global keys
+const TOKEN_REGEX = /^[0-9A-Za-z]{21}$/;
 const PIN_REGEX = /^[0-9A-Za-z]{4,8}$/;
+const ENCRYPTED_PIN_PREFIX = 'enc:v1:';
 
 export type CommitteeTemplatePresetId =
   | 'GEREJA_RESEPSI'
@@ -25,12 +27,11 @@ export function makeCommitteeId(prefix: string): string {
 }
 
 /**
- * Generates a short 10-character Base62 CSPRNG token (~59 bits of entropy)
- * paired with a 4-6 digit PIN and rate-limited server verification.
- * Easy to share as /panitia/<token> without being guessable.
+ * Generates a cryptographically strong 21-character Base62 CSPRNG token (~125 bits of entropy)
+ * paired with an AES-256-GCM encrypted PIN and rate-limited server verification.
  */
-export function generateCommitteeShareToken(length = 10): string {
-  const bytes = new Uint8Array(Math.max(16, length));
+export function generateCommitteeShareToken(length = 21): string {
+  const bytes = new Uint8Array(Math.max(32, length));
   if (typeof globalThis !== 'undefined' && globalThis.crypto?.getRandomValues) {
     globalThis.crypto.getRandomValues(bytes);
   } else {
@@ -334,7 +335,7 @@ export function buildCommitteeTemplatePreset(
     ? { ...existingAccess, updatedAt: nowIso }
     : {
         enabled: true,
-        shareToken: generateCommitteeShareToken(10),
+        shareToken: generateCommitteeShareToken(21),
         pinCode: generateCommitteePin(6),
         allowPanitiaEdit: true,
         allowPanitiaUpload: true,
@@ -767,10 +768,13 @@ export function ensureCommitteeHubConfig(
   }
   const shareToken = isValidCommitteeToken(raw.access.shareToken)
     ? raw.access.shareToken.trim()
-    : generateCommitteeShareToken(10);
-  const pinCode = isValidCommitteePin(raw.access.pinCode)
-    ? normalizeCommitteePin(raw.access.pinCode)
-    : generateCommitteePin(6);
+    : generateCommitteeShareToken(21);
+  const rawPin = String(raw.access.pinCode || '').trim();
+  const pinCode = rawPin.startsWith(ENCRYPTED_PIN_PREFIX)
+    ? rawPin
+    : isValidCommitteePin(rawPin)
+      ? normalizeCommitteePin(rawPin)
+      : generateCommitteePin(6);
 
   return {
     access: {

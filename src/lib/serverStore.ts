@@ -40,6 +40,10 @@ import {
 } from '@/lib/env';
 import { analyzeWishModeration } from '@/lib/clientSync';
 import { resolvePackageCapabilities } from '@/lib/packageCatalog';
+import {
+  encryptCommitteePinsInDatabase,
+  projectCommitteePinsForAdminResponse,
+} from '@/lib/committeeCrypto';
 
 const PRIMARY_DB_PATH = path.join(process.cwd(), 'database', 'wedding_db.json');
 const LOCAL_DB_PATH = path.join(process.cwd(), '.data', 'wedding_db.json');
@@ -136,8 +140,9 @@ function persistStore(
   if (updateTimestamp || !store.lastSyncedAt) {
     store.lastSyncedAt = new Date().toISOString();
   }
-  globalThis.__weddingGlobalStore = store;
-  const serialized = JSON.stringify(store, null, 2);
+  const encryptedStore = encryptCommitteePinsInDatabase(store);
+  globalThis.__weddingGlobalStore = encryptedStore;
+  const serialized = JSON.stringify(encryptedStore, null, 2);
 
   for (const targetPath of [PRIMARY_DB_PATH, LOCAL_DB_PATH, BACKUP_DB_PATH, TMP_DB_PATH]) {
     try {
@@ -510,7 +515,7 @@ export const serverStore = {
           },
           body: JSON.stringify({
             id: SUPABASE_ROW_ID,
-            data: stripCredentialFields(store),
+            data: encryptCommitteePinsInDatabase(stripCredentialFields(store)),
             updated_at: syncTime,
           }),
         }
@@ -792,7 +797,10 @@ export const serverStore = {
   },
 
   getFullState: (hideBudgetForPanitia = false): WeddingDatabaseSchema => {
-    const sanitized = sanitizeStoreForClient(getStore());
+    const sanitized = projectCommitteePinsForAdminResponse(
+      sanitizeStoreForClient(getStore()),
+      hideBudgetForPanitia
+    );
     if (hideBudgetForPanitia) {
       return {
         ...sanitized,

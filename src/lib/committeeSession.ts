@@ -7,6 +7,7 @@ import {
   isValidCommitteeToken,
   normalizeCommitteePin,
 } from '@/lib/committeeHub';
+import { decryptCommitteePin } from '@/lib/committeeCrypto';
 import type {
   BudgetVendorItem,
   CommitteeHubConfig,
@@ -63,9 +64,10 @@ export function timingSafeStringEqual(a: string, b: string): boolean {
  * immediately invalidates all previously issued committee session cookies.
  */
 export function computePinDigest(pinCode: string): string {
+  const plainPin = decryptCommitteePin(pinCode);
   return crypto
     .createHmac('sha256', getSecret())
-    .update(`pin:${normalizeCommitteePin(pinCode)}`)
+    .update(`pin:${normalizeCommitteePin(plainPin)}`)
     .digest('hex')
     .slice(0, 24);
 }

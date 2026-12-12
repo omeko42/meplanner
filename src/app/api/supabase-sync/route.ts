@@ -13,6 +13,10 @@ import {
   SUPABASE_URL,
 } from '@/lib/env';
 import { stripCredentialFields } from '@/lib/serverStore';
+import {
+  encryptCommitteePinsInDatabase,
+  projectCommitteePinsForAdminResponse,
+} from '@/lib/committeeCrypto';
 
 export const dynamic = 'force-dynamic';
 
@@ -74,10 +78,21 @@ export async function GET(req: NextRequest) {
     }
 
     const rows = await res.json();
+    const isPanitiaRole = adminSession.role === 'PANITIA';
+    const projectedRows = Array.isArray(rows)
+      ? rows.map((row: { id?: string; data?: WeddingDatabaseSchema; updated_at?: string }) =>
+          row?.data
+            ? {
+                ...row,
+                data: projectCommitteePinsForAdminResponse(row.data, isPanitiaRole),
+              }
+            : row
+        )
+      : [];
     return NextResponse.json(
       {
         success: true,
-        rows: Array.isArray(rows) ? rows : [],
+        rows: projectedRows,
       },
       {
         headers: {
@@ -141,6 +156,7 @@ export async function POST(req: NextRequest) {
       ...body.data,
       lastSyncedAt: syncTime,
     };
+    let existingCloudDataForPinPreserve: Partial<WeddingDatabaseSchema> | undefined;
 
     // Server-Side Multi-Device Full Database Merge
     // Protects guests, RSVP confirmations, wishes, tasks, budgets, adminUsers, and clientWorkspaces across concurrent users
@@ -161,6 +177,7 @@ export async function POST(req: NextRequest) {
           }>;
           const cloudData = existingRows?.[0]?.data;
           if (cloudData && typeof cloudData === 'object') {
+            existingCloudDataForPinPreserve = cloudData;
             // Unauthenticated public callers (RSVP / Wishes / Gift Confirmation) cannot delete records or overwrite budgetItems/tasks/adminUsers
             const safeInputData: WeddingDatabaseSchema = isAuthenticatedAdmin
               ? mergedData
@@ -220,8 +237,11 @@ export async function POST(req: NextRequest) {
           id: SUPABASE_ROW_ID,
           // The browser never receives password hashes, and a hash that
           // arrives here would be a client-supplied value we must not trust.
-          // Strip them before the state reaches the database.
-          data: stripCredentialFields(mergedData),
+          // Strip them and AES-256-GCM encrypt all Ruang Panitia PINs before saving.
+          data: encryptCommitteePinsInDatabase(
+            stripCredentialFields(mergedData),
+            existingCloudDataForPinPreserve
+          ),
           updated_at: syncTime,
         }),
       }

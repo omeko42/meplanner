@@ -45,7 +45,6 @@ const LOCAL_ACTOR_STORAGE_KEY = 'meplan_committee_actor_name';
 export const CommitteePortalClient: React.FC<CommitteePortalClientProps> = ({
   initialToken = '',
 }) => {
-  const [tokenInput, setTokenInput] = useState<string>(initialToken.trim());
   const [activeToken, setActiveToken] = useState<string>(initialToken.trim());
   const [pinInput, setPinInput] = useState<string>('');
   const [showPin, setShowPin] = useState<boolean>(false);
@@ -157,12 +156,12 @@ export const CommitteePortalClient: React.FC<CommitteePortalClientProps> = ({
   const handleUnlockSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
-    const rawTok = (initialToken || tokenInput).trim();
+    const rawTok = initialToken.trim();
     const rawPin = pinInput.trim();
     const rawActor = actorNameInput.trim();
 
     if (!rawTok) {
-      setAuthError('Masukkan Kode Ruang atau tempel Link Ruang Panitia terlebih dahulu.');
+      setAuthError('Buka langsung melalui link terenkripsi Ruang Panitia dari WhatsApp.');
       return;
     }
     if (!rawPin || rawPin.length < 4) {
@@ -424,43 +423,28 @@ export const CommitteePortalClient: React.FC<CommitteePortalClientProps> = ({
             <Loader2 className="w-6 h-6 animate-spin text-[#C5A059]" />
             <span>Memeriksa tautan Ruang Panitia...</span>
           </div>
-        ) : initialToken && (!metaFound || !metaEnabled) ? (
+        ) : !initialToken || !metaFound || !metaEnabled ? (
           <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-center space-y-2">
             <AlertCircle className="w-6 h-6 text-rose-500 mx-auto" />
             <div className="text-sm font-extrabold text-rose-900">
-              {!metaFound
+              {!metaFound || !initialToken
                 ? 'Link Ruang Panitia Tidak Ditemukan'
                 : 'Akses Ruang Panitia Sedang Dinonaktifkan'}
             </div>
             <p className="text-xs text-rose-700 leading-relaxed">
-              Minta pemilik acara membagikan link & PIN Ruang Panitia yang terbaru lewat WhatsApp.
+              Minta pemilik acara membagikan link terenkripsi &amp; PIN Ruang Panitia yang terbaru lewat WhatsApp.
             </p>
             <div className="pt-2">
               <Link
-                href="/panitia"
+                href="/login"
                 className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-white border border-rose-200 text-xs font-bold text-rose-700 hover:bg-rose-100"
               >
-                Masukkan Kode Ruang Lain
+                Login Akun Terdaftar
               </Link>
             </div>
           </div>
         ) : (
           <form onSubmit={handleUnlockSubmit} className="space-y-3.5">
-            {!initialToken && (
-              <div className="space-y-1">
-                <label className="block text-xs font-bold text-stone-700">
-                  Kode Ruang (atau tempel Link)
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={tokenInput}
-                  onChange={(e) => setTokenInput(e.target.value)}
-                  placeholder="Contoh: Ab3k9Pq2Xz"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 focus:border-[#C5A059] focus:outline-none text-sm font-mono"
-                />
-              </div>
-            )}
 
             <div className="space-y-1">
               <label className="block text-xs font-bold text-stone-700">
@@ -538,7 +522,7 @@ export const CommitteePortalClient: React.FC<CommitteePortalClientProps> = ({
         <div className="pt-3 border-t border-stone-100 flex flex-col items-center gap-2 text-center">
           <div className="inline-flex items-center justify-center gap-1.5 text-[11px] text-stone-500">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            <span>Akses PIN aman • Anggaran &amp; amplop tersembunyi</span>
+            <span>PIN terenkripsi AES-256 • Anggaran &amp; amplop tersembunyi</span>
           </div>
           <Link
             href="/login"
