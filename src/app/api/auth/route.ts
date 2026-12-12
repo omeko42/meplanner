@@ -30,6 +30,11 @@ import {
   formatHumanAccountRole,
 } from '@/lib/humanLabels';
 import {
+  canManageWorkspaceTeam,
+  resolveUserPermissions,
+  sanitizeAdminUserPermissions,
+} from '@/lib/adminPermissions';
+import {
   ensureDefaultTenant,
   findWorkspaceSlugForUser,
 } from '@/lib/tenantResolver';
@@ -48,10 +53,17 @@ export async function GET(request: NextRequest) {
     }
     return response;
   }
-  const renewedToken = createSessionToken(user);
+  const latestRecord =
+    user.role === 'PANITIA'
+      ? serverStore.getAdminUsers().find((u) => u.id === user.id)
+      : undefined;
+  const effectiveUser: SessionUser = latestRecord?.permissions
+    ? { ...user, permissions: latestRecord.permissions }
+    : user;
+  const renewedToken = createSessionToken(effectiveUser);
   const response = NextResponse.json({
     authenticated: true,
-    user,
+    user: effectiveUser,
   });
   setSessionCookie(response, renewedToken);
   return response;
@@ -374,6 +386,7 @@ export async function POST(request: NextRequest) {
         isDefaultUser: Boolean(chosenAccount.isDefaultUser),
         clientId: resolvedClientId,
         clientName: resolvedClientName,
+        ...(chosenAccount.permissions ? { permissions: chosenAccount.permissions } : {}),
         ...(resolvedTenantId ? { tenantId: resolvedTenantId } : {}),
       };
 
@@ -497,6 +510,7 @@ export async function POST(request: NextRequest) {
         isDefaultUser: Boolean(updatedAdmin.isDefaultUser),
         clientId: resolvedClientId,
         clientName: resolvedClientName,
+        ...(updatedAdmin.permissions ? { permissions: updatedAdmin.permissions } : {}),
         ...(resolvedTenantId ? { tenantId: resolvedTenantId } : {}),
       };
 
@@ -787,20 +801,22 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    if (!isPrivilegedDefaultOrSuperUser(sessionUser)) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Akses ditolak. Akun Panitia tidak memiliki izin untuk mengubah akun atau manajemen user.',
-        },
-        { status: 403 }
-      );
-    }
-
     const action = String(body.action || 'UPDATE_DEFAULT_USER').toUpperCase();
+    const callerPerms = resolveUserPermissions(sessionUser);
 
-    // 1. Tambah / Edit Akun Panitia oleh User Default (Tanpa perlu konfirmasi superadmin)
+    // 1. Tambah / Edit Akun Tim & Panitia (Pemilik Acara, Superadmin, atau Admin Klien / IT terdelegasi)
     if (action === 'UPSERT_PANITIA') {
+      if (!canManageWorkspaceTeam(sessionUser)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              'Akses ditolak (403 Forbidden). Akun Anda tidak memiliki izin mengelola akun tim / panitia.',
+          },
+          { status: 403 }
+        );
+      }
+
       const id = body.id ? String(body.id).trim() : undefined;
       const username = String(body.username || '').trim().toLowerCase();
       const nama = String(body.nama || '').trim();
@@ -809,13 +825,33 @@ export async function PUT(request: NextRequest) {
           ? String(body.email).trim().toLowerCase()
           : undefined;
       const jabatan = String(body.jabatan || 'Panitia / WO').trim();
-      const clientId = String(body.clientId || 'client-utama').trim();
-      const clientName = String(body.clientName || 'Client Utama • Eko & Selo').trim();
+      const callerClientId = (sessionUser.clientId || 'client-utama').trim();
+      const requestedClientId = String(body.clientId || callerClientId).trim();
+
+      if (
+        sessionUser.role !== 'SUPERADMIN' &&
+        requestedClientId !== callerClientId
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              'Akses ditolak (403 Forbidden). Anda hanya dapat mengelola akun tim di dalam ruang kerja klien Anda sendiri.',
+          },
+          { status: 403 }
+        );
+      }
+
+      const clientId =
+        sessionUser.role === 'SUPERADMIN' ? requestedClientId : callerClientId;
+      const clientName = String(
+        body.clientName || sessionUser.clientName || 'Client Utama • Eko & Selo'
+      ).trim();
       const newPassword = String(body.password || '').trim();
 
       if (!username || !nama) {
         return NextResponse.json(
-          { success: false, error: 'Username dan Nama Panitia wajib diisi.' },
+          { success: false, error: 'Username dan Nama Anggota Tim wajib diisi.' },
           { status: 400 }
         );
       }
@@ -827,28 +863,101 @@ export async function PUT(request: NextRequest) {
         );
       }
 
-      if (!id && (!newPassword || newPassword.length < 6)) {
+      if (!id && (!newPassword || newPassword.length < 4)) {
         return NextResponse.json(
           {
             success: false,
-            error: 'Password untuk akun Panitia baru minimal 6 karakter.',
+            error: 'Password atau PIN untuk akun tim baru minimal 4 karakter.',
+          },
+          { status: 400 }
+        );
+      }
+
+      if (newPassword && newPassword.length < 4) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Password atau PIN baru minimal 4 karakter.',
           },
           { status: 400 }
         );
       }
 
       const dbAdmins = serverStore.getAdminUsers();
-      const collidingDefault = dbAdmins.find(
-        (u) => u.isDefaultUser && u.username.toLowerCase() === username
+      if (id) {
+        const existingTarget = dbAdmins.find((u) => u.id === id);
+        if (existingTarget) {
+          if (
+            existingTarget.isDefaultUser ||
+            existingTarget.role === 'SUPERADMIN'
+          ) {
+            return NextResponse.json(
+              {
+                success: false,
+                error:
+                  'Akun Pemegang Key Utama / Superadmin dilindungi dan tidak dapat diubah lewat menu akun tim.',
+              },
+              { status: 403 }
+            );
+          }
+          if (
+            sessionUser.role !== 'SUPERADMIN' &&
+            (existingTarget.clientId || 'client-utama').trim() !== callerClientId
+          ) {
+            return NextResponse.json(
+              {
+                success: false,
+                error:
+                  'Anda tidak memiliki izin mengubah akun tim milik ruang kerja klien lain.',
+              },
+              { status: 403 }
+            );
+          }
+        }
+      }
+
+      const collidingUser = dbAdmins.find(
+        (u) => u.id !== id && u.username.toLowerCase() === username
       );
-      if (collidingDefault) {
+      if (collidingUser) {
         return NextResponse.json(
           {
             success: false,
-            error: 'Username tersebut sudah digunakan oleh akun utama sistem.',
+            error: collidingUser.isDefaultUser
+              ? 'Username tersebut sudah digunakan oleh akun utama sistem.'
+              : 'Username tersebut sudah digunakan oleh akun tim lain.',
           },
           { status: 400 }
         );
+      }
+
+      const nextPermissions =
+        body.permissions && typeof body.permissions === 'object'
+          ? sanitizeAdminUserPermissions(body.permissions)
+          : undefined;
+
+      // Prevent privilege escalation by delegated workspace admins: cannot grant rights they don't hold
+      if (nextPermissions && !isPrivilegedDefaultOrSuperUser(sessionUser)) {
+        if (nextPermissions.finance && !callerPerms.finance) {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                'Akses ditolak (403 Forbidden). Anda tidak dapat memberikan hak akses Keuangan & Anggaran karena akun Anda sendiri tidak memegangnya.',
+            },
+            { status: 403 }
+          );
+        }
+        if (nextPermissions.invitationSettings && !callerPerms.invitationSettings) {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                'Akses ditolak (403 Forbidden). Anda tidak dapat memberikan hak edit Konten Undangan karena akun Anda tidak memegangnya.',
+            },
+            { status: 403 }
+          );
+        }
       }
 
       const panitiaUser = serverStore.upsertPanitiaUser({
@@ -859,6 +968,7 @@ export async function PUT(request: NextRequest) {
         jabatan,
         clientId,
         clientName,
+        ...(nextPermissions ? { permissions: nextPermissions } : {}),
         ...(newPassword ? { passwordHash: hashPassword(newPassword) } : {}),
       });
 
@@ -866,13 +976,16 @@ export async function PUT(request: NextRequest) {
         await serverStore.persistUserCredentialToVault(panitiaUser);
       }
       await serverStore.persistStateToSupabaseDirect();
-      const fullState = serverStore.getFullState(false);
+      const fullState = serverStore.getFullState(
+        !callerPerms.finance,
+        !callerPerms.workspaceAdmin
+      );
 
       return NextResponse.json({
         success: true,
         message: id
-          ? `Akun Panitia "${panitiaUser.username}" berhasil diperbarui.`
-          : `Akun Panitia "${panitiaUser.username}" berhasil ditambahkan.`,
+          ? `Akun tim "${panitiaUser.username}" berhasil diperbarui.`
+          : `Akun tim "${panitiaUser.username}" berhasil ditambahkan.`,
         panitiaUser: {
           id: panitiaUser.id,
           username: panitiaUser.username,
@@ -882,38 +995,91 @@ export async function PUT(request: NextRequest) {
           jabatan: panitiaUser.jabatan,
           clientId: panitiaUser.clientId,
           clientName: panitiaUser.clientName,
+          permissions: panitiaUser.permissions,
           isDefaultUser: false,
         },
         data: fullState,
       });
     }
 
-    // 2. Hapus / Kurangi Akun Panitia oleh User Default
+    // 2. Hapus / Cabut Akun Tim & Panitia (Pemilik Acara, Superadmin, atau Admin Klien / IT terdelegasi)
     if (action === 'DELETE_PANITIA') {
+      if (!canManageWorkspaceTeam(sessionUser)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              'Akses ditolak (403 Forbidden). Akun Anda tidak memiliki izin menghapus akun tim / panitia.',
+          },
+          { status: 403 }
+        );
+      }
+
       const targetId = String(body.id || '').trim();
       if (!targetId) {
         return NextResponse.json(
-          { success: false, error: 'ID akun Panitia wajib disertakan.' },
+          { success: false, error: 'ID akun tim wajib disertakan.' },
           { status: 400 }
         );
       }
-      const deleted = serverStore.deletePanitiaUser(targetId);
+      if (targetId === sessionUser.id) {
+        return NextResponse.json(
+          { success: false, error: 'Anda tidak dapat menghapus akun Anda sendiri yang sedang aktif.' },
+          { status: 400 }
+        );
+      }
+
+      const callerClientId = (sessionUser.clientId || 'client-utama').trim();
+      const targetUser = serverStore.getAdminUsers().find((u) => u.id === targetId);
+      if (
+        targetUser &&
+        sessionUser.role !== 'SUPERADMIN' &&
+        (targetUser.clientId || 'client-utama').trim() !== callerClientId
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              'Akses ditolak (403 Forbidden). Anda tidak dapat menghapus akun tim dari ruang kerja klien lain.',
+          },
+          { status: 403 }
+        );
+      }
+
+      const deleted = serverStore.deletePanitiaUser(
+        targetId,
+        sessionUser.role === 'SUPERADMIN' ? undefined : callerClientId
+      );
       if (!deleted) {
         return NextResponse.json(
           {
             success: false,
-            error: 'Akun tidak ditemukan atau merupakan akun default yang tidak dapat dihapus.',
+            error: 'Akun tidak ditemukan atau merupakan akun utama yang dilindungi.',
           },
           { status: 400 }
         );
       }
       await serverStore.persistStateToSupabaseDirect();
-      const fullState = serverStore.getFullState(false);
+      const fullState = serverStore.getFullState(
+        !callerPerms.finance,
+        !callerPerms.workspaceAdmin
+      );
       return NextResponse.json({
         success: true,
-        message: 'Akun Panitia berhasil dihapus.',
+        message: 'Akun tim berhasil dihapus.',
         data: fullState,
       });
+    }
+
+    if (!isPrivilegedDefaultOrSuperUser(sessionUser)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Akses ditolak (403 Forbidden). Hanya Pemegang Key Utama (Pemilik Acara / EO / Superadmin) yang dapat mengubah akun inti atau manajemen klien.',
+        },
+        { status: 403 }
+      );
     }
 
     // 2A-SUPER. Tambah / Edit Akun Co-Superadmin / Partner Developer (Hanya oleh SUPERADMIN)

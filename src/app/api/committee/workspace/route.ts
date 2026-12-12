@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 import { verifyAdminRequest } from '@/lib/auth';
+import { resolveUserPermissions } from '@/lib/adminPermissions';
 import { apiError, rateLimitByIp, rejectDisallowedOrigin } from '@/lib/apiGuard';
 import {
   ALL_COMMITTEE_SCOPES,
@@ -80,12 +81,14 @@ async function resolveAuthorizedContext(
     const ws = findWorkspaceByCommitteeToken(state, token);
     if (!ws) return null;
 
+    const adminPerms = adminSession ? resolveUserPermissions(adminSession) : null;
     const isAdmin = Boolean(
       adminSession &&
         (adminSession.role === 'SUPERADMIN' ||
-          (adminSession.clientId || 'client-utama') === ws.clientId)
+          (adminSession.clientId || 'client-utama') === ws.clientId) &&
+        (adminPerms?.committee || adminPerms?.workspaceAdmin)
     );
-    const isOwnerAdmin = Boolean(isAdmin && adminSession?.role !== 'PANITIA');
+    const isOwnerAdmin = Boolean(isAdmin && adminPerms?.workspaceAdmin);
     const pinSession = readCommitteeSession(req);
     const isPinValid = isCommitteeSessionValidForWorkspace(pinSession, ws);
 
@@ -97,10 +100,16 @@ async function resolveAuthorizedContext(
     const passLabel = isAdmin
       ? adminSession?.jabatan || (isOwnerAdmin ? 'Pemilik Acara' : 'Akun Panitia')
       : ws.passLabel;
-    const allowedScopes: CommitteePermissionScope[] = isAdmin
+    const allowedScopes: CommitteePermissionScope[] = isOwnerAdmin
       ? [...ALL_COMMITTEE_SCOPES]
-      : ws.allowedScopes;
-    const canUpload = isAdmin ? true : ws.canUpload;
+      : isAdmin
+        ? adminPerms?.committeeScopes ?? [...ALL_COMMITTEE_SCOPES]
+        : ws.allowedScopes;
+    const canUpload = isOwnerAdmin
+      ? true
+      : isAdmin
+        ? allowedScopes.includes('venue') || allowedScopes.includes('scripts')
+        : ws.canUpload;
 
     return {
       ws,
@@ -117,6 +126,10 @@ async function resolveAuthorizedContext(
 
   // Path 2: Authenticated Admin calling directly by clientId (from Admin Dashboard tab)
   if (adminSession) {
+    const adminPerms = resolveUserPermissions(adminSession);
+    if (!adminPerms.committee && !adminPerms.workspaceAdmin) {
+      return null;
+    }
     const cid =
       adminSession.role === 'SUPERADMIN'
         ? String(requestedClientId || adminSession.clientId || 'client-utama').trim()
@@ -130,7 +143,14 @@ async function resolveAuthorizedContext(
       ? state.budgetItems || []
       : state.settings.clientWorkspaces?.[effectiveCid]?.budgetItems || [];
     const hub = ensureCommitteeHubConfig(settings.committeeHub, settings);
-    const isOwnerAdmin = adminSession.role !== 'PANITIA';
+    const isOwnerAdmin = adminPerms.workspaceAdmin;
+    const resolvedScopes: CommitteePermissionScope[] = isOwnerAdmin
+      ? [...ALL_COMMITTEE_SCOPES]
+      : adminPerms.committeeScopes ?? [...ALL_COMMITTEE_SCOPES];
+    const resolvedCanUpload =
+      isOwnerAdmin ||
+      resolvedScopes.includes('venue') ||
+      resolvedScopes.includes('scripts');
 
     return {
       ws: {
@@ -142,21 +162,21 @@ async function resolveAuthorizedContext(
         schedules: Array.isArray(settings.scheduleEvents) ? settings.scheduleEvents : [],
         passId: 'admin',
         passLabel: adminSession.jabatan || (isOwnerAdmin ? 'Pemilik Acara' : 'Akun Panitia'),
-        isMasterPass: true,
+        isMasterPass: isOwnerAdmin,
         passEnabled: true,
         matchedShareToken: hub.access.shareToken,
         matchedEncryptedPin: hub.access.pinCode,
-        allowedScopes: [...ALL_COMMITTEE_SCOPES],
-        canUpload: true,
+        allowedScopes: resolvedScopes,
+        canUpload: resolvedCanUpload,
       },
       isAdmin: true,
       isOwnerAdmin,
       actorName: adminSession.nama || adminSession.username || 'Admin',
       passId: 'admin',
       passLabel: adminSession.jabatan || (isOwnerAdmin ? 'Pemilik Acara' : 'Akun Panitia'),
-      allowedScopes: [...ALL_COMMITTEE_SCOPES],
-      canEdit: true,
-      canUpload: true,
+      allowedScopes: resolvedScopes,
+      canEdit: resolvedScopes.length > 0,
+      canUpload: resolvedCanUpload,
     };
   }
 
@@ -326,7 +346,7 @@ export async function POST(req: NextRequest) {
       const result = applyAtomicCommitteeOp(existingHub, atomicOp, {
         actorName: ctx.actorName,
         roleBadge: ctx.passLabel,
-        isAdmin: ctx.isAdmin,
+        isAdmin: ctx.isOwnerAdmin,
         allowedScopes: ctx.allowedScopes,
         canUpload: ctx.canUpload,
       });

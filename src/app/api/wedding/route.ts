@@ -1,12 +1,36 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 import { isPrivilegedDefaultOrSuperUser, verifyAdminRequest } from '@/lib/auth';
+import { resolveUserPermissions } from '@/lib/adminPermissions';
 import { apiError, rateLimitByIp, rejectDisallowedOrigin } from '@/lib/apiGuard';
 import { verifyTurnstileToken } from '@/lib/turnstile';
 import { resolveClientIp } from '@/lib/env';
 import { resolvePackageCapabilities } from '@/lib/packageCatalog';
+import type { AdminUserPermissions, WeddingDatabaseSchema } from '@/types';
 
 export const dynamic = 'force-dynamic';
+
+function maskStateForPermissions(
+  state: WeddingDatabaseSchema,
+  perms: AdminUserPermissions
+): WeddingDatabaseSchema {
+  let out = state;
+  if (perms.guests === 'NONE') {
+    out = { ...out, guests: [] };
+  }
+  if (!perms.finance) {
+    out = {
+      ...out,
+      budgetItems: [],
+      settings: {
+        ...out.settings,
+        totalBudgetCap: 0,
+        giftTransactions: [],
+      },
+    };
+  }
+  return out;
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -22,8 +46,11 @@ export async function GET(req: NextRequest) {
     }
 
     await serverStore.reconcileWithSupabase();
-    const hideBudget = !isPrivilegedDefaultOrSuperUser(sessionUser);
-    const state = serverStore.getFullState(hideBudget);
+    const perms = resolveUserPermissions(sessionUser);
+    const state = maskStateForPermissions(
+      serverStore.getFullState(!perms.finance, !perms.workspaceAdmin),
+      perms
+    );
     return NextResponse.json({
       success: true,
       data: state,
@@ -100,51 +127,171 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const isPanitia = adminSession?.role === 'PANITIA';
-    const hideBudget = !isPrivilegedDefaultOrSuperUser(adminSession);
+    const perms = resolveUserPermissions(adminSession);
+    const hideBudget = !perms.finance;
+    const hideCommitteePins = !perms.workspaceAdmin;
+    const getSafeState = () =>
+      maskStateForPermissions(
+        serverStore.getFullState(hideBudget, hideCommitteePins),
+        perms
+      );
 
-    // Panitia is strictly forbidden from accessing or modifying Budgeting
+    // Granular server-side RBAC enforcement per module
     if (
-      isPanitia &&
-      (action === 'UPSERT_BUDGET' ||
-        action === 'DELETE_BUDGET' ||
-        action === 'RESET_DEFAULT' ||
-        action === 'IMPORT_BACKUP')
+      action === 'UPSERT_BUDGET' ||
+      action === 'DELETE_BUDGET' ||
+      action === 'UPDATE_GIFT_TRANSACTION_STATUS' ||
+      action === 'DELETE_GIFT_TRANSACTION'
     ) {
+      if (!perms.finance) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              'Akses ditolak (403 Forbidden). Akun Anda tidak memiliki izin pada modul Keuangan & Anggaran.',
+          },
+          { status: 403 }
+        );
+      }
+    }
+
+    if (action === 'RESET_DEFAULT' || action === 'IMPORT_BACKUP') {
+      if (!isPrivilegedDefaultOrSuperUser(adminSession)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              'Akses ditolak (403 Forbidden). Reset & Import Backup hanya tersedia untuk Pemegang Key Utama.',
+          },
+          { status: 403 }
+        );
+      }
+    }
+
+    if ((action === 'UPSERT_TASK' || action === 'DELETE_TASK') && !perms.checklist) {
       return NextResponse.json(
         {
           success: false,
           error:
-            'Akses ditolak (403 Forbidden). Akun Panitia tidak memiliki akses ke modul Anggaran / Budgeting.',
+            'Akses ditolak (403 Forbidden). Akun Anda tidak memiliki izin pada modul Checklist Persiapan.',
         },
         { status: 403 }
       );
     }
 
+    if (action === 'DELETE_GUEST' && perms.guests !== 'MANAGE') {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Akses ditolak (403 Forbidden). Akun Anda tidak memiliki izin menghapus data tamu.',
+        },
+        { status: 403 }
+      );
+    }
+
+    if (
+      (action === 'TOGGLE_PIN_WISH' ||
+        action === 'REPLY_WISH' ||
+        action === 'MODERATE_WISH' ||
+        action === 'DELETE_WISH') &&
+      perms.guests !== 'MANAGE' &&
+      !perms.invitationSettings &&
+      !perms.workspaceAdmin
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Akses ditolak (403 Forbidden). Akun Anda tidak memiliki izin mengelola Buku Tamu & Ucapan.',
+        },
+        { status: 403 }
+      );
+    }
+
+    // Always reconcile from cloud before mutating so concurrent multi-role edits never clobber fresh state
+    await serverStore.reconcileWithSupabase();
+
     switch (action) {
       case 'UPSERT_TASK': {
         const task = serverStore.upsertTask(payload);
+        await serverStore.persistStateToSupabaseDirect();
         return NextResponse.json({
           success: true,
           task,
-          data: serverStore.getFullState(hideBudget),
+          data: getSafeState(),
         });
       }
 
       case 'DELETE_TASK': {
         serverStore.deleteTask(payload.id);
+        await serverStore.persistStateToSupabaseDirect();
         return NextResponse.json({
           success: true,
-          data: serverStore.getFullState(hideBudget),
+          data: getSafeState(),
         });
       }
 
       case 'UPSERT_GUEST': {
+        if (perms.guests === 'NONE') {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                'Akses ditolak (403 Forbidden). Akun Anda tidak memiliki akses ke daftar tamu.',
+            },
+            { status: 403 }
+          );
+        }
+
+        if (perms.guests === 'CHECKIN_ONLY') {
+          const existingId = String(payload?.id || '').trim();
+          const currentState = serverStore.getFullState(true, true);
+          const existingGuest = existingId
+            ? currentState.guests.find((g) => g.id === existingId)
+            : undefined;
+          if (!existingGuest) {
+            return NextResponse.json(
+              {
+                success: false,
+                error:
+                  'Akses ditolak (403 Forbidden). Akun Penerima Tamu (QR Only) hanya boleh mencatat Check-In tamu yang sudah terdaftar.',
+              },
+              { status: 403 }
+            );
+          }
+          const guest = serverStore.upsertGuest({
+            ...existingGuest,
+            ...(payload?.rsvpStatus !== undefined
+              ? { rsvpStatus: payload.rsvpStatus }
+              : {}),
+            ...(payload?.attendanceStatus !== undefined
+              ? { attendanceStatus: payload.attendanceStatus }
+              : {}),
+            ...(payload?.deliveryStatus !== undefined
+              ? { deliveryStatus: payload.deliveryStatus }
+              : {}),
+            ...(typeof payload?.pax === 'number' ? { pax: payload.pax } : {}),
+            ...(payload?.notes !== undefined ? { notes: payload.notes } : {}),
+            updatedBy:
+              payload?.updatedBy ||
+              adminSession?.nama ||
+              adminSession?.username ||
+              'Penerima Tamu QR',
+          });
+          await serverStore.persistStateToSupabaseDirect();
+          return NextResponse.json({
+            success: true,
+            guest,
+            data: getSafeState(),
+          });
+        }
+
         // Server-side quota enforcement: Paket Gratis is strictly capped at 30 guests
         const isCreatingNewGuest = !payload?.id;
         const isSuperadminCaller = adminSession?.role === 'SUPERADMIN';
         if (isCreatingNewGuest && !isSuperadminCaller) {
-          const currentState = serverStore.getFullState(true);
+          const currentState = serverStore.getFullState(true, true);
           const rawTier =
             currentState.settings.subscriptionPackageId ||
             (currentState.settings as { wevPackageId?: string }).wevPackageId ||
@@ -162,10 +309,11 @@ export async function POST(req: NextRequest) {
           }
         }
         const guest = serverStore.upsertGuest(payload);
+        await serverStore.persistStateToSupabaseDirect();
         return NextResponse.json({
           success: true,
           guest,
-          data: serverStore.getFullState(hideBudget),
+          data: getSafeState(),
         });
       }
 
@@ -194,9 +342,10 @@ export async function POST(req: NextRequest) {
 
       case 'DELETE_GUEST': {
         serverStore.deleteGuest(payload.id);
+        await serverStore.persistStateToSupabaseDirect();
         return NextResponse.json({
           success: true,
-          data: serverStore.getFullState(hideBudget),
+          data: getSafeState(),
         });
       }
 
@@ -230,17 +379,19 @@ export async function POST(req: NextRequest) {
 
       case 'TOGGLE_PIN_WISH': {
         serverStore.togglePinWish(payload.id);
+        await serverStore.persistStateToSupabaseDirect();
         return NextResponse.json({
           success: true,
-          data: serverStore.getFullState(hideBudget),
+          data: getSafeState(),
         });
       }
 
       case 'REPLY_WISH': {
         serverStore.replyToWish(payload.id, payload.replyFromCouple);
+        await serverStore.persistStateToSupabaseDirect();
         return NextResponse.json({
           success: true,
-          data: serverStore.getFullState(hideBudget),
+          data: getSafeState(),
         });
       }
 
@@ -250,56 +401,83 @@ export async function POST(req: NextRequest) {
           payload.moderationStatus,
           payload.flaggedReason
         );
+        await serverStore.persistStateToSupabaseDirect();
         return NextResponse.json({
           success: true,
-          data: serverStore.getFullState(hideBudget),
+          data: getSafeState(),
         });
       }
 
       case 'DELETE_WISH': {
         serverStore.deleteWish(payload.id);
+        await serverStore.persistStateToSupabaseDirect();
         return NextResponse.json({
           success: true,
-          data: serverStore.getFullState(hideBudget),
+          data: getSafeState(),
         });
       }
 
       case 'UPSERT_BUDGET': {
         const budgetItem = serverStore.upsertBudgetItem(payload);
+        await serverStore.persistStateToSupabaseDirect();
         return NextResponse.json({
           success: true,
           budgetItem,
-          data: serverStore.getFullState(false),
+          data: getSafeState(),
         });
       }
 
       case 'DELETE_BUDGET': {
         serverStore.deleteBudgetItem(payload.id);
+        await serverStore.persistStateToSupabaseDirect();
         return NextResponse.json({
           success: true,
-          data: serverStore.getFullState(false),
+          data: getSafeState(),
         });
       }
 
       case 'UPDATE_SETTINGS': {
-        // If Panitia updates settings, prevent modifying totalBudgetCap
-        const safePayload = isPanitia
+        if (!perms.invitationSettings && !perms.workspaceAdmin) {
+          if (perms.finance && payload && 'totalBudgetCap' in payload) {
+            const settings = serverStore.updateSettings({
+              totalBudgetCap: payload.totalBudgetCap,
+            });
+            await serverStore.persistStateToSupabaseDirect();
+            return NextResponse.json({
+              success: true,
+              settings,
+              data: getSafeState(),
+            });
+          }
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                'Akses ditolak (403 Forbidden). Akun Anda tidak memiliki izin mengubah Pengaturan & Konten Undangan.',
+            },
+            { status: 403 }
+          );
+        }
+        const safePayload = !perms.finance
           ? (() => {
               const copy = { ...payload };
               delete copy.totalBudgetCap;
+              delete copy.giftTransactions;
               return copy;
             })()
           : payload;
         const settings = serverStore.updateSettings(safePayload);
+        await serverStore.persistStateToSupabaseDirect();
         return NextResponse.json({
           success: true,
           settings,
-          data: serverStore.getFullState(hideBudget),
+          data: getSafeState(),
         });
       }
 
       case 'IMPORT_BACKUP': {
         const state = serverStore.importFullBackup(payload);
+        await serverStore.persistStateToSupabaseDirect();
         return NextResponse.json({
           success: true,
           data: state,
@@ -329,7 +507,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({
           success: true,
           transaction: updated,
-          data: serverStore.getFullState(hideBudget),
+          data: getSafeState(),
         });
       }
 
@@ -345,12 +523,13 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({
           success: true,
           deleted,
-          data: serverStore.getFullState(hideBudget),
+          data: getSafeState(),
         });
       }
 
       case 'RESET_DEFAULT': {
         const state = serverStore.resetToDefault();
+        await serverStore.persistStateToSupabaseDirect();
         return NextResponse.json({
           success: true,
           data: state,

@@ -115,6 +115,8 @@ interface CommitteeHubPanelProps {
   suppressInlineNotice?: boolean;
   /** Optional external toast notifier (used in Admin Dashboard). */
   onNotify?: (message: string) => void;
+  /** Optional shortcut to jump to Registered Team Accounts & Granular Permissions manager. */
+  onOpenTeamAccounts?: () => void;
   isSaving?: boolean;
   isRefreshing?: boolean;
 }
@@ -277,6 +279,7 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
   onActiveTabChange,
   suppressInlineNotice = false,
   onNotify,
+  onOpenTeamAccounts,
   isSaving = false,
   isRefreshing = false,
 }) => {
@@ -3016,6 +3019,7 @@ export const CommitteeHubPanel: React.FC<CommitteeHubPanelProps> = ({
           eventLabel={eventLabel}
           siteOrigin={siteOrigin}
           onSaveHub={onSaveHub}
+          onOpenTeamAccounts={onOpenTeamAccounts}
           onCopyFeedback={(m) => {
             if (onNotify) onNotify(m);
             else notify(m);

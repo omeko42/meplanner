@@ -11,6 +11,10 @@ import {
   X,
 } from 'lucide-react';
 import type { AdminUser } from '@/types';
+import {
+  formatPermissionBadges,
+  resolveUserPermissions,
+} from '@/lib/adminPermissions';
 
 export interface SessionRbacModalProps {
   isOpen: boolean;
@@ -32,6 +36,22 @@ export const SessionRbacModal: React.FC<SessionRbacModalProps> = ({
   onLogout,
 }) => {
   if (!isOpen) return null;
+
+  const perms = resolveUserPermissions(adminUser);
+  const permBadges = formatPermissionBadges(perms);
+  const guestAccessLabel =
+    perms.guests === 'MANAGE'
+      ? 'Kelola Penuh & WA'
+      : perms.guests === 'CHECKIN_ONLY'
+        ? 'Check-In QR Saja'
+        : 'Tidak Diizinkan';
+  const committeeAccessLabel = !perms.committee
+    ? 'Tidak Diizinkan'
+    : (perms.committeeScopes?.length || 0) >= 5
+      ? 'Akses Penuh (5 Modul)'
+      : (perms.committeeScopes?.length || 0) === 0
+        ? 'Baca & Komentar'
+        : `${perms.committeeScopes?.length || 0} Modul Aktif`;
 
   return (
     <div className="fixed inset-0 z-[75] bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
@@ -101,10 +121,24 @@ export const SessionRbacModal: React.FC<SessionRbacModalProps> = ({
           </div>
 
           <div className="p-4 rounded-2xl bg-white border border-stone-200 space-y-2.5 shadow-2xs">
-            <span className="text-[11px] font-extrabold text-stone-800 uppercase tracking-wider flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-[#8B6914]" />
-              Hak Akses Fitur
-            </span>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-[11px] font-extrabold text-stone-800 uppercase tracking-wider flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-[#8B6914]" />
+                Hak Akses Fitur
+              </span>
+              {permBadges.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {permBadges.map((b) => (
+                    <span
+                      key={b.label}
+                      className="px-2 py-0.5 rounded-full bg-[#FAF3E3] border border-[#D4AF37]/40 text-[#8B6914] text-[10px] font-bold"
+                    >
+                      {b.label}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
             <div className="divide-y divide-stone-100 text-[11px]">
               <div className="py-2 flex items-center justify-between">
                 <span className="text-stone-700">
@@ -117,35 +151,63 @@ export const SessionRbacModal: React.FC<SessionRbacModalProps> = ({
                       : 'bg-stone-100 text-stone-400'
                   }`}
                 >
-                  {isSuperadmin ? 'Diizinkan' : 'Khusus Pemilik'}
+                  {isSuperadmin ? 'Diizinkan' : 'Khusus Superadmin'}
                 </span>
               </div>
               <div className="py-2 flex items-center justify-between">
                 <span className="text-stone-700">
-                  Pengelolaan Anggaran &amp; Vendor
+                  Pengelolaan Anggaran, Vendor &amp; Amplop
                 </span>
                 <span
                   className={`font-bold px-2 py-0.5 rounded-md ${
-                    !isPanitia
+                    perms.finance
                       ? 'bg-emerald-50 text-emerald-700'
                       : 'bg-rose-50 text-rose-600'
                   }`}
                 >
-                  {!isPanitia ? 'Diizinkan' : 'Tidak Tersedia untuk Panitia'}
+                  {perms.finance ? 'Diizinkan' : 'Terkunci'}
                 </span>
               </div>
               <div className="py-2 flex items-center justify-between">
                 <span className="text-stone-700">
                   Daftar Tamu, Kuota Pax &amp; RSVP
                 </span>
-                <span className="font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700">
-                  Diizinkan
+                <span
+                  className={`font-bold px-2 py-0.5 rounded-md ${
+                    perms.guests === 'MANAGE'
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : perms.guests === 'CHECKIN_ONLY'
+                        ? 'bg-sky-50 text-sky-700'
+                        : 'bg-rose-50 text-rose-600'
+                  }`}
+                >
+                  {guestAccessLabel}
                 </span>
               </div>
               <div className="py-2 flex items-center justify-between">
                 <span className="text-stone-700">Checklist Persiapan Acara</span>
-                <span className="font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700">
-                  Diizinkan
+                <span
+                  className={`font-bold px-2 py-0.5 rounded-md ${
+                    perms.checklist
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : 'bg-stone-100 text-stone-400'
+                  }`}
+                >
+                  {perms.checklist ? 'Diizinkan' : 'Terkunci'}
+                </span>
+              </div>
+              <div className="py-2 flex items-center justify-between">
+                <span className="text-stone-700">
+                  Ruang Panitia (Rundown, Denah &amp; Skrip MC)
+                </span>
+                <span
+                  className={`font-bold px-2 py-0.5 rounded-md ${
+                    perms.committee
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : 'bg-stone-100 text-stone-400'
+                  }`}
+                >
+                  {committeeAccessLabel}
                 </span>
               </div>
               <div className="py-2 flex items-center justify-between">
@@ -154,26 +216,30 @@ export const SessionRbacModal: React.FC<SessionRbacModalProps> = ({
                 </span>
                 <span
                   className={`font-bold px-2 py-0.5 rounded-md ${
-                    !isPanitia
+                    perms.invitationSettings
                       ? 'bg-emerald-50 text-emerald-700'
                       : 'bg-stone-100 text-stone-400'
                   }`}
                 >
-                  {!isPanitia ? 'Diizinkan' : 'Hanya Lihat'}
+                  {perms.invitationSettings ? 'Diizinkan' : 'Terkunci'}
                 </span>
               </div>
               <div className="py-2 flex items-center justify-between">
                 <span className="text-stone-700">
-                  Pengaturan Pembayaran &amp; Lisensi
+                  Kelola Tim &amp; Admin Ruang Kerja Klien (IT)
                 </span>
                 <span
                   className={`font-bold px-2 py-0.5 rounded-md ${
-                    isSuperadmin
-                      ? 'bg-emerald-50 text-emerald-700'
+                    perms.workspaceAdmin
+                      ? 'bg-amber-50 text-amber-800'
                       : 'bg-stone-100 text-stone-400'
                   }`}
                 >
-                  {isSuperadmin ? 'Diizinkan' : 'Dibatasi'}
+                  {perms.workspaceAdmin
+                    ? isPanitia
+                      ? 'Delegasi Klien Ini Saja'
+                      : 'Pemegang Key Utama'
+                    : 'Dibatasi'}
                 </span>
               </div>
             </div>

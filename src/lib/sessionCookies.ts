@@ -144,5 +144,6 @@ export function publicSessionUser(user: SessionUser): SessionUser {
     clientId: user.clientId,
     clientName: user.clientName,
     tenantId: user.tenantId,
+    ...(user.permissions ? { permissions: user.permissions } : {}),
   };
 }

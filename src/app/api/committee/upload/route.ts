@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
 import { verifyAdminRequest } from '@/lib/auth';
+import { resolveUserPermissions } from '@/lib/adminPermissions';
 import { apiError, rateLimitByIp, rejectDisallowedOrigin } from '@/lib/apiGuard';
 import { isValidCommitteeToken } from '@/lib/committeeHub';
 import {
@@ -46,8 +47,16 @@ export async function POST(req: NextRequest) {
 
     const token = String(req.nextUrl.searchParams.get('token') || '').trim();
     const adminSession = verifyAdminRequest(req);
+    const adminPerms = adminSession ? resolveUserPermissions(adminSession) : null;
     let clientId = adminSession?.clientId || 'client-utama';
-    let authorized = Boolean(adminSession);
+    let authorized = Boolean(
+      adminSession &&
+        adminPerms &&
+        (adminPerms.workspaceAdmin ||
+          (adminPerms.committee &&
+            ((adminPerms.committeeScopes || []).includes('venue') ||
+              (adminPerms.committeeScopes || []).includes('scripts'))))
+    );
 
     if (!authorized && isValidCommitteeToken(token)) {
       const state = await serverStore.reconcileWithSupabase();

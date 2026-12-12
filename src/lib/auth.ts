@@ -41,6 +41,7 @@ interface SessionPayload {
   isDefaultUser?: boolean;
   clientId?: string;
   clientName?: string;
+  permissions?: AdminUser['permissions'];
   /**
    * Tenant this session belongs to.
    *
@@ -217,6 +218,7 @@ export function createSessionToken(user: SessionUser): string {
     isDefaultUser: user.isDefaultUser,
     clientId: user.clientId,
     clientName: user.clientName,
+    ...(user.permissions ? { permissions: user.permissions } : {}),
     tenantId: user.tenantId,
     exp: Date.now() + SESSION_TTL_MS,
   };
@@ -310,6 +312,7 @@ export function verifySessionToken(token?: string): SessionUser | null {
       isDefaultUser: parsed.isDefaultUser,
       clientId: normalizedClientId,
       clientName: normalizedClientName,
+      ...(parsed.permissions ? { permissions: parsed.permissions } : {}),
       tenantId: parsed.tenantId,
     };
   } catch {
@@ -432,6 +435,7 @@ export function authenticateAdminCredentials(
         isDefaultUser: user.isDefaultUser,
         clientId: user.clientId || 'client-utama',
         clientName: user.clientName || 'Klien Utama • Agung & Selo',
+        ...(user.permissions ? { permissions: user.permissions } : {}),
       };
     }
   }

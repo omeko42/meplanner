@@ -1047,6 +1047,18 @@ export interface CommitteeHubConfig {
   updatedBy?: string;
 }
 
+export type GuestAccessLevel = 'NONE' | 'CHECKIN_ONLY' | 'MANAGE';
+
+export interface AdminUserPermissions {
+  checklist: boolean;
+  finance: boolean; // Anggaran, Vendor, Amplop Digital & Rekap Keuangan (Bendahara)
+  guests: GuestAccessLevel; // 'NONE' | 'CHECKIN_ONLY' | 'MANAGE'
+  committee: boolean; // Ruang Panitia (Rundown, Susunan Tim, Denah, Naskah MC)
+  committeeScopes?: CommitteePermissionScope[]; // Granular sub-scopes inside Ruang Panitia
+  invitationSettings: boolean; // Edit Konten Undangan, Tema, Foto, Musik & Jadwal
+  workspaceAdmin: boolean; // Admin IT / EO Khusus Client Ini (kelola akun tim & pass akses di client ini saja)
+}
+
 export interface AdminUser {
   id: string;
   username: string;
@@ -1057,6 +1069,7 @@ export interface AdminUser {
   isDefaultUser?: boolean;
   clientId?: string;
   clientName?: string;
+  permissions?: AdminUserPermissions;
   /** @deprecated Server-side only — use `AdminUserWithCredentials`. */
   password?: string;
   /** @deprecated Server-side only — use `AdminUserWithCredentials`. */

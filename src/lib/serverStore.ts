@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { isGroupGuest } from '@/lib/groupGuestHelper';
+import { sanitizeAdminUserPermissions } from '@/lib/adminPermissions';
 import {
   WeddingDatabaseSchema,
   WeddingSettings,
@@ -11,6 +12,7 @@ import {
   BudgetVendorItem,
   RsvpStatus,
   AdminUser,
+  AdminUserPermissions,
   GiftTransactionRecord,
   GiftTransactionChannel,
   GiftTransactionStatus,
@@ -190,6 +192,7 @@ function sanitizeStoreForClient(store: WeddingDatabaseSchema): WeddingDatabaseSc
       isDefaultUser: u.isDefaultUser,
       clientId: u.clientId || 'client-utama',
       clientName: u.clientName || 'Client Utama • Eko & Selo',
+      ...(u.permissions ? { permissions: u.permissions } : {}),
     })),
   };
 }
@@ -213,6 +216,7 @@ export function stripCredentialFields(
       isDefaultUser: u.isDefaultUser,
       clientId: u.clientId || 'client-utama',
       clientName: u.clientName || 'Client Utama • Eko & Selo',
+      ...(u.permissions ? { permissions: u.permissions } : {}),
     })),
   };
 }
@@ -796,10 +800,13 @@ export const serverStore = {
     return localStore;
   },
 
-  getFullState: (hideBudgetForPanitia = false): WeddingDatabaseSchema => {
+  getFullState: (
+    hideBudgetForPanitia = false,
+    hideCommitteePins: boolean = hideBudgetForPanitia
+  ): WeddingDatabaseSchema => {
     const sanitized = projectCommitteePinsForAdminResponse(
       sanitizeStoreForClient(getStore()),
-      hideBudgetForPanitia
+      hideCommitteePins
     );
     if (hideBudgetForPanitia) {
       return {
@@ -855,6 +862,7 @@ export const serverStore = {
     clientId?: string;
     clientName?: string;
     passwordHash?: string;
+    permissions?: AdminUserPermissions;
   }): AdminUser => {
     const store = getStore();
     const cleanUsername = input.username.trim().toLowerCase();
@@ -868,6 +876,10 @@ export const serverStore = {
 
     if (existingIdx >= 0) {
       const prev = store.adminUsers[existingIdx];
+      const nextPermissions =
+        input.permissions !== undefined
+          ? sanitizeAdminUserPermissions(input.permissions)
+          : prev.permissions;
       const updated: AdminUser = {
         ...prev,
         username: cleanUsername,
@@ -879,6 +891,7 @@ export const serverStore = {
             : prev.email || `${cleanUsername}@wedding.local`,
         clientId: input.clientId || prev.clientId || 'client-utama',
         clientName: input.clientName || prev.clientName || 'Client Utama • Eko & Selo',
+        ...(nextPermissions ? { permissions: nextPermissions } : {}),
         ...(input.passwordHash ? { passwordHash: input.passwordHash, password: '' } : {}),
       };
       store.adminUsers[existingIdx] = updated;
@@ -891,11 +904,12 @@ export const serverStore = {
       username: cleanUsername,
       nama: input.nama.trim(),
       role: 'PANITIA',
-      jabatan: input.jabatan || 'Panitia / WO (Akses Non-Budgeting)',
+      jabatan: input.jabatan || 'Panitia / WO (Akses Terdelegasi)',
       email: cleanEmail || `${cleanUsername}@wedding.local`,
       isDefaultUser: false,
       clientId: input.clientId || 'client-utama',
       clientName: input.clientName || 'Client Utama • Eko & Selo',
+      permissions: sanitizeAdminUserPermissions(input.permissions),
       passwordHash: input.passwordHash,
     };
     store.adminUsers.push(newPanitia);
@@ -903,11 +917,14 @@ export const serverStore = {
     return newPanitia;
   },
 
-  deletePanitiaUser: (id: string): boolean => {
+  deletePanitiaUser: (id: string, allowedClientId?: string): boolean => {
     const store = getStore();
     const target = store.adminUsers.find((u) => u.id === id);
-    if (!target || target.isDefaultUser) {
-      return false; // Cannot delete default users via panitia delete
+    if (!target || target.isDefaultUser || target.role === 'SUPERADMIN') {
+      return false; // Cannot delete default users or superadmin via panitia delete
+    }
+    if (allowedClientId && (target.clientId || 'client-utama') !== allowedClientId) {
+      return false; // Delegated workspace admin cannot delete users outside their client workspace
     }
     store.adminUsers = store.adminUsers.filter((u) => u.id !== id);
     persistStore(store);

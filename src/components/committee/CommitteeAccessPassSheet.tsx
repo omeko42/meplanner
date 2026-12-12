@@ -37,6 +37,7 @@ interface CommitteeAccessPassSheetProps {
   siteOrigin: string;
   onSaveHub: (nextHub: CommitteeHubConfig, toastMsg?: string) => Promise<void> | void;
   onCopyFeedback: (msg: string) => void;
+  onOpenTeamAccounts?: () => void;
 }
 
 export const CommitteeAccessPassSheet: React.FC<CommitteeAccessPassSheetProps> = ({
@@ -45,6 +46,7 @@ export const CommitteeAccessPassSheet: React.FC<CommitteeAccessPassSheetProps> =
   siteOrigin,
   onSaveHub,
   onCopyFeedback,
+  onOpenTeamAccounts,
 }) => {
   const cleanOrigin = (siteOrigin || 'https://meplan.biz.id').replace(/\/+$/, '');
   const masterShareUrl = `${cleanOrigin}/panitia/${hub.access.shareToken}`;
@@ -170,6 +172,34 @@ export const CommitteeAccessPassSheet: React.FC<CommitteeAccessPassSheetProps> =
 
   return (
     <div className="space-y-4">
+      {onOpenTeamAccounts && (
+        <div className="rounded-3xl bg-gradient-to-r from-[#FAF3E3] via-[#FFFDF9] to-[#FAF3E3] border border-[#D4AF37]/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-stone-900 text-[#D4AF37] flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-extrabold text-[#1C1610]">
+                Akun Login Tim &amp; Izin Per-Modul (Username / Email Google + Password/PIN)
+              </p>
+              <p className="text-[11px] text-stone-600 mt-0.5 leading-relaxed">
+                Daftarkan akun khusus untuk <strong>Bendahara</strong> (Anggaran),{' '}
+                <strong>Tim Daftar Tamu</strong>, <strong>Penerima Tamu QR</strong>, atau{' '}
+                <strong>Admin IT Klien</strong> — izin modul bisa dicentang satu per satu tanpa mengganggu Pemegang Key Utama.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenTeamAccounts}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-stone-900 hover:bg-stone-800 text-[#FAF6EE] text-xs font-bold shrink-0 whitespace-nowrap cursor-pointer transition-colors"
+          >
+            <Users className="w-3.5 h-3.5 text-[#D4AF37]" />
+            <span>Kelola Akun Login Tim &rarr;</span>
+          </button>
+        </div>
+      )}
+
       {/* MASTER PASS CARD */}
       <div className="rounded-3xl bg-white border border-[#D4AF37]/45 p-4 sm:p-5 shadow-xs space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
