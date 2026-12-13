@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { serverStore } from '@/lib/serverStore';
-import { verifyAdminRequest } from '@/lib/auth';
 import { apiError, rateLimit, rateLimitByIp, rejectDisallowedOrigin } from '@/lib/apiGuard';
 import { isValidCommitteePin, isValidCommitteeToken, normalizeCommitteePin } from '@/lib/committeeHub';
 import { decryptCommitteePin } from '@/lib/committeeCrypto';
@@ -69,12 +68,6 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const adminSession = verifyAdminRequest(req);
-    const isAdminForWs = Boolean(
-      adminSession &&
-        (adminSession.role === 'SUPERADMIN' ||
-          (adminSession.clientId || 'client-utama') === ws.clientId)
-    );
     const committeeSession = readCommitteeSession(req);
     const hasValidPinSession = isCommitteeSessionValidForWorkspace(committeeSession, ws);
 
@@ -91,13 +84,12 @@ export async function GET(req: NextRequest) {
         passLabel: ws.passLabel,
         passDivisionHint: ws.passDivisionHint || '',
         allowedScopes: ws.allowedScopes,
-        alreadyAuthenticated: isAdminForWs || hasValidPinSession,
-        actorName: isAdminForWs
-          ? adminSession?.nama || adminSession?.username || 'Admin'
-          : hasValidPinSession
-            ? committeeSession?.actorName || 'Panitia'
-            : '',
-        isAdmin: isAdminForWs,
+        // Portal /panitia/[token] strictly authenticates by the panitia pass session
+        // so owners testing a crew link on their own browser experience the real crew flow
+        // and never get silently overwritten by their /admin cookie.
+        alreadyAuthenticated: hasValidPinSession,
+        actorName: hasValidPinSession ? committeeSession?.actorName || 'Panitia' : '',
+        isAdmin: false,
       },
       { headers: { 'Cache-Control': 'no-store, max-age=0' } }
     );

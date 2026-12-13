@@ -46,31 +46,47 @@ export async function POST(req: NextRequest) {
     }
 
     const token = String(req.nextUrl.searchParams.get('token') || '').trim();
-    const adminSession = verifyAdminRequest(req);
-    const adminPerms = adminSession ? resolveUserPermissions(adminSession) : null;
-    let clientId = adminSession?.clientId || 'client-utama';
-    let authorized = Boolean(
-      adminSession &&
-        adminPerms &&
-        (adminPerms.workspaceAdmin ||
-          (adminPerms.committee &&
-            ((adminPerms.committeeScopes || []).includes('venue') ||
-              (adminPerms.committeeScopes || []).includes('scripts'))))
-    );
+    let clientId = 'client-utama';
+    let authorized = false;
 
-    if (!authorized && isValidCommitteeToken(token)) {
+    if (isValidCommitteeToken(token)) {
       const state = await serverStore.reconcileWithSupabase();
       const ws = findWorkspaceByCommitteeToken(state, token);
       if (ws) {
         const pinSession = readCommitteeSession(req);
-        if (
-          isCommitteeSessionValidForWorkspace(pinSession, ws) &&
-          ws.canUpload
-        ) {
-          authorized = true;
+        if (isCommitteeSessionValidForWorkspace(pinSession, ws)) {
+          authorized = Boolean(ws.canUpload);
           clientId = ws.clientId;
+        } else {
+          const adminSession = verifyAdminRequest(req);
+          const adminPerms = adminSession ? resolveUserPermissions(adminSession) : null;
+          if (
+            adminSession &&
+            adminPerms &&
+            (adminSession.role === 'SUPERADMIN' ||
+              (adminSession.clientId || 'client-utama') === ws.clientId) &&
+            (adminPerms.workspaceAdmin ||
+              (adminPerms.committee &&
+                ((adminPerms.committeeScopes || []).includes('venue') ||
+                  (adminPerms.committeeScopes || []).includes('scripts'))))
+          ) {
+            authorized = true;
+            clientId = ws.clientId;
+          }
         }
       }
+    } else {
+      const adminSession = verifyAdminRequest(req);
+      const adminPerms = adminSession ? resolveUserPermissions(adminSession) : null;
+      clientId = adminSession?.clientId || 'client-utama';
+      authorized = Boolean(
+        adminSession &&
+          adminPerms &&
+          (adminPerms.workspaceAdmin ||
+            (adminPerms.committee &&
+              ((adminPerms.committeeScopes || []).includes('venue') ||
+                (adminPerms.committeeScopes || []).includes('scripts'))))
+      );
     }
 
     if (!authorized) {

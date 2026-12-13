@@ -81,6 +81,26 @@ async function resolveAuthorizedContext(
     const ws = findWorkspaceByCommitteeToken(state, token);
     if (!ws) return null;
 
+    const pinSession = readCommitteeSession(req);
+    const isPinValid = isCommitteeSessionValidForWorkspace(pinSession, ws);
+
+    // Always prioritize an active panitia pass session on /panitia/[token] so that
+    // even if the same browser also holds an /admin cookie (e.g. owner testing a crew link),
+    // edits are attributed to the crew member's entered name & pass role — never overwritten by Admin.
+    if (isPinValid && pinSession) {
+      return {
+        ws,
+        isAdmin: false,
+        isOwnerAdmin: false,
+        actorName: pinSession.actorName || 'Panitia',
+        passId: ws.passId,
+        passLabel: ws.passLabel,
+        allowedScopes: ws.allowedScopes,
+        canEdit: ws.allowedScopes.length > 0,
+        canUpload: ws.canUpload,
+      };
+    }
+
     const adminPerms = adminSession ? resolveUserPermissions(adminSession) : null;
     const isAdmin = Boolean(
       adminSession &&
@@ -89,34 +109,25 @@ async function resolveAuthorizedContext(
         (adminPerms?.committee || adminPerms?.workspaceAdmin)
     );
     const isOwnerAdmin = Boolean(isAdmin && adminPerms?.workspaceAdmin);
-    const pinSession = readCommitteeSession(req);
-    const isPinValid = isCommitteeSessionValidForWorkspace(pinSession, ws);
 
-    if (!isAdmin && !isPinValid) return null;
+    if (!isAdmin) return null;
 
-    const actorName = isAdmin
-      ? adminSession?.nama || adminSession?.username || 'Pemilik Acara'
-      : pinSession?.actorName || 'Panitia';
-    const passLabel = isAdmin
-      ? adminSession?.jabatan || (isOwnerAdmin ? 'Pemilik Acara' : 'Akun Panitia')
-      : ws.passLabel;
+    const actorName = adminSession?.nama || adminSession?.username || 'Pemilik Acara';
+    const passLabel =
+      adminSession?.jabatan || (isOwnerAdmin ? 'Pemilik Acara' : 'Akun Panitia');
     const allowedScopes: CommitteePermissionScope[] = isOwnerAdmin
       ? [...ALL_COMMITTEE_SCOPES]
-      : isAdmin
-        ? adminPerms?.committeeScopes ?? [...ALL_COMMITTEE_SCOPES]
-        : ws.allowedScopes;
+      : adminPerms?.committeeScopes ?? [...ALL_COMMITTEE_SCOPES];
     const canUpload = isOwnerAdmin
       ? true
-      : isAdmin
-        ? allowedScopes.includes('venue') || allowedScopes.includes('scripts')
-        : ws.canUpload;
+      : allowedScopes.includes('venue') || allowedScopes.includes('scripts');
 
     return {
       ws,
-      isAdmin,
+      isAdmin: true,
       isOwnerAdmin,
       actorName,
-      passId: isAdmin ? 'admin' : ws.passId,
+      passId: 'admin',
       passLabel,
       allowedScopes,
       canEdit: allowedScopes.length > 0,
