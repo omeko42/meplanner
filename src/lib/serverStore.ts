@@ -1449,6 +1449,21 @@ export const serverStore = {
     let targetGuest: WeddingGuest;
     if (matchIdx >= 0) {
       const prev = guestList[matchIdx];
+      const submittedInst = (payload.institution || '').trim();
+      const validSubmittedInst =
+        submittedInst &&
+        submittedInst !== '-' &&
+        submittedInst.toLowerCase() !== 'di tempat'
+          ? submittedInst
+          : '';
+      const prevNotes = String(prev.notes || '').trim();
+      const mergedNotes = validSubmittedInst
+        ? !prevNotes
+          ? validSubmittedInst
+          : prevNotes.toLowerCase().includes(validSubmittedInst.toLowerCase())
+            ? prevNotes
+            : `${prevNotes} • ${validSubmittedInst}`
+        : prevNotes;
       targetGuest = {
         ...prev,
         rsvpStatus: payload.rsvpStatus,
@@ -1456,7 +1471,8 @@ export const serverStore = {
         pax: payload.rsvpStatus === 'Hadir' ? submittedPax : prev.pax,
         confirmedPax: payload.rsvpStatus === 'Hadir' ? submittedPax : 0,
         phone: payload.phone || prev.phone,
-        institution: payload.institution || prev.institution,
+        institution: prev.institution || 'di Tempat',
+        notes: mergedNotes,
         sessionChoice: payload.sessionChoice || prev.sessionChoice || 'Resepsi',
         wishes: payload.message || prev.wishes,
         updatedAt: nowSlash,
@@ -1518,33 +1534,38 @@ export const serverStore = {
         targetSettings.moderationBlockedKeywords
       );
 
-      const rawWishInst = (
-        payload.institution ||
-        (targetGuest.institution &&
-        targetGuest.institution.trim() !== '-' &&
-        targetGuest.institution.trim().toLowerCase() !== 'di tempat'
-          ? targetGuest.institution
-          : '')
-      ).trim();
+      const existingWishIdx =
+        !isGroupLinkSubmission && cleanCode !== 'global'
+          ? wishList.findIndex(
+              (w) =>
+                (w.guestId && w.guestId === targetGuest.id) ||
+                (w.invitationCode &&
+                  targetGuest.invitationCode &&
+                  w.invitationCode.toLowerCase() ===
+                    targetGuest.invitationCode.toLowerCase())
+            )
+          : wishList.findIndex(
+              (w) =>
+                w.guestName.trim().toLowerCase() === cleanName.toLowerCase() &&
+                (w.clientId || 'client-utama') === targetClientId
+            );
+
+      const prevWish = existingWishIdx >= 0 ? wishList[existingWishIdx] : undefined;
 
       createdWish = {
-        id: `wish_${Date.now().toString(36)}`,
+        id: prevWish?.id || `wish_${Date.now().toString(36)}`,
         guestId: targetGuest.id,
         invitationCode: targetGuest.invitationCode,
         guestName: cleanName,
-        institution:
-          rawWishInst &&
-          rawWishInst !== '-' &&
-          rawWishInst.toLowerCase() !== 'di tempat'
-            ? rawWishInst
-            : '',
+        institution: '',
         relation: payload.relation || targetGuest.guestType || 'Tamu Kehormatan',
         phone: payload.phone || targetGuest.phone || '',
         rsvpStatus: payload.rsvpStatus,
         pax: payload.rsvpStatus === 'Hadir' ? submittedPax : 0,
         message: rawMessage,
         createdAt: new Date().toISOString(),
-        isPinned: false,
+        isPinned: prevWish?.isPinned ?? false,
+        replyFromCouple: prevWish?.replyFromCouple,
         moderationStatus: modAnalysis.isNegative ? 'FLAGGED' : 'APPROVED',
         flaggedReason: modAnalysis.flaggedReason || undefined,
         originalUrlGuestParam: payload.originalUrlGuestParam,
@@ -1557,6 +1578,9 @@ export const serverStore = {
         devicePlatform: payload.devicePlatform,
         clientId: targetClientId,
       };
+      if (existingWishIdx >= 0) {
+        wishList.splice(existingWishIdx, 1);
+      }
       wishList.unshift(createdWish);
     }
 

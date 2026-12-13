@@ -4190,6 +4190,15 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       }
     }
 
+    if (!giftRsvpChoice) {
+      setGiftFormError(
+        lang === 'ID'
+          ? 'Mohon pilih Status Kehadiran terlebih dahulu (Hadir / Berhalangan Hadir / Masih Ragu).'
+          : 'Please select your Attendance Status first (Attending / Unable to Attend / Tentative).'
+      );
+      return;
+    }
+
     setGiftFormError('');
     setIsSubmittingGiftRecord(true);
     if (!rsvpName.trim() && finalSender) {
@@ -7937,39 +7946,36 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                               </span>
                             )}
                           </div>
-                          {w.institution &&
-                            w.institution.trim() !== '-' &&
-                            w.institution.trim().toLowerCase() !== 'di tempat' && (
-                              <p className="text-[11px] text-[#9A742B] font-medium truncate">
-                                {w.institution}
-                              </p>
-                            )}
                         </div>
 
-                        {w.rsvpStatus && w.rsvpStatus !== 'Belum Konfirmasi' && (
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                              w.rsvpStatus === 'Hadir'
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                : w.rsvpStatus === 'Tidak Hadir'
-                                ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                : 'bg-amber-50 text-amber-700 border border-amber-200'
-                            }`}
-                          >
-                            {lang === 'ID'
-                              ? w.rsvpStatus === 'Tidak Hadir'
-                                ? 'Berhalangan'
-                                : w.rsvpStatus
-                              : w.rsvpStatus === 'Hadir'
-                              ? 'Attending'
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                            w.rsvpStatus === 'Hadir'
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                               : w.rsvpStatus === 'Tidak Hadir'
-                              ? 'Unable to Attend'
-                              : 'Tentative'}{' '}
-                            {w.rsvpStatus === 'Hadir'
-                              ? `(${w.pax} ${lang === 'ID' ? 'Orang' : 'Pax'})`
-                              : ''}
-                          </span>
-                        )}
+                              ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                              : w.rsvpStatus === 'Masih Ragu'
+                              ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                              : 'bg-stone-100 text-stone-600 border border-stone-200'
+                          }`}
+                        >
+                          {lang === 'ID'
+                            ? w.rsvpStatus === 'Tidak Hadir'
+                              ? 'Berhalangan'
+                              : w.rsvpStatus === 'Hadir' || w.rsvpStatus === 'Masih Ragu'
+                              ? w.rsvpStatus
+                              : 'Belum Konfirmasi'
+                            : w.rsvpStatus === 'Hadir'
+                            ? 'Attending'
+                            : w.rsvpStatus === 'Tidak Hadir'
+                            ? 'Unable to Attend'
+                            : w.rsvpStatus === 'Masih Ragu'
+                            ? 'Tentative'
+                            : 'Unconfirmed'}{' '}
+                          {w.rsvpStatus === 'Hadir'
+                            ? `(${w.pax} ${lang === 'ID' ? 'Orang' : 'Pax'})`
+                            : ''}
+                        </span>
                       </div>
 
                       <p className="text-xs sm:text-sm text-stone-700 leading-relaxed break-words">
@@ -9643,18 +9649,20 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     <div>
                       <label className="block text-[11px] font-bold text-stone-600 mb-1">
                         {lang === 'ID'
-                          ? 'Status Kehadiran (Opsional)'
-                          : 'Attendance Status (Optional)'}
+                          ? 'Status Kehadiran *'
+                          : 'Attendance Status *'}
                       </label>
                       <select
+                        required
                         value={giftRsvpChoice}
-                        onChange={(e) =>
-                          setGiftRsvpChoice(e.target.value as RsvpStatus | '')
-                        }
+                        onChange={(e) => {
+                          setGiftRsvpChoice(e.target.value as RsvpStatus | '');
+                          if (giftFormError) setGiftFormError('');
+                        }}
                         className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-[#FAF8F5] text-xs font-semibold text-stone-900 focus:outline-none focus:border-[#D4AF37]"
                       >
                         <option value="">
-                          {lang === 'ID' ? 'Belum Memilih' : 'Skip / Not Selected'}
+                          {lang === 'ID' ? 'Pilih Status...' : 'Select Status...'}
                         </option>
                         <option value="Hadir">
                           {lang === 'ID' ? 'Hadir' : 'Will Attend'}
@@ -9750,7 +9758,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                       ? lang === 'ID'
                         ? 'Menyimpan...'
                         : 'Saving...'
-                      : activeGiftProceedModal.kind === 'QRIS'
+                      : !giftRsvpChoice
+                        ? lang === 'ID'
+                          ? 'Pilih Status Kehadiran Dulu'
+                          : 'Select Attendance Status First'
+                        : activeGiftProceedModal.kind === 'QRIS'
                         ? lang === 'ID'
                           ? 'Lanjut Lihat QRIS →'
                           : 'Continue to QRIS →'

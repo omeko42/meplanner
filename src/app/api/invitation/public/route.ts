@@ -257,6 +257,7 @@ export async function GET(req: NextRequest) {
           ...w,
           guestName:
             (!isGroupLinked && linkedGuest?.guestName) || w.guestName,
+          institution: '',
           rsvpStatus: liveRsvp,
           pax: livePax,
           phone: '',
