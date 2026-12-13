@@ -41,6 +41,8 @@ html {
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
   overflow-x: clip;
+  overscroll-behavior-x: none;
+  touch-action: manipulation;
   font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
   text-rendering: optimizeLegibility;
   /* Default 100% (16px) calibrated for 1920x1080 PC; auto-shrinks proportionally on narrower/wider PCs and Mobile */
@@ -102,6 +104,60 @@ body {
   line-height: 1.62;
   letter-spacing: -0.006em;
   overflow-x: clip;
+  overscroll-behavior-x: none;
+  touch-action: manipulation;
+}
+
+/* ============================================================================
+ * Mobile Anti-Auto-Zoom & Smooth Typing Ergonomics (iOS Safari, Chrome & WA WebView)
+ * Mobile browsers automatically zoom when focusing any input/textarea/select
+ * whose computed font-size is below 16px. Enforcing 16px physical CSS pixels on
+ * coarse/mobile viewports stops auto-zoom completely, keeps horizontal slide locked
+ * to 0px, and adds smooth focus scroll margins so the keyboard never hides fields.
+ * ============================================================================ */
+@media (max-width: 767px), (pointer: coarse) and (max-width: 1180px), (hover: none) and (max-width: 1180px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="image"]),
+  textarea,
+  select,
+  [contenteditable="true"] {
+    font-size: 16px !important;
+    line-height: 1.45;
+    max-width: 100%;
+    min-width: 0;
+    scroll-margin-top: 96px;
+    scroll-margin-bottom: 180px;
+    touch-action: manipulation;
+  }
+
+  /* Keep placeholder at 16px too so iOS Safari never auto-zooms empty inputs,
+     with clean sans-serif metrics so monospace PIN/password hints never clip */
+  input::placeholder,
+  textarea::placeholder {
+    font-size: 16px !important;
+    font-family: var(--font-inter), Inter, system-ui, -apple-system, sans-serif;
+    letter-spacing: -0.01em;
+    opacity: 0.58;
+  }
+
+  button,
+  a,
+  label,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+
+  button:not(:disabled),
+  a,
+  select {
+    will-change: auto;
+  }
+
+  /* Smooth momentum scroll inside modals/drawers without dragging background page */
+  .overflow-y-auto,
+  .overflow-auto {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+  }
 }
 
 /* ============================================================================

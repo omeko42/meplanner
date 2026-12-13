@@ -2,11 +2,13 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { Toaster } from 'sonner';
 import { MobileTouchTooltipBridge } from '@/components/InfoTooltip';
+import { MobileTypingErgonomics } from '@/components/MobileTypingErgonomics';
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   maximumScale: 5,
+  interactiveWidget: 'resizes-content',
   themeColor: '#FAF8F5',
 };
 
@@ -78,6 +80,7 @@ export default function RootLayout({
         {children}
         <Toaster richColors position="top-center" closeButton />
         <MobileTouchTooltipBridge />
+        <MobileTypingErgonomics />
       </body>
     </html>
   );
