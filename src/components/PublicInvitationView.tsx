@@ -3863,11 +3863,12 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
   const [isStoryMediaReady, setIsStoryMediaReady] = useState(true);
   const [isExportingStoryPng, setIsExportingStoryPng] = useState(false);
   const [isRecordingStoryVideo, setIsRecordingStoryVideo] = useState(false);
-  const [storyRecordRemainingSec, setStoryRecordRemainingSec] = useState<number>(0);
   const [canRecordStoryVideo, setCanRecordStoryVideo] = useState(false);
   const [storyFeedbackMsg, setStoryFeedbackMsg] = useState('');
   const storyPreviewVideoRef = useRef<HTMLVideoElement | null>(null);
   const storyPreviewImgRef = useRef<HTMLImageElement | null>(null);
+  const storyRecordBtnLabelRef = useRef<HTMLSpanElement | null>(null);
+  const storyRecordProgressBarRef = useRef<HTMLDivElement | null>(null);
 
   const storyMusicTrack = useMemo(() => {
     const candidate = currentTrack?.url
@@ -4027,61 +4028,27 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       img.src = src;
     });
 
-  const drawStoryFrame = (
+  const drawStoryOverlay = (
     ctx: CanvasRenderingContext2D,
     W: number,
     H: number,
-    bgSource: HTMLImageElement | HTMLVideoElement | null,
+    hasMediaBg: boolean,
     qrImg: HTMLImageElement | null
   ) => {
     const s = W / 1080;
     ctx.save();
     ctx.scale(s, s);
 
-    // 1. Base luxury dark background (visible in classic mode or as safe underlay)
-    const bgGrad = ctx.createLinearGradient(0, 0, 1080, 1920);
-    bgGrad.addColorStop(0, '#1c1917');
-    bgGrad.addColorStop(0.5, '#141210');
-    bgGrad.addColorStop(1, '#0c0a09');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, 1080, 1920);
-
-    // 1b. Uploaded Photo or Video Frame with face-safe object-cover crop (focusY = 26%)
-    if (bgSource) {
-      const srcW =
-        bgSource instanceof HTMLVideoElement
-          ? bgSource.videoWidth
-          : bgSource.naturalWidth;
-      const srcH =
-        bgSource instanceof HTMLVideoElement
-          ? bgSource.videoHeight
-          : bgSource.naturalHeight;
-      if (srcW > 0 && srcH > 0) {
-        const targetRatio = 1080 / 1920;
-        const srcRatio = srcW / srcH;
-        let sx = 0;
-        let sy = 0;
-        let sw = srcW;
-        let sh = srcH;
-        if (srcRatio > targetRatio) {
-          sw = srcH * targetRatio;
-          sx = (srcW - sw) * 0.5;
-        } else {
-          sh = srcW / targetRatio;
-          sy = (srcH - sh) * 0.26;
-        }
-        ctx.drawImage(bgSource, sx, sy, sw, sh, 0, 0, 1080, 1920);
-
-        // Editorial Cinema Scrim: keeps top title & bottom cards razor-sharp while letting couple faces glow in center
-        const scrim = ctx.createLinearGradient(0, 0, 0, 1920);
-        scrim.addColorStop(0, 'rgba(15, 11, 8, 0.78)');
-        scrim.addColorStop(0.28, 'rgba(15, 11, 8, 0.34)');
-        scrim.addColorStop(0.5, 'rgba(15, 11, 8, 0.24)');
-        scrim.addColorStop(0.74, 'rgba(15, 11, 8, 0.74)');
-        scrim.addColorStop(1, 'rgba(12, 9, 7, 0.92)');
-        ctx.fillStyle = scrim;
-        ctx.fillRect(0, 0, 1080, 1920);
-      }
+    if (hasMediaBg) {
+      // Editorial Cinema Scrim: keeps top title & bottom cards razor-sharp while letting couple faces glow in center
+      const scrim = ctx.createLinearGradient(0, 0, 0, 1920);
+      scrim.addColorStop(0, 'rgba(15, 11, 8, 0.78)');
+      scrim.addColorStop(0.28, 'rgba(15, 11, 8, 0.34)');
+      scrim.addColorStop(0.5, 'rgba(15, 11, 8, 0.24)');
+      scrim.addColorStop(0.74, 'rgba(15, 11, 8, 0.74)');
+      scrim.addColorStop(1, 'rgba(12, 9, 7, 0.92)');
+      ctx.fillStyle = scrim;
+      ctx.fillRect(0, 0, 1080, 1920);
     } else {
       const glowGrad = ctx.createRadialGradient(540, 820, 80, 540, 820, 720);
       glowGrad.addColorStop(0, 'rgba(212, 175, 55, 0.16)');
@@ -4135,8 +4102,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     }
 
     // 6. Schedule Date & Venue Box (placed cleanly in lower half so photo center stays open!)
-    const boxY = bgSource ? 820 : 540;
-    ctx.fillStyle = bgSource ? 'rgba(18, 13, 10, 0.62)' : 'rgba(255, 253, 249, 0.06)';
+    const boxY = hasMediaBg ? 820 : 540;
+    ctx.fillStyle = hasMediaBg ? 'rgba(18, 13, 10, 0.62)' : 'rgba(255, 253, 249, 0.06)';
     ctx.fillRect(140, boxY, 800, 245);
     ctx.strokeStyle = 'rgba(212, 175, 55, 0.55)';
     ctx.lineWidth = 2;
@@ -4189,8 +4156,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     );
 
     // 7. Personalized Guest Box (TO: heroGuestDisplayName)
-    const guestY = bgSource ? 1095 : 855;
-    ctx.fillStyle = bgSource ? 'rgba(24, 18, 12, 0.72)' : 'rgba(212, 175, 55, 0.12)';
+    const guestY = hasMediaBg ? 1095 : 855;
+    ctx.fillStyle = hasMediaBg ? 'rgba(24, 18, 12, 0.72)' : 'rgba(212, 175, 55, 0.12)';
     ctx.fillRect(160, guestY, 760, 195);
     ctx.strokeStyle = '#D4AF37';
     ctx.lineWidth = 2.5;
@@ -4220,8 +4187,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     );
 
     // 8. White QR Frame + QR Image + Footer
-    const qrBoxY = bgSource ? 1325 : 1135;
-    const qrBoxSize = bgSource ? 280 : 320;
+    const qrBoxY = hasMediaBg ? 1325 : 1135;
+    const qrBoxSize = hasMediaBg ? 280 : 320;
     const qrBoxX = (1080 - qrBoxSize) / 2;
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize);
@@ -4266,12 +4233,68 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     ctx.font = '500 21px sans-serif';
     ctx.fillText(
       lang === 'ID'
-        ? 'Kartu Story Instagram Resmi 9:16 • 1080×1920 HD'
-        : '9:16 Official Instagram Story Card • 1080×1920 HD',
+        ? W >= 1080
+          ? 'Kartu Story Instagram Resmi 9:16 • 1080×1920 HD'
+          : 'Kartu Story Instagram Resmi 9:16 • Video HD'
+        : W >= 1080
+        ? '9:16 Official Instagram Story Card • 1080×1920 HD'
+        : '9:16 Official Instagram Story Card • HD Video',
       540,
       1806
     );
     ctx.restore();
+  };
+
+  const drawStoryFrame = (
+    ctx: CanvasRenderingContext2D,
+    W: number,
+    H: number,
+    bgSource: HTMLImageElement | HTMLVideoElement | null,
+    qrImg: HTMLImageElement | null
+  ) => {
+    const s = W / 1080;
+    ctx.save();
+    ctx.scale(s, s);
+
+    // 1. Base luxury dark background (visible in classic mode or as safe underlay)
+    const bgGrad = ctx.createLinearGradient(0, 0, 1080, 1920);
+    bgGrad.addColorStop(0, '#1c1917');
+    bgGrad.addColorStop(0.5, '#141210');
+    bgGrad.addColorStop(1, '#0c0a09');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, 1080, 1920);
+
+    // 1b. Uploaded Photo or Video Frame with face-safe object-cover crop (focusY = 26%)
+    let drewMedia = false;
+    if (bgSource) {
+      const srcW =
+        bgSource instanceof HTMLVideoElement
+          ? bgSource.videoWidth
+          : bgSource.naturalWidth;
+      const srcH =
+        bgSource instanceof HTMLVideoElement
+          ? bgSource.videoHeight
+          : bgSource.naturalHeight;
+      if (srcW > 0 && srcH > 0) {
+        const targetRatio = 1080 / 1920;
+        const srcRatio = srcW / srcH;
+        let sx = 0;
+        let sy = 0;
+        let sw = srcW;
+        let sh = srcH;
+        if (srcRatio > targetRatio) {
+          sw = srcH * targetRatio;
+          sx = (srcW - sw) * 0.5;
+        } else {
+          sh = srcW / targetRatio;
+          sy = (srcH - sh) * 0.26;
+        }
+        ctx.drawImage(bgSource, sx, sy, sw, sh, 0, 0, 1080, 1920);
+        drewMedia = true;
+      }
+    }
+    ctx.restore();
+    drawStoryOverlay(ctx, W, H, drewMedia, qrImg);
   };
 
   const handleDownloadIgStoryPng = async () => {
@@ -4373,7 +4396,6 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     }
 
     setIsRecordingStoryVideo(true);
-    setStoryRecordRemainingSec(durationSec);
     setStoryFeedbackMsg(
       lang === 'ID'
         ? wantMusicAudio
@@ -4388,6 +4410,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     let combinedStream: MediaStream | null = null;
     let countdownTimer: number | null = null;
     let raf = 0;
+    const pausedBackgroundVideos: HTMLVideoElement[] = [];
 
     try {
       const vid = storyPreviewVideoRef.current;
@@ -4395,6 +4418,19 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
         await handleDownloadIgStoryPng();
         return;
       }
+
+      // Pause any other <video> elements on the page (e.g. fixed full-screen background video)
+      // so the GPU hardware decoder/encoder focuses 100% on recording without stuttering
+      document.querySelectorAll('video').forEach((otherVid) => {
+        if (otherVid !== vid && !otherVid.paused) {
+          try {
+            otherVid.pause();
+            pausedBackgroundVideos.push(otherVid);
+          } catch {
+            // ignore
+          }
+        }
+      });
 
       const qrDataUrl = renderQRCodeToDataUrl({
         text: storyCardQrUrl,
@@ -4405,11 +4441,39 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       });
       const qrImg = await loadCorsImage(qrDataUrl);
 
+      const W = 720;
+      const H = 1280;
       const canvas = document.createElement('canvas');
-      canvas.width = 720;
-      canvas.height = 1280;
-      const ctx = canvas.getContext('2d');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d', { alpha: false });
       if (!ctx) return;
+
+      // Pre-render the entire static scrim, gold borders, typography & QR ONCE onto an offscreen canvas!
+      // Each video frame then needs only 2 GPU drawImage blits (<1ms) instead of redrawing text 450x.
+      const overlayCanvas = document.createElement('canvas');
+      overlayCanvas.width = W;
+      overlayCanvas.height = H;
+      const overlayCtx = overlayCanvas.getContext('2d');
+      if (!overlayCtx) return;
+      drawStoryOverlay(overlayCtx, W, H, true, qrImg);
+
+      // Pre-compute face-safe 9:16 cover crop coordinates ONCE
+      const srcW = vid.videoWidth;
+      const srcH = vid.videoHeight;
+      const targetRatio = W / H;
+      const srcRatio = srcW / srcH;
+      let sx = 0;
+      let sy = 0;
+      let sw = srcW;
+      let sh = srcH;
+      if (srcRatio > targetRatio) {
+        sw = srcH * targetRatio;
+        sx = (srcW - sw) * 0.5;
+      } else {
+        sh = srcW / targetRatio;
+        sy = (srcH - sh) * 0.26;
+      }
 
       // Optional: stream wedding music track into MediaRecorder without double-echoing on speakers
       let audioDest: MediaStreamAudioDestinationNode | null = null;
@@ -4492,7 +4556,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
         }
       }
 
-      const videoStream = canvas.captureStream(25);
+      const videoStream = canvas.captureStream(30);
       const hasAudioTrack = Boolean(
         audioDest && audioDest.stream.getAudioTracks().length > 0
       );
@@ -4502,9 +4566,12 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       }
       combinedStream = new MediaStream(streamTracks);
 
+      // Constrained Baseline Level 3.2/3.1 (avc1.42E020 / 42E01F): supports 720x1280@30fps natively
+      // AND uses zero B-frames so PTS/DTS stay strictly monotonic (no flicker/backwards-jump glitches).
       const mimeCandidates = hasAudioTrack
         ? [
-            'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+            'video/mp4;codecs=avc1.42E020,mp4a.40.2',
+            'video/mp4;codecs=avc1.42E01F,mp4a.40.2',
             'video/mp4;codecs=avc1,mp4a.40.2',
             'video/mp4',
             'video/webm;codecs=vp9,opus',
@@ -4512,7 +4579,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
             'video/webm',
           ]
         : [
-            'video/mp4;codecs=avc1.42E01E',
+            'video/mp4;codecs=avc1.42E020',
+            'video/mp4;codecs=avc1.42E01F',
             'video/mp4;codecs=avc1',
             'video/mp4',
             'video/webm;codecs=vp9',
@@ -4534,7 +4602,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
         try {
           recorder = new MediaRecorder(combinedStream, {
             mimeType: candidateMime,
-            videoBitsPerSecond: 3_200_000,
+            videoBitsPerSecond: 4_500_000,
             ...(hasAudioTrack ? { audioBitsPerSecond: 128_000 } : {}),
           });
           chosenMime = candidateMime;
@@ -4550,6 +4618,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
         recordedWithAudio = false;
         combinedStream = videoStream;
         const videoOnlyMime = [
+          'video/mp4;codecs=avc1.42E020',
+          'video/mp4;codecs=avc1.42E01F',
           'video/mp4;codecs=avc1',
           'video/mp4',
           'video/webm;codecs=vp9',
@@ -4559,7 +4629,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
         if (videoOnlyMime) {
           recorder = new MediaRecorder(videoStream, {
             mimeType: videoOnlyMime,
-            videoBitsPerSecond: 3_200_000,
+            videoBitsPerSecond: 4_500_000,
           });
           chosenMime = videoOnlyMime;
         }
@@ -4581,14 +4651,15 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
         };
       });
 
+      const drawCompositeFrame = () => {
+        ctx.drawImage(vid, sx, sy, sw, sh, 0, 0, W, H);
+        ctx.drawImage(overlayCanvas, 0, 0);
+      };
+
       let stopped = false;
-      let lastDrawAt = 0;
-      const paintLoop = (now: number) => {
+      const paintLoop = () => {
         if (stopped) return;
-        if (now - lastDrawAt >= 32) {
-          drawStoryFrame(ctx, 720, 1280, vid, qrImg);
-          lastDrawAt = now;
-        }
+        drawCompositeFrame();
         raf = window.requestAnimationFrame(paintLoop);
       };
 
@@ -4599,22 +4670,26 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
         // continue using current video frame
       }
 
-      // Draw first frame immediately before starting recorder
-      drawStoryFrame(ctx, 720, 1280, vid, qrImg);
+      // Start fast 2-blit paint loop + warm up video & audio pipelines (~150ms) BEFORE starting recorder
+      // so the first encoded frame & audio packet are 100% locked with zero startup stutter.
+      drawCompositeFrame();
+      raf = window.requestAnimationFrame(paintLoop);
 
       if (recordedWithAudio && recAudio && audioCtx && audioGain) {
         const t0 = audioCtx.currentTime;
         audioGain.gain.cancelScheduledValues(t0);
         audioGain.gain.setValueAtTime(0.001, t0);
-        audioGain.gain.linearRampToValueAtTime(0.95, t0 + 0.35);
-        audioGain.gain.setValueAtTime(0.95, t0 + Math.max(1, durationSec - 1.4));
-        audioGain.gain.linearRampToValueAtTime(0.001, t0 + durationSec - 0.05);
+        audioGain.gain.linearRampToValueAtTime(0.95, t0 + 0.4);
+        audioGain.gain.setValueAtTime(0.95, t0 + Math.max(1, durationSec - 1.3));
+        audioGain.gain.linearRampToValueAtTime(0.001, t0 + durationSec + 0.1);
         try {
           await recAudio.play();
         } catch {
           recordedWithAudio = false;
         }
       }
+
+      await new Promise((r) => window.setTimeout(r, 150));
 
       setStoryFeedbackMsg(
         lang === 'ID'
@@ -4626,14 +4701,25 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
           : `Recording ${durationSec}s silent Story Video... please keep page open.`
       );
 
+      // Update countdown label & progress bar via direct DOM refs (ZERO React re-renders during recording!)
       const startedAt = Date.now();
       countdownTimer = window.setInterval(() => {
-        const elapsed = Math.floor((Date.now() - startedAt) / 1000);
-        setStoryRecordRemainingSec(Math.max(1, durationSec - elapsed));
-      }, 300);
+        const elapsedMs = Date.now() - startedAt;
+        const remainSec = Math.max(1, Math.ceil((durationMs - elapsedMs) / 1000));
+        const pct = Math.min(100, Math.max(4, Math.round((elapsedMs / durationMs) * 100)));
+        if (storyRecordBtnLabelRef.current) {
+          storyRecordBtnLabelRef.current.textContent =
+            lang === 'ID'
+              ? `Merekam Video... ${remainSec} dtk`
+              : `Recording Video... ${remainSec}s`;
+        }
+        if (storyRecordProgressBarRef.current) {
+          storyRecordProgressBarRef.current.style.width = `${pct}%`;
+        }
+      }, 200);
 
-      recorder.start(250);
-      raf = window.requestAnimationFrame(paintLoop);
+      // Start WITHOUT tiny 250ms timeslice -> outputs a single clean contiguous MP4 with valid mvhd duration!
+      recorder.start();
 
       await new Promise((r) => window.setTimeout(r, durationMs));
       stopped = true;
@@ -4698,7 +4784,13 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
           // ignore
         }
       }
-      setStoryRecordRemainingSec(0);
+      pausedBackgroundVideos.forEach((bgVid) => {
+        try {
+          void bgVid.play();
+        } catch {
+          // ignore
+        }
+      });
       setIsRecordingStoryVideo(false);
     }
   };
@@ -8611,11 +8703,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     ) : (
                       <Film className="w-4 h-4 shrink-0 text-[#D4AF37]" />
                     )}
-                    <span>
+                    <span ref={storyRecordBtnLabelRef}>
                       {isRecordingStoryVideo
                         ? lang === 'ID'
-                          ? `Merekam Video... ${storyRecordRemainingSec || STORY_VIDEO_DURATION_SEC} dtk`
-                          : `Recording Video... ${storyRecordRemainingSec || STORY_VIDEO_DURATION_SEC}s`
+                          ? `Merekam Video... ${STORY_VIDEO_DURATION_SEC} dtk`
+                          : `Recording Video... ${STORY_VIDEO_DURATION_SEC}s`
                         : lang === 'ID'
                         ? `Rekam Story Video (${STORY_VIDEO_DURATION_SEC} dtk)`
                         : `Record Story Video (${STORY_VIDEO_DURATION_SEC}s)`}
@@ -8659,21 +8751,9 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                   {isRecordingStoryVideo && (
                     <div className="w-full h-1.5 rounded-full bg-[#D4AF37]/25 overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#C5A059] via-[#D4AF37] to-[#9A742B] transition-all duration-300"
-                        style={{
-                          width: `${Math.min(
-                            100,
-                            Math.max(
-                              6,
-                              Math.round(
-                                ((STORY_VIDEO_DURATION_SEC -
-                                  (storyRecordRemainingSec || STORY_VIDEO_DURATION_SEC)) /
-                                  STORY_VIDEO_DURATION_SEC) *
-                                  100
-                              )
-                            )
-                          )}%`,
-                        }}
+                        ref={storyRecordProgressBarRef}
+                        className="h-full rounded-full bg-gradient-to-r from-[#C5A059] via-[#D4AF37] to-[#9A742B] transition-[width] duration-200"
+                        style={{ width: '4%' }}
                       />
                     </div>
                   )}
