@@ -1927,29 +1927,31 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       );
     };
 
-    // Fast-path: if matching static CDN track in /musik/*.mp3, serve with 0 Supabase Egress
+    // Fast-path: reuse pre-uploaded Supabase Storage MP3s (saves Vercel bandwidth!)
+    const SUPA_MUSIC_BASE =
+      'https://wkjnwkgpolpmzdfrfjso.supabase.co/storage/v1/object/public/wedding-media/music';
     if (lowerCheck.includes('pernikahan kita')) {
-      await finishAddTrack('/musik/pernikahan-kita.mp3');
+      await finishAddTrack(`${SUPA_MUSIC_BASE}/pernikahan-kita.mp3`);
       return;
     }
     if (lowerCheck.includes('jalaraning tresna')) {
-      await finishAddTrack('/musik/jalaraning-tresna.mp3');
+      await finishAddTrack(`${SUPA_MUSIC_BASE}/jalaraning-tresna.mp3`);
       return;
     }
     if (lowerCheck.includes('cundamani')) {
-      await finishAddTrack('/musik/cundamani.mp3');
+      await finishAddTrack(`${SUPA_MUSIC_BASE}/cundamani.mp3`);
       return;
     }
     if (lowerCheck.includes('marry your daughter')) {
-      await finishAddTrack('/musik/marry-your-daughter.mp3');
+      await finishAddTrack(`${SUPA_MUSIC_BASE}/marry-your-daughter.mp3`);
       return;
     }
     if (lowerCheck.includes('beautiful in white')) {
-      await finishAddTrack('/musik/beautiful-in-white.mp3');
+      await finishAddTrack(`${SUPA_MUSIC_BASE}/beautiful-in-white.mp3`);
       return;
     }
     if (lowerCheck.includes('paint my love')) {
-      await finishAddTrack('/musik/paint-my-love.mp3');
+      await finishAddTrack(`${SUPA_MUSIC_BASE}/paint-my-love.mp3`);
       return;
     }
 
@@ -3862,13 +3864,58 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      // 1. Luxury Vertical 9:16 Background Gradient
+      // 1. Luxury Vertical 9:16 Background Gradient + Uploaded Hero/Cover Photo
       const bgGrad = ctx.createLinearGradient(0, 0, 0, 1920);
       bgGrad.addColorStop(0, '#1C1613');
       bgGrad.addColorStop(0.5, '#2C211B');
       bgGrad.addColorStop(1, '#15110E');
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, 1080, 1920);
+
+      const heroPhotoCandidate =
+        settingsForm.heroPrewedUrl?.trim() ||
+        state.settings.heroPrewedUrl?.trim() ||
+        settingsForm.coverBgUrl?.trim() ||
+        state.settings.coverBgUrl?.trim() ||
+        settingsForm.coverSlides?.[0]?.imageUrl?.trim() ||
+        state.settings.coverSlides?.[0]?.imageUrl?.trim() ||
+        settingsForm.galleryPhotos?.[0]?.imageUrl?.trim() ||
+        state.settings.galleryPhotos?.[0]?.imageUrl?.trim() ||
+        '';
+      if (heroPhotoCandidate) {
+        await new Promise<void>((resolve) => {
+          const photo = new Image();
+          photo.crossOrigin = 'anonymous';
+          photo.onload = () => {
+            if (photo.naturalWidth > 0 && photo.naturalHeight > 0) {
+              const targetRatio = 1080 / 1920;
+              const srcRatio = photo.naturalWidth / photo.naturalHeight;
+              let sx = 0;
+              let sy = 0;
+              let sw = photo.naturalWidth;
+              let sh = photo.naturalHeight;
+              if (srcRatio > targetRatio) {
+                sw = photo.naturalHeight * targetRatio;
+                sx = (photo.naturalWidth - sw) * 0.5;
+              } else {
+                sh = photo.naturalWidth / targetRatio;
+                sy = (photo.naturalHeight - sh) * 0.26;
+              }
+              ctx.drawImage(photo, sx, sy, sw, sh, 0, 0, 1080, 1920);
+              const scrim = ctx.createLinearGradient(0, 0, 0, 1920);
+              scrim.addColorStop(0, 'rgba(15, 11, 8, 0.78)');
+              scrim.addColorStop(0.35, 'rgba(15, 11, 8, 0.42)');
+              scrim.addColorStop(0.68, 'rgba(15, 11, 8, 0.65)');
+              scrim.addColorStop(1, 'rgba(12, 9, 7, 0.90)');
+              ctx.fillStyle = scrim;
+              ctx.fillRect(0, 0, 1080, 1920);
+            }
+            resolve();
+          };
+          photo.onerror = () => resolve();
+          photo.src = heroPhotoCandidate;
+        });
+      }
 
       // 2. Ornamental Gold Frames
       ctx.strokeStyle = 'rgba(212, 175, 55, 0.65)';

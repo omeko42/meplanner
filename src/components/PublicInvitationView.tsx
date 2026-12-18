@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, startTransition } from 'react';
 import { createPortal } from 'react-dom';
 import TurnstileWidget from '@/components/TurnstileWidget';
 import { TURNSTILE_PUBLIC_SITE_KEY } from '@/lib/turnstileClient';
@@ -41,6 +41,8 @@ import {
   Download,
   ChevronLeft,
   ChevronRight,
+  Film,
+  Loader2,
 } from 'lucide-react';
 import {
   WeddingSettings,
@@ -1851,6 +1853,7 @@ const AdaptiveVideoLayer: React.FC<AdaptiveVideoLayerProps> = ({
   desktopMode = 'HIGHLIGHT_COVER',
   className = '',
 }) => {
+  const [isReady, setIsReady] = useState(false);
   if (!videoUrl || videoUrl.trim() === '') return null;
   const clampedFocusY = Math.min(100, Math.max(0, focusY));
 
@@ -1859,6 +1862,15 @@ const AdaptiveVideoLayer: React.FC<AdaptiveVideoLayerProps> = ({
       aria-hidden="true"
       className={`absolute inset-0 overflow-hidden pointer-events-none ${className}`}
     >
+      {posterUrl ? (
+        <img
+          src={posterUrl}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+          style={{ objectPosition: `50% ${clampedFocusY}%` }}
+        />
+      ) : null}
       {desktopMode === 'CINEMA_BLUR' && (
         <video
           src={videoUrl}
@@ -1868,7 +1880,9 @@ const AdaptiveVideoLayer: React.FC<AdaptiveVideoLayerProps> = ({
           muted
           playsInline
           preload="metadata"
-          className="hidden md:block absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-55 pointer-events-none"
+          className={`hidden md:block absolute inset-0 w-full h-full object-cover scale-110 blur-xl transition-opacity duration-700 pointer-events-none ${
+            isReady ? 'opacity-55' : 'opacity-0'
+          }`}
           style={{ objectPosition: `50% ${clampedFocusY}%` }}
         />
       )}
@@ -1880,7 +1894,10 @@ const AdaptiveVideoLayer: React.FC<AdaptiveVideoLayerProps> = ({
         muted
         playsInline
         preload="metadata"
-        className={`relative z-10 w-full h-full pointer-events-none ${
+        onCanPlay={() => setIsReady(true)}
+        className={`relative z-10 w-full h-full transition-opacity duration-700 pointer-events-none ${
+          isReady ? 'opacity-100' : 'opacity-0'
+        } ${
           desktopMode === 'CINEMA_BLUR'
             ? 'object-cover md:object-contain'
             : 'object-cover'
@@ -2098,6 +2115,9 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     Boolean(defaultOpened || autoCheckInParam)
   );
   const [isOpeningTransition, setIsOpeningTransition] = useState(false);
+  const [canMountPageVideo, setCanMountPageVideo] = useState(
+    Boolean(defaultOpened || autoCheckInParam)
+  );
   const [lang, setLang] = useState<'ID' | 'EN'>(
     externalLang || settings.defaultLanguage || 'ID'
   );
@@ -2109,7 +2129,20 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
   const invitationContainerRef = useRef<HTMLDivElement>(null);
   const coverStageRef = useRef<HTMLDivElement>(null);
   useMotionCoverEntrance(coverStageRef, !isOpened && isMotionActive);
-  useMotionSectionChoreography(invitationContainerRef, isOpened && isMotionActive);
+  useMotionSectionChoreography(
+    invitationContainerRef,
+    isOpened && !isOpeningTransition && isMotionActive
+  );
+
+  // Defer mounting heavy 15MB+ background video until opening curtain settles completely
+  useEffect(() => {
+    if (!isOpened || isOpeningTransition) {
+      setCanMountPageVideo(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setCanMountPageVideo(true), 320);
+    return () => window.clearTimeout(timer);
+  }, [isOpened, isOpeningTransition]);
 
   useEffect(() => {
     if (externalLang) {
@@ -3616,18 +3649,18 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
     observeAll();
     const rafId = window.requestAnimationFrame(observeAll);
-    const timerId = window.setTimeout(observeAll, 180);
+    const timerId = window.setTimeout(observeAll, 240);
 
-    const mutationObserver =
-      typeof MutationObserver !== 'undefined'
-        ? new MutationObserver(() => observeAll())
-        : null;
-    if (mutationObserver && rootEl instanceof Node) {
-      mutationObserver.observe(rootEl, { childList: true, subtree: true });
-    }
-
+    let scrollTicking = false;
     const onScrollOrHash = () => {
-      revealVisibleNow(Array.from(rootEl.querySelectorAll('.inv-reveal')));
+      if (scrollTicking) return;
+      scrollTicking = true;
+      window.requestAnimationFrame(() => {
+        scrollTicking = false;
+        const pending = Array.from(rootEl.querySelectorAll('.inv-reveal:not(.inv-revealed)'));
+        if (pending.length === 0) return;
+        revealVisibleNow(pending);
+      });
     };
     window.addEventListener('scroll', onScrollOrHash, { passive: true });
     window.addEventListener('hashchange', onScrollOrHash);
@@ -3636,7 +3669,6 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(timerId);
       observer.disconnect();
-      mutationObserver?.disconnect();
       window.removeEventListener('scroll', onScrollOrHash);
       window.removeEventListener('hashchange', onScrollOrHash);
     };
@@ -3715,15 +3747,129 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     return effectiveLiveStreams.find((c) => c.isPrimary) || effectiveLiveStreams[0];
   }, [effectiveLiveStreams, selectedLiveStreamId]);
 
-  const handleDownloadIgStoryPng = () => {
-    if (typeof document === 'undefined') return;
-    const canvas = document.createElement('canvas');
-    canvas.width = 1080;
-    canvas.height = 1920;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+  const [storyBgSelection, setStoryBgSelection] = useState<string>('auto');
+  const [isExportingStoryPng, setIsExportingStoryPng] = useState(false);
+  const [isRecordingStoryVideo, setIsRecordingStoryVideo] = useState(false);
+  const [canRecordStoryVideo, setCanRecordStoryVideo] = useState(false);
+  const [storyFeedbackMsg, setStoryFeedbackMsg] = useState('');
+  const storyPreviewVideoRef = useRef<HTMLVideoElement | null>(null);
 
-    // 1. Rich Dark Luxury Gradient Background (#1c1917 -> #0c0a09)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const hasRecorder =
+      typeof MediaRecorder !== 'undefined' &&
+      typeof HTMLCanvasElement !== 'undefined' &&
+      typeof HTMLCanvasElement.prototype.captureStream === 'function';
+    setCanRecordStoryVideo(hasRecorder);
+  }, []);
+
+  const storyVideoUrl = (
+    settings.pageVideoUrl?.trim() ||
+    settings.coverVideoUrl?.trim() ||
+    ''
+  ).trim();
+
+  const storyHeroPhotoUrl = (
+    heroSlidesList[0]?.imageUrl ||
+    heroPrewedUrl ||
+    coverSlidesList[0]?.imageUrl ||
+    coverBgUrl ||
+    effectiveGalleryPhotos[0]?.imageUrl ||
+    settings.groomPhotoUrl ||
+    ''
+  ).trim();
+
+  const storyBgOptions = useMemo(() => {
+    const opts: Array<{
+      id: string;
+      kind: 'video' | 'photo' | 'classic';
+      label: string;
+      url: string;
+      posterUrl?: string;
+    }> = [];
+    if (storyVideoUrl) {
+      opts.push({
+        id: 'video',
+        kind: 'video',
+        label: lang === 'ID' ? 'Video' : 'Video',
+        url: storyVideoUrl,
+        posterUrl: storyHeroPhotoUrl || undefined,
+      });
+    }
+    if (storyHeroPhotoUrl) {
+      opts.push({
+        id: 'hero',
+        kind: 'photo',
+        label: lang === 'ID' ? 'Foto Utama' : 'Hero Photo',
+        url: storyHeroPhotoUrl,
+      });
+    }
+    const seen = new Set<string>(storyHeroPhotoUrl ? [storyHeroPhotoUrl] : []);
+    let galAdded = 0;
+    for (const g of effectiveGalleryPhotos) {
+      const u = (g.imageUrl || '').trim();
+      if (!u || seen.has(u)) continue;
+      seen.add(u);
+      galAdded += 1;
+      opts.push({
+        id: `gal_${galAdded}`,
+        kind: 'photo',
+        label: `${lang === 'ID' ? 'Foto' : 'Photo'} ${galAdded + 1}`,
+        url: u,
+      });
+      if (galAdded >= 4) break;
+    }
+    opts.push({
+      id: 'classic',
+      kind: 'classic',
+      label: lang === 'ID' ? 'Hitam' : 'Dark',
+      url: '',
+    });
+    return opts;
+  }, [storyVideoUrl, storyHeroPhotoUrl, effectiveGalleryPhotos, lang]);
+
+  const activeStoryBg = useMemo(() => {
+    if (storyBgSelection !== 'auto') {
+      const found = storyBgOptions.find((o) => o.id === storyBgSelection);
+      if (found) return found;
+    }
+    // Auto default: Video if uploaded, otherwise Hero/Cover Photo (never plain black if media exists)
+    return storyBgOptions[0] || { id: 'classic', kind: 'classic' as const, label: 'Hitam', url: '' };
+  }, [storyBgSelection, storyBgOptions]);
+
+  const loadCorsImage = (src: string, timeoutMs = 8000): Promise<HTMLImageElement | null> =>
+    new Promise((resolve) => {
+      if (!src) {
+        resolve(null);
+        return;
+      }
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      let settled = false;
+      const done = (val: HTMLImageElement | null) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        resolve(val);
+      };
+      const timer = window.setTimeout(() => done(null), timeoutMs);
+      img.onload = () => done(img);
+      img.onerror = () => done(null);
+      img.src = src;
+    });
+
+  const drawStoryFrame = (
+    ctx: CanvasRenderingContext2D,
+    W: number,
+    H: number,
+    bgSource: HTMLImageElement | HTMLVideoElement | null,
+    qrImg: HTMLImageElement | null
+  ) => {
+    const s = W / 1080;
+    ctx.save();
+    ctx.scale(s, s);
+
+    // 1. Base luxury dark background (visible in classic mode or as safe underlay)
     const bgGrad = ctx.createLinearGradient(0, 0, 1080, 1920);
     bgGrad.addColorStop(0, '#1c1917');
     bgGrad.addColorStop(0.5, '#141210');
@@ -3731,75 +3877,113 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, 1080, 1920);
 
-    // Subtle Center Gold Radial Glow
-    const glowGrad = ctx.createRadialGradient(540, 820, 80, 540, 820, 720);
-    glowGrad.addColorStop(0, 'rgba(212, 175, 55, 0.16)');
-    glowGrad.addColorStop(1, 'rgba(212, 175, 55, 0)');
-    ctx.fillStyle = glowGrad;
-    ctx.fillRect(0, 0, 1080, 1920);
+    // 1b. Uploaded Photo or Video Frame with face-safe object-cover crop (focusY = 26%)
+    if (bgSource) {
+      const srcW =
+        bgSource instanceof HTMLVideoElement
+          ? bgSource.videoWidth
+          : bgSource.naturalWidth;
+      const srcH =
+        bgSource instanceof HTMLVideoElement
+          ? bgSource.videoHeight
+          : bgSource.naturalHeight;
+      if (srcW > 0 && srcH > 0) {
+        const targetRatio = 1080 / 1920;
+        const srcRatio = srcW / srcH;
+        let sx = 0;
+        let sy = 0;
+        let sw = srcW;
+        let sh = srcH;
+        if (srcRatio > targetRatio) {
+          sw = srcH * targetRatio;
+          sx = (srcW - sw) * 0.5;
+        } else {
+          sh = srcW / targetRatio;
+          sy = (srcH - sh) * 0.26;
+        }
+        ctx.drawImage(bgSource, sx, sy, sw, sh, 0, 0, 1080, 1920);
+
+        // Editorial Cinema Scrim: keeps top title & bottom cards razor-sharp while letting couple faces glow in center
+        const scrim = ctx.createLinearGradient(0, 0, 0, 1920);
+        scrim.addColorStop(0, 'rgba(15, 11, 8, 0.78)');
+        scrim.addColorStop(0.28, 'rgba(15, 11, 8, 0.34)');
+        scrim.addColorStop(0.5, 'rgba(15, 11, 8, 0.24)');
+        scrim.addColorStop(0.74, 'rgba(15, 11, 8, 0.74)');
+        scrim.addColorStop(1, 'rgba(12, 9, 7, 0.92)');
+        ctx.fillStyle = scrim;
+        ctx.fillRect(0, 0, 1080, 1920);
+      }
+    } else {
+      const glowGrad = ctx.createRadialGradient(540, 820, 80, 540, 820, 720);
+      glowGrad.addColorStop(0, 'rgba(212, 175, 55, 0.16)');
+      glowGrad.addColorStop(1, 'rgba(212, 175, 55, 0)');
+      ctx.fillStyle = glowGrad;
+      ctx.fillRect(0, 0, 1080, 1920);
+    }
 
     // 2. Gold Double-Border Frame (#D4AF37)
     ctx.strokeStyle = '#D4AF37';
     ctx.lineWidth = 4;
     ctx.strokeRect(56, 56, 1080 - 112, 1920 - 112);
 
-    ctx.strokeStyle = 'rgba(212, 175, 55, 0.45)';
+    ctx.strokeStyle = 'rgba(212, 175, 55, 0.48)';
     ctx.lineWidth = 2;
     ctx.strokeRect(76, 76, 1080 - 152, 1920 - 152);
 
     // 3. Top Header Badge
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#D4AF37';
+    ctx.fillStyle = '#F2D06B';
     ctx.font = '700 28px Georgia, "Times New Roman", serif';
-    ctx.fillText(editorialTopHeaderLabel.toUpperCase(), 540, 225);
+    ctx.fillText(editorialTopHeaderLabel.toUpperCase(), 540, 210);
 
-    ctx.strokeStyle = 'rgba(212, 175, 55, 0.65)';
+    ctx.strokeStyle = 'rgba(212, 175, 55, 0.7)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(360, 260);
-    ctx.lineTo(720, 260);
+    ctx.moveTo(360, 244);
+    ctx.lineTo(720, 244);
     ctx.stroke();
 
     // 4. Couple / Event Title (displayTitleShort)
-    ctx.fillStyle = '#FAF3E3';
-    ctx.font = 'bold 76px Georgia, "Times New Roman", serif';
-    ctx.fillText(displayTitleShort, 540, 385, 880);
+    ctx.fillStyle = '#FFFDF9';
+    ctx.font = 'bold 78px Georgia, "Times New Roman", serif';
+    ctx.fillText(displayTitleShort, 540, 355, 880);
 
-    // 5. Subtitle (displayTitleFull) — wrap onto 2 lines if long so it never gets cut off
-    ctx.fillStyle = '#E7D8B9';
+    // 5. Subtitle (displayTitleFull)
+    ctx.fillStyle = '#F5E7C8';
     ctx.font = 'italic 28px Georgia, "Times New Roman", serif';
     if (displayTitleFull.length > 42) {
       const splitIdx = displayTitleFull.indexOf('&');
       if (splitIdx > 0 && splitIdx < displayTitleFull.length - 2) {
         const line1 = displayTitleFull.slice(0, splitIdx + 1).trim();
         const line2 = displayTitleFull.slice(splitIdx + 1).trim();
-        ctx.fillText(line1, 540, 442, 880);
-        ctx.fillText(line2, 540, 480, 880);
+        ctx.fillText(line1, 540, 412, 880);
+        ctx.fillText(line2, 540, 450, 880);
       } else {
-        ctx.fillText(displayTitleFull, 540, 455, 880);
+        ctx.fillText(displayTitleFull, 540, 425, 880);
       }
     } else {
-      ctx.fillText(displayTitleFull, 540, 455, 880);
+      ctx.fillText(displayTitleFull, 540, 425, 880);
     }
 
-    // 6. Schedule Date & Venue Box
-    ctx.fillStyle = 'rgba(255, 253, 249, 0.05)';
-    ctx.fillRect(140, 525, 800, 275);
-    ctx.strokeStyle = 'rgba(212, 175, 55, 0.4)';
+    // 6. Schedule Date & Venue Box (placed cleanly in lower half so photo center stays open!)
+    const boxY = bgSource ? 820 : 540;
+    ctx.fillStyle = bgSource ? 'rgba(18, 13, 10, 0.62)' : 'rgba(255, 253, 249, 0.06)';
+    ctx.fillRect(140, boxY, 800, 245);
+    ctx.strokeStyle = 'rgba(212, 175, 55, 0.55)';
     ctx.lineWidth = 2;
-    ctx.strokeRect(140, 525, 800, 275);
+    ctx.strokeRect(140, boxY, 800, 245);
 
-    ctx.fillStyle = '#D4AF37';
-    ctx.font = 'bold 26px Georgia, "Times New Roman", serif';
+    ctx.fillStyle = '#F2D06B';
+    ctx.font = 'bold 25px Georgia, "Times New Roman", serif';
     ctx.fillText(
       (
-        visibleEvents[0]?.title ||
         mainScheduleEvent?.title ||
+        visibleEvents[0]?.title ||
         scheduleTitle ||
         (lang === 'ID' ? 'Acara Utama' : 'Main Event')
       ).toUpperCase(),
       540,
-      590,
+      boxY + 56,
       740
     );
 
@@ -3810,127 +3994,293 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
         localizeDateLabel(settings.event1DateLabel, lang) ||
         '',
       540,
-      655,
+      boxY + 115,
       740
     );
 
-    ctx.fillStyle = '#E7D8B9';
-    ctx.font = '600 26px sans-serif';
+    ctx.fillStyle = '#F5E7C8';
+    ctx.font = '600 25px sans-serif';
     ctx.fillText(
       localizeTimeLabel(
         mainScheduleEvent?.timeLabel || settings.event1TimeLabel || '',
         lang
       ),
       540,
-      705,
+      boxY + 162,
       740
     );
 
     ctx.fillStyle = '#FAF3E3';
-    ctx.font = 'bold 28px Georgia, "Times New Roman", serif';
+    ctx.font = 'bold 27px Georgia, "Times New Roman", serif';
     ctx.fillText(
       mainScheduleEvent?.venue || settings.event1Venue || '',
       540,
-      760,
+      boxY + 212,
       740
     );
 
     // 7. Personalized Guest Box (TO: heroGuestDisplayName)
-    ctx.fillStyle = 'rgba(212, 175, 55, 0.12)';
-    ctx.fillRect(160, 855, 760, 210);
+    const guestY = bgSource ? 1095 : 855;
+    ctx.fillStyle = bgSource ? 'rgba(24, 18, 12, 0.72)' : 'rgba(212, 175, 55, 0.12)';
+    ctx.fillRect(160, guestY, 760, 195);
     ctx.strokeStyle = '#D4AF37';
     ctx.lineWidth = 2.5;
-    ctx.strokeRect(160, 855, 760, 210);
+    ctx.strokeRect(160, guestY, 760, 195);
 
-    ctx.fillStyle = '#D4AF37';
-    ctx.font = 'bold 24px sans-serif';
+    ctx.fillStyle = '#F2D06B';
+    ctx.font = 'bold 23px sans-serif';
     ctx.fillText(
       lang === 'ID' ? 'KEPADA YTH.:' : 'TO HONORED GUEST:',
       540,
-      915
+      guestY + 54
     );
 
     ctx.fillStyle = '#FFFFFF';
     ctx.font = 'bold 36px Georgia, "Times New Roman", serif';
-    ctx.fillText(heroGuestDisplayName, 540, 975, 720);
+    ctx.fillText(heroGuestDisplayName, 540, guestY + 112, 720);
 
-    ctx.fillStyle = 'rgba(231, 216, 185, 0.85)';
+    ctx.fillStyle = 'rgba(245, 231, 200, 0.9)';
     ctx.font = 'italic 22px Georgia, "Times New Roman", serif';
     ctx.fillText(
       hasCustomGuestInstitution
         ? `${guestRawInstitution} • ${guestLocationLabel}`
         : guestLocationLabel,
       540,
-      1030,
+      guestY + 160,
       700
     );
 
-    // 8. QR Code Image + Footer
-    const qrDataUrl = renderQRCodeToDataUrl({
-      text: guestCheckInUrl,
-      size: 280,
-      colorDark: '#1c1917',
-      colorLight: '#ffffff',
-      correctLevel: 'M',
-    });
+    // 8. White QR Frame + QR Image + Footer
+    const qrBoxY = bgSource ? 1325 : 1135;
+    const qrBoxSize = bgSource ? 280 : 320;
+    const qrBoxX = (1080 - qrBoxSize) / 2;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize);
+    ctx.strokeStyle = '#D4AF37';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize);
 
-    const finalizeAndDownload = () => {
-      ctx.fillStyle = '#E7D8B9';
-      ctx.font = 'bold 22px sans-serif';
-      ctx.fillText(
-        lang === 'ID'
-          ? 'PINDAI KODE QR CHECK-IN DI MEJA PENERIMA TAMU'
-          : 'SCAN CHECK-IN QR CODE AT RECEPTION DESK',
-        540,
-        1545
+    if (qrImg) {
+      const pad = 18;
+      ctx.drawImage(
+        qrImg,
+        qrBoxX + pad,
+        qrBoxY + pad,
+        qrBoxSize - pad * 2,
+        qrBoxSize - pad * 2
       );
+    }
 
-      ctx.fillStyle = '#D4AF37';
-      ctx.font = 'bold 26px Georgia, "Times New Roman", serif';
-      ctx.fillText(
+    ctx.fillStyle = '#F5E7C8';
+    ctx.font = 'bold 21px sans-serif';
+    ctx.fillText(
+      lang === 'ID'
+        ? 'PINDAI KODE QR CHECK-IN DI MEJA PENERIMA TAMU'
+        : 'SCAN CHECK-IN QR CODE AT RECEPTION DESK',
+      540,
+      qrBoxY + qrBoxSize + 54
+    );
+
+    ctx.fillStyle = '#F2D06B';
+    ctx.font = 'bold 25px Georgia, "Times New Roman", serif';
+    ctx.fillText(
+      lang === 'ID' ? 'Undangan Digital MEPlan' : 'MEPlan Digital Invitation',
+      540,
+      1768
+    );
+
+    ctx.fillStyle = 'rgba(250, 243, 227, 0.72)';
+    ctx.font = '500 21px sans-serif';
+    ctx.fillText(
+      lang === 'ID'
+        ? 'Kartu Story Instagram Resmi 9:16 • 1080×1920 HD'
+        : '9:16 Official Instagram Story Card • 1080×1920 HD',
+      540,
+      1806
+    );
+    ctx.restore();
+  };
+
+  const handleDownloadIgStoryPng = async () => {
+    if (typeof document === 'undefined' || isExportingStoryPng) return;
+    setIsExportingStoryPng(true);
+    setStoryFeedbackMsg('');
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1080;
+      canvas.height = 1920;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const qrDataUrl = renderQRCodeToDataUrl({
+        text: guestCheckInUrl,
+        size: 280,
+        colorDark: '#1c1917',
+        colorLight: '#ffffff',
+        correctLevel: 'M',
+      });
+
+      let bgSource: HTMLImageElement | HTMLVideoElement | null = null;
+      if (activeStoryBg.kind === 'video') {
+        const liveVid = storyPreviewVideoRef.current;
+        if (liveVid && liveVid.readyState >= 2 && liveVid.videoWidth > 0) {
+          bgSource = liveVid;
+        } else if (storyHeroPhotoUrl) {
+          bgSource = await loadCorsImage(storyHeroPhotoUrl);
+        }
+      } else if (activeStoryBg.kind === 'photo' && activeStoryBg.url) {
+        bgSource = await loadCorsImage(activeStoryBg.url);
+      }
+
+      const qrImg = await loadCorsImage(qrDataUrl);
+
+      try {
+        drawStoryFrame(ctx, 1080, 1920, bgSource, qrImg);
+        const pngUrl = canvas.toDataURL('image/png');
+        const link = document.createElement('a');
+        const safeSlug =
+          displayTitleShort.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '') ||
+          'Event';
+        link.download = `Story-Instagram-${safeSlug}.png`;
+        link.href = pngUrl;
+        link.click();
+      } catch {
+        // Fallback if canvas tainted by third-party non-CORS host
+        const fallbackImg =
+          activeStoryBg.kind === 'video' && storyHeroPhotoUrl
+            ? await loadCorsImage(storyHeroPhotoUrl)
+            : null;
+        drawStoryFrame(ctx, 1080, 1920, fallbackImg, qrImg);
+        const pngUrl = canvas.toDataURL('image/png');
+        const link = document.createElement('a');
+        link.download = `Story-Instagram-${displayTitleShort.replace(/[^a-zA-Z0-9]+/g, '-') || 'Event'}.png`;
+        link.href = pngUrl;
+        link.click();
+      }
+
+      setStoryFeedbackMsg(
         lang === 'ID'
-          ? 'Undangan Digital MEPlanner'
-          : 'MEPlanner Digital Invitation',
-        540,
-        1755
+          ? 'Kartu Story 9:16 HD berhasil diunduh!'
+          : '9:16 HD Story Card downloaded!'
       );
+      window.setTimeout(() => setStoryFeedbackMsg(''), 3500);
+    } finally {
+      setIsExportingStoryPng(false);
+    }
+  };
 
-      ctx.fillStyle = 'rgba(250, 243, 227, 0.65)';
-      ctx.font = '500 22px sans-serif';
-      ctx.fillText(
-        lang === 'ID'
-          ? 'Kartu Story Instagram Resmi 9:16 • 1080×1920 HD'
-          : '9:16 Official Instagram Story Card • 1080×1920 HD',
-        540,
-        1795
-      );
+  const handleRecordIgStoryVideo = async () => {
+    if (
+      typeof document === 'undefined' ||
+      !storyVideoUrl ||
+      !canRecordStoryVideo ||
+      isRecordingStoryVideo
+    ) {
+      return;
+    }
+    setIsRecordingStoryVideo(true);
+    setStoryFeedbackMsg(
+      lang === 'ID'
+        ? 'Merekam Story Video 6 detik... mohon tunggu sebentar.'
+        : 'Recording 6s Story Video... please wait.'
+    );
+    try {
+      const vid = storyPreviewVideoRef.current;
+      if (!vid || vid.readyState < 2 || vid.videoWidth <= 0) {
+        // Gracefully fall back to Photo HD PNG if video hasn't loaded yet
+        await handleDownloadIgStoryPng();
+        return;
+      }
 
-      const pngUrl = canvas.toDataURL('image/png');
-      const link = document.createElement('a');
+      const mimeCandidates = [
+        'video/mp4;codecs=avc1',
+        'video/mp4',
+        'video/webm;codecs=vp9',
+        'video/webm;codecs=vp8',
+        'video/webm',
+      ];
+      const supportedMime =
+        mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
+      if (!supportedMime) {
+        await handleDownloadIgStoryPng();
+        return;
+      }
+
+      const qrDataUrl = renderQRCodeToDataUrl({
+        text: guestCheckInUrl,
+        size: 280,
+        colorDark: '#1c1917',
+        colorLight: '#ffffff',
+        correctLevel: 'M',
+      });
+      const qrImg = await loadCorsImage(qrDataUrl);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 720;
+      canvas.height = 1280;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const stream = canvas.captureStream(25);
+      const recorder = new MediaRecorder(stream, {
+        mimeType: supportedMime,
+        videoBitsPerSecond: 3_500_000,
+      });
+      const chunks: BlobPart[] = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+
+      const donePromise = new Promise<Blob>((resolve) => {
+        recorder.onstop = () => {
+          resolve(new Blob(chunks, { type: supportedMime.split(';')[0] }));
+        };
+      });
+
+      let raf = 0;
+      let stopped = false;
+      const paintLoop = () => {
+        if (stopped) return;
+        drawStoryFrame(ctx, 720, 1280, vid, qrImg);
+        raf = window.requestAnimationFrame(paintLoop);
+      };
+
+      try {
+        await vid.play();
+      } catch {
+        // continue using current playing video stream
+      }
+      recorder.start(250);
+      paintLoop();
+
+      await new Promise((r) => window.setTimeout(r, 6000));
+      stopped = true;
+      window.cancelAnimationFrame(raf);
+      recorder.stop();
+
+      const blob = await donePromise;
+      const ext = supportedMime.includes('mp4') ? 'mp4' : 'webm';
       const safeSlug =
         displayTitleShort.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '') ||
         'Event';
-      link.download = `Story-Instagram-${safeSlug}.png`;
-      link.href = pngUrl;
-      link.click();
-    };
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Story-Video-${safeSlug}.${ext}`;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 5000);
 
-    // White QR Frame
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(380, 1135, 320, 320);
-    ctx.strokeStyle = '#D4AF37';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(380, 1135, 320, 320);
-
-    const qrImg = new Image();
-    qrImg.onload = () => {
-      ctx.drawImage(qrImg, 400, 1155, 280, 280);
-      finalizeAndDownload();
-    };
-    qrImg.onerror = () => {
-      finalizeAndDownload();
-    };
-    qrImg.src = qrDataUrl;
+      setStoryFeedbackMsg(
+        lang === 'ID'
+          ? `Story Video (.${ext}) berhasil disimpan!`
+          : `Story Video (.${ext}) downloaded!`
+      );
+      window.setTimeout(() => setStoryFeedbackMsg(''), 4000);
+    } catch {
+      await handleDownloadIgStoryPng();
+    } finally {
+      setIsRecordingStoryVideo(false);
+    }
   };
 
   const renderDeveloperCreditBar = (compact = false) => {
@@ -4628,7 +4978,9 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       coupleLabel={displayTitleShort}
       subtitleLabel={coverPrimaryDate || undefined}
       onMidpoint={() => {
-        setIsOpened(true);
+        startTransition(() => {
+          setIsOpened(true);
+        });
         if (typeof window !== 'undefined') {
           window.scrollTo({ top: 0, behavior: 'auto' });
         }
@@ -4654,8 +5006,9 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
           archetype={layoutArchetype}
           preset={motionStylePreset}
           intensity="cover"
+          paused={isOpeningTransition}
         />
-        {showPetals && <FloatingPetalsAmbient />}
+        {showPetals && !isOpeningTransition && <FloatingPetalsAmbient />}
 
         {/* Cover Gate Background Layer + Light Airy Editorial Veil */}
         <div className="fixed inset-0 overflow-hidden pointer-events-none">
@@ -5115,21 +5468,26 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
         archetype={layoutArchetype}
         preset={motionStylePreset}
         intensity="page"
+        paused={isOpeningTransition}
       />
-      {showPetals && <FloatingPetalsAmbient />}
+      {showPetals && !isOpeningTransition && <FloatingPetalsAmbient />}
 
       {/* FIXED CUSTOM WALLPAPER / PAGE BACKGROUND LAYER WITH ADJUSTABLE PEARL VEIL */}
       <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden">
-        {settings.pageVideoUrl?.trim() ? (
+        {settings.pageVideoUrl?.trim() && canMountPageVideo ? (
           <AdaptiveVideoLayer
             videoUrl={settings.pageVideoUrl}
-            posterUrl={pageSlidesList[0]?.imageUrl || pageBgUrl}
+            posterUrl={pageSlidesList[0]?.imageUrl || pageBgUrl || coverFeatureImageUrl}
             focusY={videoFocusY}
             desktopMode={videoDesktopMode}
           />
         ) : (
           <BackgroundSlideshowLayer
-            slides={pageSlidesList}
+            slides={
+              pageSlidesList.length > 0
+                ? pageSlidesList
+                : coverSlidesList
+            }
             transitionStyle={galleryTransitionStyle}
             transitionDurationMs={galleryTransitionMs}
             slideIntervalSeconds={gallerySlideSeconds}
@@ -5138,7 +5496,9 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
           />
         )}
         <div
-          className={`absolute inset-0 z-20 ${blurClass}`}
+          className={`absolute inset-0 z-20 ${
+            settings.pageVideoUrl?.trim() ? '' : blurClass
+          }`}
           style={{
             backgroundColor: `rgba(${activeVeilRgb}, ${(overlayOpacity / 100).toFixed(2)})`,
           }}
@@ -6326,7 +6686,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
           >
             {/* Primary Host / Groom Card */}
             <div
-              className={`inv-reveal inv-reveal-up relative h-full min-w-0 overflow-hidden backdrop-blur-xl p-5 sm:p-8 flex flex-col justify-between transition-all ${
+              className={`inv-reveal inv-reveal-up relative h-full min-w-0 overflow-hidden p-5 sm:p-8 flex flex-col justify-between transition-all ${
                 layoutArchetype === 'NUSANTARA_HERITAGE'
                   ? 'rounded-3xl bg-[#fdf8f0]/95 border-2 border-[#C89D54] outline outline-1 outline-offset-4 outline-[#8b5a2b]/35 text-center items-center shadow-[0_18px_50px_rgba(139,90,43,0.15)]'
                   : layoutArchetype === 'MODERN_BENTO'
@@ -6532,7 +6892,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
                 {/* Secondary Host / Bride Card */}
                 <div
-                  className={`inv-reveal inv-reveal-up relative h-full min-w-0 overflow-hidden backdrop-blur-xl p-5 sm:p-8 flex flex-col justify-between transition-all ${
+                  className={`inv-reveal inv-reveal-up relative h-full min-w-0 overflow-hidden p-5 sm:p-8 flex flex-col justify-between transition-all ${
                     layoutArchetype === 'NUSANTARA_HERITAGE'
                       ? 'rounded-3xl bg-[#fdf8f0]/95 border-2 border-[#C89D54] outline outline-1 outline-offset-4 outline-[#8b5a2b]/35 text-center items-center shadow-[0_18px_50px_rgba(139,90,43,0.15)]'
                       : layoutArchetype === 'MODERN_BENTO'
@@ -6715,7 +7075,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
               return (
                 <div
                   key={idx}
-                  className={`inv-reveal inv-reveal-up relative h-full min-w-0 overflow-hidden rounded-3xl p-5 sm:p-7 flex flex-col justify-between transition-all backdrop-blur-xl ${
+                  className={`inv-reveal inv-reveal-up relative h-full min-w-0 overflow-hidden rounded-3xl p-5 sm:p-7 flex flex-col justify-between transition-all ${
                     layoutArchetype === 'NUSANTARA_HERITAGE'
                       ? 'bg-[#FFFDF9]/95 border-2 border-[#C5A059]/60 outline outline-1 outline-offset-4 outline-[#C5A059]/30 shadow-[0_18px_50px_rgba(175,145,95,0.16)]'
                       : ev.highlight
@@ -6818,7 +7178,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                   }`}
                 >
                   <div
-                    className={`inv-reveal inv-reveal-up relative overflow-hidden rounded-3xl p-5 sm:p-7 flex flex-col gap-4 sm:gap-5 backdrop-blur-xl ${
+                    className={`inv-reveal inv-reveal-up relative overflow-hidden rounded-3xl p-5 sm:p-7 flex flex-col gap-4 sm:gap-5 ${
                       layoutArchetype === 'NUSANTARA_HERITAGE'
                         ? 'bg-[#FFFDF9]/95 border-2 border-[#C5A059]/60 outline outline-1 outline-offset-4 outline-[#C5A059]/30 shadow-[0_18px_50px_rgba(175,145,95,0.16)]'
                         : 'bg-gradient-to-r from-white/95 via-[#FFFDF9]/95 to-[#FAF3E3]/85 border border-[#D4AF37]/50 shadow-[0_16px_45px_rgba(175,145,95,0.14)]'
@@ -7018,7 +7378,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     {effectiveLoveStory.map((story, i) => (
                       <div
                         key={story.id || i}
-                        className={`inv-reveal inv-reveal-up relative h-full min-w-0 overflow-hidden rounded-3xl bg-[#FFFDF9]/95 backdrop-blur-xl p-5 sm:p-6 shadow-[0_14px_40px_rgba(175,145,95,0.10)] flex flex-col justify-between ${
+                        className={`inv-reveal inv-reveal-up relative h-full min-w-0 overflow-hidden rounded-3xl bg-[#FFFDF9]/95 p-5 sm:p-6 shadow-[0_14px_40px_rgba(175,145,95,0.10)] flex flex-col justify-between ${
                           layoutArchetype === 'NUSANTARA_HERITAGE'
                             ? 'border-2 border-[#C5A059]/60 outline outline-1 outline-offset-4 outline-[#C5A059]/30'
                             : 'border border-[#E7DCC8]'
@@ -7076,7 +7436,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
           {showGallery &&
             (effectiveGalleryPhotos.length > 0 ? (
               <div
-                className={`inv-reveal inv-reveal-up rounded-[2rem] bg-[#FFFDF9]/95 backdrop-blur-2xl p-3 sm:p-5 shadow-[0_24px_65px_rgba(160,130,85,0.16)] space-y-3.5 ${
+                className={`inv-reveal inv-reveal-up rounded-[2rem] bg-[#FFFDF9]/95 p-3 sm:p-5 shadow-[0_24px_65px_rgba(160,130,85,0.16)] space-y-3.5 ${
                   layoutArchetype === 'NUSANTARA_HERITAGE'
                     ? 'border-2 border-[#C5A059]/60 outline outline-1 outline-offset-4 outline-[#C5A059]/30'
                     : 'border border-[#E7DCC8]'
@@ -7400,74 +7760,128 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
           className="relative z-10 py-8 sm:py-12 px-3 sm:px-4 max-w-5xl mx-auto"
         >
           <div
-            className={`inv-reveal inv-reveal-up rounded-3xl bg-[#FFFDF9]/95 backdrop-blur-xl p-5 sm:p-8 shadow-[0_18px_50px_rgba(175,145,95,0.14)] grid grid-cols-1 lg:grid-cols-12 gap-6 items-center ${
+            className={`inv-reveal inv-reveal-up rounded-3xl bg-[#FFFDF9]/95 p-5 sm:p-8 shadow-[0_18px_50px_rgba(175,145,95,0.14)] grid grid-cols-1 lg:grid-cols-12 gap-6 items-center ${
               layoutArchetype === 'NUSANTARA_HERITAGE'
                 ? 'border-2 border-[#C5A059]/60 outline outline-1 outline-offset-4 outline-[#C5A059]/30'
                 : 'border border-[#E7DCC8]'
             }`}
           >
-            {/* Left 5 Cols: Live 9:16 Vertical Story Card Preview */}
-            <div className="lg:col-span-5 flex justify-center">
-              <div className="w-60 sm:w-68 aspect-[9/16] rounded-3xl bg-gradient-to-b from-stone-900 via-stone-950 to-black p-4 border-2 border-[#D4AF37] shadow-xl flex flex-col items-center justify-between text-center relative overflow-hidden">
-                <div className="absolute inset-2 rounded-2xl border border-[#D4AF37]/40 pointer-events-none" />
-                <div className="relative z-10 pt-2 space-y-1 px-1">
-                  <p className="text-[9px] font-extrabold uppercase tracking-[0.22em] text-[#D4AF37]">
+            {/* Left 5 Cols: Live 9:16 Vertical Story Card Preview (Photo / Video / Classic) */}
+            <div className="lg:col-span-5 flex flex-col items-center gap-3">
+              <div className="w-64 sm:w-72 aspect-[9/16] rounded-3xl bg-gradient-to-b from-stone-900 via-stone-950 to-black p-4 pb-5 border-2 border-[#D4AF37] shadow-xl flex flex-col items-center justify-between text-center relative overflow-hidden">
+                {/* Live Uploaded Video or Photo Background */}
+                {activeStoryBg.kind === 'video' && activeStoryBg.url ? (
+                  <>
+                    {!isOpeningTransition ? (
+                      <video
+                        ref={storyPreviewVideoRef}
+                        src={activeStoryBg.url}
+                        poster={activeStoryBg.posterUrl}
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        crossOrigin="anonymous"
+                        preload="metadata"
+                        className="absolute inset-0 z-0 w-full h-full object-cover pointer-events-none"
+                        style={{ objectPosition: '50% 26%' }}
+                      />
+                    ) : activeStoryBg.posterUrl ? (
+                      <img
+                        src={activeStoryBg.posterUrl}
+                        alt={displayTitleShort}
+                        className="absolute inset-0 z-0 w-full h-full object-cover pointer-events-none"
+                        style={{ objectPosition: '50% 26%' }}
+                      />
+                    ) : null}
+                    <div
+                      className="absolute inset-0 z-[1] pointer-events-none"
+                      style={{
+                        background:
+                          'linear-gradient(to bottom, rgba(15,11,8,0.74) 0%, rgba(15,11,8,0.22) 38%, rgba(15,11,8,0.68) 74%, rgba(12,9,7,0.92) 100%)',
+                      }}
+                    />
+                  </>
+                ) : activeStoryBg.kind === 'photo' && activeStoryBg.url ? (
+                  <>
+                    <img
+                      src={activeStoryBg.url}
+                      alt={displayTitleShort}
+                      crossOrigin="anonymous"
+                      className="absolute inset-0 z-0 w-full h-full object-cover pointer-events-none"
+                      style={{ objectPosition: '50% 26%' }}
+                    />
+                    <div
+                      className="absolute inset-0 z-[1] pointer-events-none"
+                      style={{
+                        background:
+                          'linear-gradient(to bottom, rgba(15,11,8,0.74) 0%, rgba(15,11,8,0.20) 38%, rgba(15,11,8,0.68) 74%, rgba(12,9,7,0.92) 100%)',
+                      }}
+                    />
+                  </>
+                ) : null}
+
+                <div className="absolute inset-2 rounded-2xl border border-[#D4AF37]/50 pointer-events-none z-10" />
+                <div className="relative z-10 pt-2 space-y-1 px-2">
+                  <p className="text-[9px] font-extrabold uppercase tracking-[0.22em] text-[#F2D06B] drop-shadow-sm">
                     {editorialTopHeaderLabel}
                   </p>
-                  <div className="w-12 h-px bg-[#D4AF37]/60 mx-auto" />
-                  <h4 className="font-editorial text-lg sm:text-xl font-bold text-[#FAF3E3] leading-tight pt-1 break-words">
+                  <div className="w-12 h-px bg-[#D4AF37]/70 mx-auto" />
+                  <h4 className="font-editorial text-lg sm:text-xl font-bold text-[#FFFDF9] leading-tight pt-0.5 break-words drop-shadow">
                     {displayTitleShort}
                   </h4>
-                  <p className="text-[9px] sm:text-[10px] italic text-[#E7D8B9] leading-snug break-words">
+                  <p className="text-[9px] sm:text-[10px] italic text-[#F5E7C8] leading-snug break-words drop-shadow-sm">
                     {displayTitleFull}
                   </p>
                 </div>
 
-                <div className="relative z-10 w-full rounded-xl bg-white/5 border border-[#D4AF37]/35 px-3 py-2 space-y-0.5">
-                  <p className="text-[9px] font-bold uppercase tracking-wider text-[#D4AF37] break-words leading-snug">
-                    {mainScheduleEvent?.title || visibleEvents[0]?.title || scheduleTitle}
-                  </p>
-                  <p className="text-[10px] font-bold text-white break-words leading-snug">
-                    {localizedPrimaryDate}
-                  </p>
-                  <p className="text-[9px] text-stone-300 break-words leading-snug">
-                    {mainScheduleEvent?.venue || visibleEvents[0]?.venue || settings.event1Venue}
-                  </p>
-                </div>
-
-                <div className="relative z-10 w-full rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/60 px-3 py-2 space-y-0.5">
-                  <p className="text-[8px] font-extrabold uppercase tracking-widest text-[#D4AF37]">
-                    {lang === 'ID' ? 'Kepada Yth:' : 'To: Honored Guest'}
-                  </p>
-                  <p className="text-[11px] sm:text-xs font-bold text-white break-words leading-snug">
-                    {heroGuestDisplayName}
-                  </p>
-                  {hasCustomGuestInstitution && (
-                    <p className="text-[9px] italic text-white/75 break-words leading-tight">
-                      {guestRawInstitution}
+                <div className="relative z-10 w-full space-y-1.5 mt-auto mb-2 px-1">
+                  <div className="w-full rounded-xl bg-stone-950/65 border border-[#D4AF37]/45 px-2.5 py-1.5 space-y-0.5">
+                    <p className="text-[8.5px] font-bold uppercase tracking-wider text-[#F2D06B] break-words leading-snug">
+                      {mainScheduleEvent?.title || visibleEvents[0]?.title || scheduleTitle}
                     </p>
-                  )}
-                  <p className="text-[9px] text-white/65 leading-tight">
-                    {guestLocationLabel}
-                  </p>
+                    <p className="text-[10px] font-bold text-white break-words leading-snug">
+                      {localizedPrimaryDate}
+                    </p>
+                    <p className="text-[8.5px] text-stone-200 break-words leading-snug">
+                      {mainScheduleEvent?.venue || visibleEvents[0]?.venue || settings.event1Venue}
+                    </p>
+                  </div>
+
+                  <div className="w-full rounded-xl bg-stone-950/75 border border-[#D4AF37]/70 px-2.5 py-1.5 space-y-0.5">
+                    <p className="text-[8px] font-extrabold uppercase tracking-widest text-[#F2D06B]">
+                      {lang === 'ID' ? 'Kepada Yth:' : 'To: Honored Guest'}
+                    </p>
+                    <p className="text-[11px] sm:text-xs font-bold text-white break-words leading-snug">
+                      {heroGuestDisplayName}
+                    </p>
+                    {hasCustomGuestInstitution && (
+                      <p className="text-[8.5px] italic text-white/80 break-words leading-tight">
+                        {guestRawInstitution}
+                      </p>
+                    )}
+                    <p className="text-[8.5px] text-white/75 leading-tight">
+                      {guestLocationLabel}
+                    </p>
+                  </div>
                 </div>
 
                 <button
                   type="button"
                   onClick={() => setShowCheckInQrModal(true)}
                   title="Klik untuk membuka E-Ticket QR Check-In Lokasi"
-                  className="relative z-10 flex flex-col items-center gap-1 pb-1 group cursor-pointer"
+                  className="relative z-10 flex flex-col items-center gap-1 pb-1.5 group cursor-pointer"
                 >
                   <div className="p-1.5 rounded-xl bg-white border border-[#D4AF37] group-hover:scale-105 transition-transform shadow-sm">
                     <QrCodeCanvas
                       text={guestCheckInUrl}
-                      size={56}
+                      size={50}
                       colorDark="#1c1917"
                       colorLight="#ffffff"
                       correctLevel="M"
                     />
                   </div>
-                  <span className="text-[8px] font-extrabold uppercase tracking-wider text-[#D4AF37]">
+                  <span className="text-[7.5px] font-extrabold uppercase tracking-wider text-[#F2D06B] drop-shadow-sm">
                     {lang === 'ID'
                       ? 'QR E-Ticket Check-In Lokasi'
                       : 'Venue Check-In QR Pass'}
@@ -7476,7 +7890,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
               </div>
             </div>
 
-            {/* Right 7 Cols: Story Instagram Generator Controls & AR Filter */}
+            {/* Right 7 Cols: Story Instagram Generator Controls & Background Picker */}
             <div className="lg:col-span-7 space-y-4 text-center lg:text-left">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FAF3E3] border border-[#D4AF37]/50 text-[#8B6914] text-[10px] font-extrabold uppercase tracking-wider">
                 <Camera className="w-3.5 h-3.5 text-[#8B6914]" />
@@ -7495,23 +7909,107 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
               <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
                 {lang === 'ID'
-                  ? 'Unduh kartu e-invitation vertikal beresolusi tinggi (1080×1920 px) lengkap dengan nama tamu personal dan QR Code Check-In Anda untuk dibagikan langsung ke Story Instagram atau status WhatsApp.'
-                  : 'Download your personalized vertical 1080×1920 HD e-invitation card complete with your guest name and Check-In QR code, ready to share on Instagram Stories or WhatsApp Status.'}
+                  ? 'Pilih latar foto atau video prewedding favorit Anda, lalu unduh kartu 9:16 HD lengkap dengan nama tamu dan QR Check-In untuk langsung dibagikan ke Story Instagram atau Status WhatsApp.'
+                  : 'Choose your favorite prewedding photo or video backdrop, then download your personalized 9:16 HD card complete with guest name and Check-In QR for Instagram Stories or WhatsApp Status.'}
               </p>
 
-              <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center lg:justify-start gap-3 pt-1">
+              {/* Background Selector Thumbnails */}
+              {storyBgOptions.length > 1 && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                    {lang === 'ID' ? 'Pilih Latar Story:' : 'Choose Story Backdrop:'}
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2">
+                    {storyBgOptions.map((opt) => {
+                      const isSelected = activeStoryBg.id === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setStoryBgSelection(opt.id)}
+                          className={`group relative flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-xl border text-[11px] font-bold transition-all cursor-pointer ${
+                            isSelected
+                              ? 'border-[#C5A059] bg-[#FAF3E3] text-[#7A5912] ring-2 ring-[#D4AF37]/30 shadow-xs'
+                              : 'border-stone-200 bg-white text-stone-600 hover:border-[#D4AF37]/60'
+                          }`}
+                        >
+                          <span className="w-7 h-7 rounded-lg overflow-hidden bg-stone-900 flex items-center justify-center shrink-0 relative">
+                            {opt.kind === 'video' ? (
+                              <>
+                                {opt.posterUrl ? (
+                                  <img
+                                    src={opt.posterUrl}
+                                    alt=""
+                                    className="w-full h-full object-cover opacity-75"
+                                  />
+                                ) : null}
+                                <Film className="w-3.5 h-3.5 text-[#F2D06B] absolute" />
+                              </>
+                            ) : opt.kind === 'photo' && opt.url ? (
+                              <img
+                                src={opt.url}
+                                alt=""
+                                loading="lazy"
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <span className="w-full h-full bg-gradient-to-b from-stone-800 to-black border border-[#D4AF37]/40 rounded-lg" />
+                            )}
+                          </span>
+                          <span>{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center lg:justify-start gap-2.5 pt-1">
                 <button
                   type="button"
-                  onClick={handleDownloadIgStoryPng}
-                  className="w-full sm:w-auto py-3.5 px-5 rounded-xl bg-gradient-to-r from-[#C5A059] via-[#D4AF37] to-[#B68D40] hover:from-[#B68D40] hover:to-[#9A742B] text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
+                  disabled={isExportingStoryPng || isRecordingStoryVideo}
+                  onClick={() => void handleDownloadIgStoryPng()}
+                  className="w-full sm:w-auto py-3.5 px-5 rounded-xl bg-gradient-to-r from-[#C5A059] via-[#D4AF37] to-[#B68D40] hover:from-[#B68D40] hover:to-[#9A742B] text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer disabled:opacity-65"
                 >
-                  <Download className="w-4 h-4 shrink-0" />
+                  {isExportingStoryPng ? (
+                    <Loader2 className="w-4 h-4 shrink-0 animate-spin" />
+                  ) : (
+                    <Download className="w-4 h-4 shrink-0" />
+                  )}
                   <span>
-                    {lang === 'ID'
-                      ? 'Unduh Template Story Instagram (PNG 1080×1920)'
-                      : 'Download Instagram Story Card (PNG 1080×1920)'}
+                    {isExportingStoryPng
+                      ? lang === 'ID'
+                        ? 'Menyiapkan PNG HD...'
+                        : 'Preparing HD PNG...'
+                      : lang === 'ID'
+                      ? 'Unduh Story Foto (PNG 1080×1920)'
+                      : 'Download Story Photo (PNG 1080×1920)'}
                   </span>
                 </button>
+
+                {storyVideoUrl && canRecordStoryVideo && activeStoryBg.kind === 'video' && (
+                  <button
+                    type="button"
+                    disabled={isRecordingStoryVideo || isExportingStoryPng}
+                    onClick={() => void handleRecordIgStoryVideo()}
+                    className="w-full sm:w-auto py-3.5 px-5 rounded-xl bg-stone-900 hover:bg-stone-800 text-[#FAF3E3] border border-[#D4AF37]/45 font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-65"
+                  >
+                    {isRecordingStoryVideo ? (
+                      <Loader2 className="w-4 h-4 shrink-0 animate-spin text-[#D4AF37]" />
+                    ) : (
+                      <Film className="w-4 h-4 shrink-0 text-[#D4AF37]" />
+                    )}
+                    <span>
+                      {isRecordingStoryVideo
+                        ? lang === 'ID'
+                          ? 'Merekam Video (6 dtk)...'
+                          : 'Recording Video (6s)...'
+                        : lang === 'ID'
+                        ? 'Rekam Story Video (6 dtk)'
+                        : 'Record Story Video (6s)'}
+                    </span>
+                  </button>
+                )}
 
                 {Boolean((settings as any).igFilterUrl?.trim()) && (
                   <a
@@ -7529,6 +8027,13 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                   </a>
                 )}
               </div>
+
+              {storyFeedbackMsg && (
+                <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{storyFeedbackMsg}</span>
+                </p>
+              )}
             </div>
           </div>
         </section>
@@ -7550,7 +8055,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
             {/* Left Card: RSVP Form (Flexible height so Turnstile & Submit button are NEVER clipped) */}
             <form
               onSubmit={handleRsvpFormSubmit}
-              className={`inv-reveal inv-reveal-up h-full lg:min-h-[660px] min-w-0 rounded-3xl bg-[#FFFDF9]/95 backdrop-blur-xl p-5 sm:p-7 shadow-[0_18px_50px_rgba(175,145,95,0.12)] flex flex-col justify-between text-xs sm:text-sm ${
+              className={`inv-reveal inv-reveal-up h-full lg:min-h-[660px] min-w-0 rounded-3xl bg-[#FFFDF9]/95 p-5 sm:p-7 shadow-[0_18px_50px_rgba(175,145,95,0.12)] flex flex-col justify-between text-xs sm:text-sm ${
                 layoutArchetype === 'NUSANTARA_HERITAGE'
                   ? 'border-2 border-[#C5A059]/60 outline outline-1 outline-offset-4 outline-[#C5A059]/30'
                   : 'border border-[#E7DCC8]'
@@ -7848,7 +8353,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
             {/* Right Card: Live Guestbook Wishes Feed (Matches Left Card height cleanly) */}
             <div
-              className={`inv-reveal inv-reveal-up h-full lg:min-h-[660px] lg:max-h-[760px] min-w-0 overflow-hidden rounded-3xl bg-[#FFFDF9]/95 backdrop-blur-xl p-5 sm:p-7 shadow-[0_18px_50px_rgba(175,145,95,0.12)] flex flex-col justify-between ${
+              className={`inv-reveal inv-reveal-up h-full lg:min-h-[660px] lg:max-h-[760px] min-w-0 overflow-hidden rounded-3xl bg-[#FFFDF9]/95 p-5 sm:p-7 shadow-[0_18px_50px_rgba(175,145,95,0.12)] flex flex-col justify-between ${
                 layoutArchetype === 'NUSANTARA_HERITAGE'
                   ? 'border-2 border-[#C5A059]/60 outline outline-1 outline-offset-4 outline-[#C5A059]/30'
                   : 'border border-[#E7DCC8]'
@@ -8011,7 +8516,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
           {/* KARTU E-TICKET & QR CODE CHECK-IN KEHADIRAN (DAVIDSHIMJS/QRCODEJS ENGINE) */}
           <div
-            className={`inv-reveal inv-reveal-up mt-5 sm:mt-6 rounded-3xl bg-[#FFFDF9]/95 backdrop-blur-xl p-4 sm:p-6 shadow-[0_18px_50px_rgba(175,145,95,0.12)] flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6 ${
+            className={`inv-reveal inv-reveal-up mt-5 sm:mt-6 rounded-3xl bg-[#FFFDF9]/95 p-4 sm:p-6 shadow-[0_18px_50px_rgba(175,145,95,0.12)] flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6 ${
               layoutArchetype === 'NUSANTARA_HERITAGE'
                 ? 'border-2 border-[#C5A059]/60 outline outline-1 outline-offset-4 outline-[#C5A059]/30'
                 : 'border border-[#E7DCC8]'
@@ -8122,7 +8627,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
           <MotionSectionArtDivider archetype={layoutArchetype} preset={motionStylePreset} />
           <div id="amplop" className="scroll-mt-20" />
           <div
-            className={`inv-reveal inv-reveal-up relative min-w-0 overflow-hidden rounded-3xl bg-[#FFFDF9]/95 backdrop-blur-xl p-5 sm:p-8 text-center shadow-[0_18px_50px_rgba(175,145,95,0.12)] ${
+            className={`inv-reveal inv-reveal-up relative min-w-0 overflow-hidden rounded-3xl bg-[#FFFDF9]/95 p-5 sm:p-8 text-center shadow-[0_18px_50px_rgba(175,145,95,0.12)] ${
               layoutArchetype === 'NUSANTARA_HERITAGE'
                 ? 'border-2 border-[#C5A059]/60 outline outline-1 outline-offset-4 outline-[#C5A059]/30'
                 : 'border border-[#E7DCC8]'
@@ -9114,7 +9619,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       {/* CLOSING FOOTER CARD (HIGH-CONTRAST PEARL & CHAMPAGNE GOLD CARD) */}
       <footer className="relative z-10 pt-6 sm:pt-10 pb-12 sm:pb-16 px-3 sm:px-4 max-w-5xl mx-auto">
         <div
-          className={`inv-reveal inv-reveal-up relative overflow-hidden rounded-3xl bg-[#FFFDF9]/95 backdrop-blur-2xl p-7 sm:p-12 md:p-14 text-center shadow-[0_18px_50px_rgba(175,145,95,0.16)] ${
+          className={`inv-reveal inv-reveal-up relative overflow-hidden rounded-3xl bg-[#FFFDF9]/95 p-7 sm:p-12 md:p-14 text-center shadow-[0_18px_50px_rgba(175,145,95,0.16)] ${
             layoutArchetype === 'NUSANTARA_HERITAGE'
               ? 'border-2 border-[#C5A059]/60 outline outline-1 outline-offset-4 outline-[#C5A059]/30'
               : 'border border-[#E7DCC8]'

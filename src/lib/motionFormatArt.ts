@@ -938,19 +938,31 @@ export function drawEnvelopeCurtainStage(
   dur: number,
   monogramText: string
 ) {
-  const inK = 1 - Math.pow(1 - Math.max(0, Math.min(1, t / 0.65)), 3);
-  const flapK = Math.max(0, Math.min(1, (t - 0.58) / 0.58));
-  const flapEase = flapK < 0.5 ? 4 * flapK * flapK * flapK : 1 - Math.pow(-2 * flapK + 2, 3) / 2;
-  const outK = Math.max(0, Math.min(1, (t - 1.52) / (dur - 1.52)));
-  const outEase = outK * outK * (3 - 2 * outK);
+  const inRaw = Math.max(0, Math.min(1, t / 0.56));
+  const inK = 1 - Math.pow(1 - inRaw, 3);
+  const flapRaw = Math.max(0, Math.min(1, (t - 0.5) / 0.56));
+  const flapEase =
+    flapRaw < 0.5
+      ? 4 * flapRaw * flapRaw * flapRaw
+      : 1 - Math.pow(-2 * flapRaw + 2, 3) / 2;
+  const outStart = Math.max(1.36, dur - 0.72);
+  const outRaw = Math.max(0, Math.min(1, (t - outStart) / Math.max(0.2, dur - outStart)));
+  const outEase = outRaw * outRaw * (3 - 2 * outRaw);
 
   const bgAlpha = Math.min(inK, 1 - outEase);
   if (bgAlpha <= 0.005) return;
 
-  // Warm kraft paper vignette stage
+  // Warm kraft paper vignette stage (smooth 60 FPS — zero software shadowBlur)
   c.save();
   c.globalAlpha = bgAlpha;
-  const bg = c.createRadialGradient(W * 0.5, H * 0.48, 40, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+  const bg = c.createRadialGradient(
+    W * 0.5,
+    H * 0.48,
+    40,
+    W * 0.5,
+    H * 0.5,
+    Math.max(W, H) * 0.78
+  );
   bg.addColorStop(0, '#3D2719');
   bg.addColorStop(0.55, '#24160D');
   bg.addColorStop(1, '#120A06');
@@ -958,31 +970,36 @@ export function drawEnvelopeCurtainStage(
   c.fillRect(0, 0, W, H);
   c.restore();
 
-  // Envelope dimensions
+  // Envelope dimensions — gentle continuous 60fps float (no choppy 8fps boil!)
   const envW = Math.min(W * 0.84, 560);
   const envH = Math.min(H * 0.44, 340);
   const cx = W * 0.5;
-  const cy = H * 0.52 + (1 - inK) * 140 + outEase * (H * 0.58);
+  const floatY = Math.sin(t * 2.4) * 2.2 * (1 - outEase);
+  const cy = H * 0.52 + (1 - inK) * 110 + outEase * (H * 0.52) + floatY;
   const left = cx - envW * 0.5;
   const top = cy - envH * 0.5;
-  const boil = paperBoil(t, 44, 0.55);
 
   c.save();
   c.globalAlpha = Math.min(1, bgAlpha * 1.15);
-  c.translate(boil.dx, boil.dy);
+
+  // Fast layered faux drop shadow (avoids expensive Canvas shadowBlur=32 per frame!)
+  c.fillStyle = 'rgba(0, 0, 0, 0.28)';
+  c.beginPath();
+  c.roundRect(left - 6, top + 14, envW + 12, envH + 8, 18);
+  c.fill();
+  c.fillStyle = 'rgba(0, 0, 0, 0.16)';
+  c.beginPath();
+  c.roundRect(left - 14, top + 22, envW + 28, envH + 14, 22);
+  c.fill();
 
   // Back interior of envelope
-  c.shadowColor = 'rgba(0, 0, 0, 0.55)';
-  c.shadowBlur = 32;
-  c.shadowOffsetY = 18;
   c.fillStyle = '#E5D3B3';
   c.beginPath();
   c.roundRect(left, top, envW, envH, 14);
   c.fill();
-  c.shadowColor = 'transparent';
 
-  // Inner golden invitation card peeking & rising out once flap opens!
-  const cardLift = Math.max(0, Math.min(1, (t - 0.85) / 0.55));
+  // Inner golden invitation card peeking & rising smoothly once flap opens
+  const cardLift = Math.max(0, Math.min(1, (t - 0.76) / 0.52));
   const cardLiftEase = 1 - Math.pow(1 - cardLift, 3);
   if (cardLiftEase > 0.01) {
     const cardY = top + 16 - cardLiftEase * (envH * 0.52);
@@ -1002,14 +1019,14 @@ export function drawEnvelopeCurtainStage(
 
     // Radiant golden aura bursting out of open envelope
     const glow = c.createRadialGradient(cx, top, 10, cx, top, envW * 0.6);
-    glow.addColorStop(0, `rgba(255, 232, 160, ${0.5 * cardLiftEase})`);
+    glow.addColorStop(0, `rgba(255, 232, 160, ${0.48 * cardLiftEase})`);
     glow.addColorStop(1, 'rgba(255, 232, 160, 0)');
     c.fillStyle = glow;
     c.fillRect(left - 60, top - 140, envW + 120, 220);
     c.restore();
   }
 
-  // Front envelope pockets (left, right, bottom folds with ivory torn paper highlight)
+  // Front envelope pockets (left, right, bottom folds)
   c.fillStyle = '#F3E7CF';
   c.beginPath();
   c.moveTo(left, top);
@@ -1043,7 +1060,7 @@ export function drawEnvelopeCurtainStage(
   c.lineTo(left + envW, top + envH);
   c.stroke();
 
-  // Top triangular flap folding UP in 3D perspective (cos scaleY from +1 to -0.88)
+  // Top triangular flap folding UP in 3D perspective
   const flapScaleY = 1 - flapEase * 1.88;
   c.save();
   c.translate(cx, top);
@@ -1060,22 +1077,25 @@ export function drawEnvelopeCurtainStage(
   c.stroke();
   c.restore();
 
-  // Embossed Crimson & Gold Wax Seal (gleams & floats/dissolves as flap opens!)
-  const sealFade = 1 - Math.max(0, Math.min(1, (t - 0.52) / 0.32));
+  // Embossed Crimson & Gold Wax Seal (smooth fade & lift — zero shadowBlur cost)
+  const sealFade = 1 - Math.max(0, Math.min(1, (t - 0.46) / 0.3));
   if (sealFade > 0.01) {
     const sealR = Math.min(envW * 0.088, 42);
-    const sealY = top + envH * 0.52 - (1 - sealFade) * 28;
-    const sealScale = 1 + (1 - sealFade) * 0.25;
+    const sealY = top + envH * 0.52 - (1 - sealFade) * 26;
+    const sealScale = 1 + (1 - sealFade) * 0.22;
 
     c.save();
     c.globalAlpha = sealFade * bgAlpha;
     c.translate(cx, sealY);
     c.scale(sealScale, sealScale);
 
+    // Lightweight faux shadow under wax seal
+    c.fillStyle = 'rgba(20, 8, 4, 0.32)';
+    c.beginPath();
+    c.arc(0, 5, sealR * 1.04, 0, TAU);
+    c.fill();
+
     // Organic melted wax rim
-    c.shadowColor = 'rgba(20, 8, 4, 0.45)';
-    c.shadowBlur = 12;
-    c.shadowOffsetY = 5;
     c.fillStyle = sungRad(c, -8, -8, 6, sealR, ['#D8472D', '#A3271C', '#6B130D']);
     c.beginPath();
     for (let i = 0; i <= 24; i++) {
@@ -1088,7 +1108,6 @@ export function drawEnvelopeCurtainStage(
     }
     c.closePath();
     c.fill();
-    c.shadowColor = 'transparent';
 
     // Gold inner seal ring + monogram
     c.strokeStyle = '#F2C95A';

@@ -25,11 +25,40 @@ import {
   CheckCircle2,
   Mail,
 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { PublicInvitationView } from '@/components/PublicInvitationView';
-import { AdminDashboardView } from '@/components/AdminDashboardView';
-import { CommercialLandingView } from '@/components/CommercialLandingView';
 import { WeddingRingsIcon } from '@/components/WeddingRingsIcon';
 import { BrandLoader } from '@/components/ui/BrandLoader';
+
+const AdminDashboardView = dynamic(
+  () =>
+    import('@/components/AdminDashboardView').then(
+      (mod) => mod.AdminDashboardView
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="min-h-screen flex items-center justify-center bg-[#FAF8F5]">
+        <BrandLoader size="lg" label="Memuat Dasbor Planner..." />
+      </div>
+    ),
+  }
+);
+
+const CommercialLandingView = dynamic(
+  () =>
+    import('@/components/CommercialLandingView').then(
+      (mod) => mod.CommercialLandingView
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="min-h-screen flex items-center justify-center bg-[#FAF8F5]">
+        <BrandLoader size="lg" label="Memuat Halaman MEPlan..." />
+      </div>
+    ),
+  }
+);
 import TurnstileWidget from '@/components/TurnstileWidget';
 import { TURNSTILE_PUBLIC_SITE_KEY } from '@/lib/turnstileClient';
 import {

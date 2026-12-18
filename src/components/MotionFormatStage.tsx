@@ -41,6 +41,7 @@ interface MotionAmbientCanvasProps {
   archetype?: MotionArchetypeKey;
   preset?: MotionStylePresetId;
   intensity?: 'cover' | 'page';
+  paused?: boolean;
 }
 
 interface AmbientParticle {
@@ -60,6 +61,7 @@ export const MotionAmbientCanvas: React.FC<MotionAmbientCanvasProps> = ({
   archetype,
   preset = 'AUTO',
   intensity = 'page',
+  paused = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const grainRef = useRef<HTMLDivElement | null>(null);
@@ -103,7 +105,7 @@ export const MotionAmbientCanvas: React.FC<MotionAmbientCanvasProps> = ({
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (isDisabled || !canvas || prefersReducedMotion()) return;
+    if (isDisabled || paused || !canvas || prefersReducedMotion()) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -118,21 +120,33 @@ export const MotionAmbientCanvas: React.FC<MotionAmbientCanvasProps> = ({
     let height = 0;
     let dpr = 1;
     let particles: AmbientParticle[] = [];
+    let cachedCoverGlow: CanvasGradient | null = null;
 
     const setup = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       width = window.innerWidth;
       height = window.innerHeight;
+      const isMobile = width < 768;
+      dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.2 : 1.5);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const isMobile = width < 768;
+      cachedCoverGlow = ctx.createRadialGradient(
+        width * 0.5,
+        height * 0.14,
+        12,
+        width * 0.5,
+        height * 0.14,
+        Math.max(width, height) * 0.56
+      );
+      cachedCoverGlow.addColorStop(0, palette.glowRgba);
+      cachedCoverGlow.addColorStop(1, 'rgba(0,0,0,0)');
+
       const scaleFactor = preset === 'MINIMAL_SOFT' ? 0.6 : 1;
       const baseCount = Math.max(
         8,
         Math.round(
-          (intensity === 'cover' ? (isMobile ? 22 : 36) : isMobile ? 14 : 24) *
+          (intensity === 'cover' ? (isMobile ? 16 : 28) : isMobile ? 10 : 18) *
             scaleFactor
         )
       );
@@ -167,6 +181,7 @@ export const MotionAmbientCanvas: React.FC<MotionAmbientCanvasProps> = ({
     window.addEventListener('resize', setup);
 
     let rafId = 0;
+    let lastDraw = 0;
     const startTime = performance.now();
 
     const drawFourPointStar = (
@@ -176,7 +191,6 @@ export const MotionAmbientCanvas: React.FC<MotionAmbientCanvasProps> = ({
       color: string,
       alpha: number
     ) => {
-      ctx.save();
       ctx.globalAlpha = alpha;
       ctx.fillStyle = color;
       ctx.beginPath();
@@ -186,14 +200,14 @@ export const MotionAmbientCanvas: React.FC<MotionAmbientCanvasProps> = ({
       ctx.quadraticCurveTo(x, y, x - r * 2.2, y);
       ctx.quadraticCurveTo(x, y, x, y - r * 2.2);
       ctx.fill();
-      ctx.restore();
     };
 
     const draw = (now: number) => {
-      if (document.visibilityState === 'hidden') {
-        rafId = window.requestAnimationFrame(draw);
-        return;
-      }
+      rafId = window.requestAnimationFrame(draw);
+      if (document.visibilityState === 'hidden') return;
+      // 30 FPS cadence for slow ambient dust cuts GPU load in half with identical visual smoothness
+      if (now - lastDraw < 32) return;
+      lastDraw = now;
 
       const t = (now - startTime) / 1000;
       ctx.clearRect(0, 0, width, height);
@@ -206,21 +220,12 @@ export const MotionAmbientCanvas: React.FC<MotionAmbientCanvasProps> = ({
             ? blencongFlicker(t)
             : 0.88 + 0.12 * nz(t * 0.7, 3.1);
 
-        const grad = ctx.createRadialGradient(
-          width * 0.5,
-          height * 0.14,
-          12,
-          width * 0.5,
-          height * 0.14,
-          Math.max(width, height) * 0.56
-        );
-        grad.addColorStop(0, palette.glowRgba);
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.save();
-        ctx.globalAlpha = flicker;
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, width, height);
-        ctx.restore();
+        if (cachedCoverGlow) {
+          ctx.globalAlpha = flicker;
+          ctx.fillStyle = cachedCoverGlow;
+          ctx.fillRect(0, 0, width, height);
+          ctx.globalAlpha = 1;
+        }
 
         // Subtle swaying outer-corner Wayang Gunungan silhouettes on desktop/tablet Cover
         if (palette.crestVariant === 'gunungan' && width >= 640) {
@@ -324,17 +329,14 @@ export const MotionAmbientCanvas: React.FC<MotionAmbientCanvasProps> = ({
         } else if (p.isStar) {
           drawFourPointStar(x, y, p.r, color, p.alpha * twinkle);
         } else {
-          ctx.save();
           ctx.globalAlpha = p.alpha * twinkle;
           ctx.fillStyle = color;
           ctx.beginPath();
           ctx.arc(x, y, p.r, 0, Math.PI * 2);
           ctx.fill();
-          ctx.restore();
         }
       }
-
-      rafId = window.requestAnimationFrame(draw);
+      ctx.globalAlpha = 1;
     };
 
     rafId = window.requestAnimationFrame(draw);
@@ -343,7 +345,7 @@ export const MotionAmbientCanvas: React.FC<MotionAmbientCanvasProps> = ({
       window.removeEventListener('resize', setup);
       window.cancelAnimationFrame(rafId);
     };
-  }, [intensity, isDisabled, palette, preset]);
+  }, [intensity, isDisabled, paused, palette, preset]);
 
   if (isDisabled) return null;
 
@@ -411,24 +413,25 @@ export const MotionWords: React.FC<MotionWordsProps> = ({
       if (played) return;
       played = true;
       ctx = gsap.context(() => {
+        // Pure GPU compositor animation (transform + opacity only — zero expensive CSS filter:blur reflow!)
         gsap.fromTo(
           targets,
           {
-            yPercent: 58,
+            yPercent: 36,
             opacity: 0,
-            filter: `blur(${blurPx}px)`,
-            scaleY: 1.16,
+            scale: 0.96,
+            force3D: true,
           },
           {
             yPercent: 0,
             opacity: 1,
-            filter: 'blur(0px)',
-            scaleY: 1,
-            duration: 0.72,
+            scale: 1,
+            force3D: true,
+            duration: 0.64,
             delay,
             ease: 'power3.out',
             stagger,
-            clearProps: 'transform,filter',
+            clearProps: 'transform',
           }
         );
       }, root);
@@ -543,16 +546,16 @@ export const MotionCurtainTransition: React.FC<MotionCurtainTransitionProps> = (
     if (palette.crestVariant === 'gunungan') getGununganSprites();
     if (palette.crestVariant === 'mandala') getMandalaSprites();
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     const W = window.innerWidth || 1200;
     const H = window.innerHeight || 800;
+    const dpr = Math.min(window.devicePixelRatio || 1, W < 768 ? 1.2 : 1.5);
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const isSoftVeil = palette.transitionMode === 'soft_veil';
-    const DUR = isSoftVeil ? 1.85 : 2.4;
-    const MID_TIME = isSoftVeil ? 0.8 : 1.05;
+    const DUR = isSoftVeil ? 1.65 : 2.1;
+    const MID_TIME = isSoftVeil ? 0.72 : 0.88;
 
     let midFired = false;
     const fireMidpoint = () => {
@@ -1084,36 +1087,36 @@ export const MotionCurtainTransition: React.FC<MotionCurtainTransitionProps> = (
       tl.to(proxy, { t: DUR, duration: DUR, ease: 'none' }, 0);
       tl.call(fireMidpoint, undefined, MID_TIME);
 
-      // Kinetic Title Plate at Midpoint (slightly lifted above envelope flap when envelope mode!)
+      // Kinetic Title Plate at Midpoint — pure GPU transform+opacity (zero filter:blur stutter!)
       if (titleBoxRef.current) {
         gsap.set(titleBoxRef.current, {
           opacity: 0,
-          y: palette.crestVariant === 'envelope' ? -10 : 18,
-          scale: 0.9,
-          filter: 'blur(10px)',
+          y: palette.crestVariant === 'envelope' ? -8 : 16,
+          scale: 0.94,
+          force3D: true,
         });
         tl.to(
           titleBoxRef.current,
           {
             opacity: 1,
-            y: palette.crestVariant === 'envelope' ? -46 : 0,
+            y: palette.crestVariant === 'envelope' ? -44 : 0,
             scale: 1,
-            filter: 'blur(0px)',
-            duration: 0.48,
+            force3D: true,
+            duration: 0.44,
             ease: 'power3.out',
           },
-          palette.crestVariant === 'envelope' ? 0.78 : isSoftVeil ? 0.32 : 0.54
+          palette.crestVariant === 'envelope' ? 0.68 : isSoftVeil ? 0.28 : 0.48
         ).to(
           titleBoxRef.current,
           {
             opacity: 0,
-            y: palette.crestVariant === 'envelope' ? -72 : -14,
-            scale: 1.05,
-            filter: 'blur(8px)',
-            duration: 0.36,
+            y: palette.crestVariant === 'envelope' ? -68 : -12,
+            scale: 1.03,
+            force3D: true,
+            duration: 0.34,
             ease: 'power2.in',
           },
-          isSoftVeil ? 1.18 : 1.44
+          isSoftVeil ? 1.08 : 1.32
         );
       }
 

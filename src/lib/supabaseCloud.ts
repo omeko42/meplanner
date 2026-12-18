@@ -1461,8 +1461,9 @@ function healStalePlaceholderSettings(s: WeddingSettings): WeddingSettings {
     next.musicArtist = INITIAL_SETTINGS.musicArtist;
   }
 
-  // Heal custom tracks to serve from Vercel static CDN (/musik/...) with 0 Supabase Egress
+  // Serve custom tracks from Supabase Storage CDN so Vercel bandwidth stays lean
   if (Array.isArray(next.musicPlaylist)) {
+    const supaMusicBase = `https://${SUPABASE_PROJECT_REF}.supabase.co/storage/v1/object/public/wedding-media/music`;
     next.musicPlaylist = next.musicPlaylist.map((m) => {
       const titleLower = (m.title || '').toLowerCase();
       const urlLower = (m.url || '').toLowerCase();
@@ -1471,21 +1472,21 @@ function healStalePlaceholderSettings(s: WeddingSettings): WeddingSettings {
         urlLower.includes('pernikahan-kita') ||
         urlLower.includes('pernikahan_kita')
       ) {
-        return { ...m, url: '/musik/pernikahan-kita.mp3' };
+        return { ...m, url: `${supaMusicBase}/pernikahan-kita.mp3` };
       }
       if (
         titleLower.includes('jalaraning tresna') ||
         urlLower.includes('jalaraning-tresna') ||
         urlLower.includes('jalaraning_tresna')
       ) {
-        return { ...m, url: '/musik/jalaraning-tresna.mp3' };
+        return { ...m, url: `${supaMusicBase}/jalaraning-tresna.mp3` };
       }
       if (
         titleLower.includes('cundamani') ||
         urlLower.includes('cundamani') ||
         urlLower.includes('music_mvgp1wrn')
       ) {
-        return { ...m, url: '/musik/cundamani.mp3' };
+        return { ...m, url: `${supaMusicBase}/cundamani.mp3` };
       }
       if (
         titleLower.includes('marry your daughter') ||
@@ -1493,21 +1494,21 @@ function healStalePlaceholderSettings(s: WeddingSettings): WeddingSettings {
         urlLower.includes('marry_your_daughter') ||
         urlLower.includes('music_mvgp2o8h')
       ) {
-        return { ...m, url: '/musik/marry-your-daughter.mp3' };
+        return { ...m, url: `${supaMusicBase}/marry-your-daughter.mp3` };
       }
       if (
         titleLower.includes('beautiful in white') ||
         urlLower.includes('beautiful-in-white') ||
         urlLower.includes('beautiful_in_white')
       ) {
-        return { ...m, url: '/musik/beautiful-in-white.mp3' };
+        return { ...m, url: `${supaMusicBase}/beautiful-in-white.mp3` };
       }
       if (
         titleLower.includes('paint my love') ||
         urlLower.includes('paint-my-love') ||
         urlLower.includes('paint_my_love')
       ) {
-        return { ...m, url: '/musik/paint-my-love.mp3' };
+        return { ...m, url: `${supaMusicBase}/paint-my-love.mp3` };
       }
       if (m.url && m.url.includes('gwoyalvivfemaeacbyvi.supabase.co')) {
         return {

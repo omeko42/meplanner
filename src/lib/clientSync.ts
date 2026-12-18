@@ -187,6 +187,8 @@ function normalizeParsedState(
   }
 
   if (Array.isArray(mergedSettings.musicPlaylist)) {
+    const SUPA_MUSIC_BASE =
+      'https://wkjnwkgpolpmzdfrfjso.supabase.co/storage/v1/object/public/wedding-media/music';
     mergedSettings.musicPlaylist = mergedSettings.musicPlaylist.map((m) => {
       const titleLower = (m.title || '').toLowerCase();
       const urlLower = (m.url || '').toLowerCase();
@@ -195,21 +197,21 @@ function normalizeParsedState(
         urlLower.includes('pernikahan-kita') ||
         urlLower.includes('pernikahan_kita')
       ) {
-        return { ...m, url: '/musik/pernikahan-kita.mp3' };
+        return { ...m, url: `${SUPA_MUSIC_BASE}/pernikahan-kita.mp3` };
       }
       if (
         titleLower.includes('jalaraning tresna') ||
         urlLower.includes('jalaraning-tresna') ||
         urlLower.includes('jalaraning_tresna')
       ) {
-        return { ...m, url: '/musik/jalaraning-tresna.mp3' };
+        return { ...m, url: `${SUPA_MUSIC_BASE}/jalaraning-tresna.mp3` };
       }
       if (
         titleLower.includes('cundamani') ||
         urlLower.includes('cundamani') ||
         urlLower.includes('music_mvgp1wrn')
       ) {
-        return { ...m, url: '/musik/cundamani.mp3' };
+        return { ...m, url: `${SUPA_MUSIC_BASE}/cundamani.mp3` };
       }
       if (
         titleLower.includes('marry your daughter') ||
@@ -217,21 +219,21 @@ function normalizeParsedState(
         urlLower.includes('marry_your_daughter') ||
         urlLower.includes('music_mvgp2o8h')
       ) {
-        return { ...m, url: '/musik/marry-your-daughter.mp3' };
+        return { ...m, url: `${SUPA_MUSIC_BASE}/marry-your-daughter.mp3` };
       }
       if (
         titleLower.includes('beautiful in white') ||
         urlLower.includes('beautiful-in-white') ||
         urlLower.includes('beautiful_in_white')
       ) {
-        return { ...m, url: '/musik/beautiful-in-white.mp3' };
+        return { ...m, url: `${SUPA_MUSIC_BASE}/beautiful-in-white.mp3` };
       }
       if (
         titleLower.includes('paint my love') ||
         urlLower.includes('paint-my-love') ||
         urlLower.includes('paint_my_love')
       ) {
-        return { ...m, url: '/musik/paint-my-love.mp3' };
+        return { ...m, url: `${SUPA_MUSIC_BASE}/paint-my-love.mp3` };
       }
       if (m.url && m.url.includes('gwoyalvivfemaeacbyvi.supabase.co')) {
         return {
