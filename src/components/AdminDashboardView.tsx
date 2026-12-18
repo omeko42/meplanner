@@ -4020,14 +4020,18 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         ctx.fillText(addrStr.slice(0, 68), 540, 855, 860);
       }
 
-      // 7. QR Code Card (renderQRCodeToDataUrl)
+      // 7. QR Code Card (encodes encrypted 21-char Global Invitation URL for WA Status / IG Story)
       const baseOrigin =
         typeof window !== 'undefined' && window.location.origin
           ? window.location.origin
-          : 'https://meplanner.vercel.app';
+          : 'https://meplan.biz.id';
       const activeCid = state.settings.activeClientId || 'client-utama';
-      const storyInviteUrl = `${baseOrigin}/?client=${encodeURIComponent(
-        activeCid
+      const storyGlobalKey = resolveWorkspaceGlobalShareKey(activeCid, {
+        ...state.settings,
+        ...settingsForm,
+      });
+      const storyInviteUrl = `${baseOrigin}/${encodeURIComponent(
+        storyGlobalKey
       )}`;
       const qrDataUrl = renderQRCodeToDataUrl({
         text: storyInviteUrl,

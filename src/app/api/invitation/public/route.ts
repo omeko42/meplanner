@@ -15,7 +15,9 @@ import {
 import { isGroupGuest } from '@/lib/groupGuestHelper';
 import {
   buildGlobalVirtualGuest,
+  isWorkspaceGlobalShareEnabled,
   matchWorkspaceByGlobalShareKey,
+  resolveWorkspaceGlobalShareKey,
 } from '@/lib/globalInvitationKey';
 import type {
   GuestWish,
@@ -58,7 +60,10 @@ export const dynamic = 'force-dynamic';
  * Strips all private/admin/commercial/cross-tenant fields from WeddingSettings
  * before returning them to an unauthenticated guest invitation viewer.
  */
-function sanitizePublicSettings(settings: WeddingSettings): WeddingSettings {
+function sanitizePublicSettings(
+  settings: WeddingSettings,
+  clientId: string
+): WeddingSettings {
   const safe = { ...settings };
   delete safe.clientWorkspaces;
   delete safe.clientGroups;
@@ -80,7 +85,12 @@ function sanitizePublicSettings(settings: WeddingSettings): WeddingSettings {
   delete safe.emailRoutingConfig;
   delete safe.autoArchiveConfig;
   delete safe.archiveExportedToEmail;
-  delete safe.globalShareToken;
+  if (isWorkspaceGlobalShareEnabled(settings)) {
+    // Expose only the active public Global Share Key so Story QR codes stay synced even after key rotation
+    safe.globalShareToken = resolveWorkspaceGlobalShareKey(clientId, settings);
+  } else {
+    delete safe.globalShareToken;
+  }
   delete safe.committeeHub;
   safe.googleSheetId = '';
   return safe;
@@ -271,7 +281,10 @@ export async function GET(req: NextRequest) {
         hashToken: matchedHashToken,
         isGlobalLink,
         guest: sanitizePublicGuest(matchedGuest),
-        settings: sanitizePublicSettings(matchedWorkspace.settings),
+        settings: sanitizePublicSettings(
+          matchedWorkspace.settings,
+          matchedWorkspace.clientId
+        ),
         wishes: publicWishes,
       },
       {

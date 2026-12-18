@@ -5,7 +5,11 @@ import { createPortal } from 'react-dom';
 import TurnstileWidget from '@/components/TurnstileWidget';
 import { TURNSTILE_PUBLIC_SITE_KEY } from '@/lib/turnstileClient';
 import { isGroupGuest, isGroupInvitationName } from '@/lib/groupGuestHelper';
-import { isGlobalVirtualGuest } from '@/lib/globalInvitationKey';
+import {
+  isGlobalVirtualGuest,
+  isWorkspaceGlobalShareEnabled,
+  resolveWorkspaceGlobalShareKey,
+} from '@/lib/globalInvitationKey';
 import {
   Heart,
   Calendar,
@@ -3148,11 +3152,20 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     return '';
   }, [effectiveMatchedGuest, activeClientId, guestParamCode]);
 
+  const workspaceGlobalShareUrl = useMemo(() => {
+    const origin =
+      typeof window !== 'undefined' && window.location.origin
+        ? window.location.origin
+        : 'https://meplan.biz.id';
+    const globalKey = resolveWorkspaceGlobalShareKey(activeClientId, settings);
+    return `${origin}/${encodeURIComponent(globalKey)}`;
+  }, [activeClientId, settings]);
+
   const guestCheckInUrl = useMemo(() => {
     const origin =
       typeof window !== 'undefined' && window.location.origin
         ? window.location.origin
-        : 'https://meplanner.vercel.app';
+        : 'https://meplan.biz.id';
     if (guestCheckInHash) {
       return `${origin}/${encodeURIComponent(guestCheckInHash)}?checkin=1`;
     }
@@ -3160,8 +3173,15 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     if (cleanName) {
       return `${origin}/?to=${encodeURIComponent(cleanName)}&checkin=1`;
     }
-    return `${origin}/?checkin=venue`;
-  }, [guestCheckInHash, guestParamName, rsvpName]);
+    return `${workspaceGlobalShareUrl}?checkin=venue`;
+  }, [guestCheckInHash, guestParamName, rsvpName, workspaceGlobalShareUrl]);
+
+  // Story 9:16 card is designed to be shared on IG Story / WA Status -> always point QR
+  // to the workspace's encrypted Global Invitation URL (Undangan Umum) when enabled.
+  const storyCardUsesGlobalUrl = isWorkspaceGlobalShareEnabled(settings);
+  const storyCardQrUrl = storyCardUsesGlobalUrl
+    ? workspaceGlobalShareUrl
+    : guestCheckInUrl;
 
   const handleTriggerGuestCheckIn = async (targetGuest?: WeddingGuest) => {
     if (!onCheckInGuest || isCheckingInGuest) return;
@@ -4192,7 +4212,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     ctx.fillStyle = '#F5E7C8';
     ctx.font = 'bold 21px sans-serif';
     ctx.fillText(
-      lang === 'ID'
+      storyCardUsesGlobalUrl
+        ? lang === 'ID'
+          ? 'PINDAI KODE QR UNTUK MEMBUKA UNDANGAN DIGITAL'
+          : 'SCAN QR CODE TO OPEN DIGITAL INVITATION'
+        : lang === 'ID'
         ? 'PINDAI KODE QR CHECK-IN DI MEJA PENERIMA TAMU'
         : 'SCAN CHECK-IN QR CODE AT RECEPTION DESK',
       540,
@@ -4231,7 +4255,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       if (!ctx) return;
 
       const qrDataUrl = renderQRCodeToDataUrl({
-        text: guestCheckInUrl,
+        text: storyCardQrUrl,
         size: 280,
         colorDark: '#1c1917',
         colorLight: '#ffffff',
@@ -4325,7 +4349,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       }
 
       const qrDataUrl = renderQRCodeToDataUrl({
-        text: guestCheckInUrl,
+        text: storyCardQrUrl,
         size: 280,
         colorDark: '#1c1917',
         colorLight: '#ffffff',
@@ -8102,13 +8126,31 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setShowCheckInQrModal(true)}
-                  title="Klik untuk membuka E-Ticket QR Check-In Lokasi"
+                  onClick={() => {
+                    if (storyCardUsesGlobalUrl) {
+                      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                        void navigator.clipboard.writeText(storyCardQrUrl);
+                      }
+                      setStoryFeedbackMsg(
+                        lang === 'ID'
+                          ? `Link Undangan Umum disalin (${storyCardQrUrl.replace(/^https?:\/\//, '')})`
+                          : `Public invitation link copied`
+                      );
+                      window.setTimeout(() => setStoryFeedbackMsg(''), 3500);
+                    } else {
+                      setShowCheckInQrModal(true);
+                    }
+                  }}
+                  title={
+                    storyCardUsesGlobalUrl
+                      ? 'Klik untuk menyalin link Undangan Umum pada QR ini'
+                      : 'Klik untuk membuka E-Ticket QR Check-In Lokasi'
+                  }
                   className="relative z-10 flex flex-col items-center gap-1 pb-1.5 group cursor-pointer"
                 >
                   <div className="p-1.5 rounded-xl bg-white border border-[#D4AF37] group-hover:scale-105 transition-transform shadow-sm">
                     <QrCodeCanvas
-                      text={guestCheckInUrl}
+                      text={storyCardQrUrl}
                       size={50}
                       colorDark="#1c1917"
                       colorLight="#ffffff"
@@ -8116,7 +8158,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     />
                   </div>
                   <span className="text-[7.5px] font-extrabold uppercase tracking-wider text-[#F2D06B] drop-shadow-sm">
-                    {lang === 'ID'
+                    {storyCardUsesGlobalUrl
+                      ? lang === 'ID'
+                        ? 'Pindai QR Buka Undangan'
+                        : 'Scan QR to Open Invite'
+                      : lang === 'ID'
                       ? 'QR E-Ticket Check-In Lokasi'
                       : 'Venue Check-In QR Pass'}
                   </span>
@@ -8142,7 +8188,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
               </h3>
 
               <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
-                {lang === 'ID'
+                {storyCardUsesGlobalUrl
+                  ? lang === 'ID'
+                    ? 'Pilih latar foto atau video prewedding favorit Anda, lalu unduh kartu 9:16 HD lengkap dengan QR Undangan Umum yang langsung membuka undangan digital saat dipindai di Story Instagram atau Status WhatsApp.'
+                    : 'Choose your favorite prewedding photo or video backdrop, then download a 9:16 HD Story card complete with a Public Invitation QR that opens your digital invitation directly on Instagram Stories or WhatsApp Status.'
+                  : lang === 'ID'
                   ? 'Pilih latar foto atau video prewedding favorit Anda, lalu unduh kartu 9:16 HD lengkap dengan nama tamu dan QR Check-In untuk langsung dibagikan ke Story Instagram atau Status WhatsApp.'
                   : 'Choose your favorite prewedding photo or video backdrop, then download your personalized 9:16 HD card complete with guest name and Check-In QR for Instagram Stories or WhatsApp Status.'}
               </p>
