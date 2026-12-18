@@ -2482,10 +2482,15 @@ class AmbientWeddingPlayer {
     );
   }
 
-  public syncFromSettings(settings: WeddingSettings): void {
+  public syncFromSettings(
+    settings: WeddingSettings,
+    options?: { probeMetadata?: boolean }
+  ): void {
     const list = getEffectiveMusicPlaylist(settings);
     this.playlist = list;
-    this.probePlaylistMetadata(list);
+    if (options?.probeMetadata) {
+      this.probePlaylistMetadata(list);
+    }
 
     if (typeof settings.musicVolume === 'number' && Number.isFinite(settings.musicVolume)) {
       const rawVol =

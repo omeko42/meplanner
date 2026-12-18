@@ -2203,12 +2203,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     Boolean(defaultOpened || autoCheckInParam)
   );
   const [isOpeningTransition, setIsOpeningTransition] = useState(false);
-  const [isCoverMediaReady, setIsCoverMediaReady] = useState(
-    Boolean(defaultOpened || autoCheckInParam)
-  );
-  const [showCoverPreloader, setShowCoverPreloader] = useState(
-    !Boolean(defaultOpened || autoCheckInParam)
-  );
+  const [isCoverMediaReady, setIsCoverMediaReady] = useState(true);
+  const [showCoverPreloader, setShowCoverPreloader] = useState(false);
   const [canMountPageVideo, setCanMountPageVideo] = useState(
     Boolean(defaultOpened || autoCheckInParam)
   );
@@ -2451,14 +2447,31 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     gallerySlideSeconds,
   ]);
 
+  const lastPlaylistSigRef = useRef<string>('');
   useEffect(() => {
-    weddingMusicPlayer.syncFromSettings(settings);
+    weddingMusicPlayer.syncFromSettings(settings, { probeMetadata: false });
     const syncPlayerState = () => {
-      setIsPlayingMusic(weddingMusicPlayer.getStatus());
-      setMusicVolume(weddingMusicPlayer.getVolume());
-      setIsMusicMuted(weddingMusicPlayer.getMuted());
-      setCurrentTrack(weddingMusicPlayer.getCurrentTrack());
-      setPlaylist([...weddingMusicPlayer.getPlaylist()]);
+      const nextPlaying = weddingMusicPlayer.getStatus();
+      const nextVol = weddingMusicPlayer.getVolume();
+      const nextMuted = weddingMusicPlayer.getMuted();
+      const nextTrack = weddingMusicPlayer.getCurrentTrack();
+      const rawPlaylist = weddingMusicPlayer.getPlaylist();
+      const nextSig = rawPlaylist
+        .map((t) => `${t.id}::${t.url}::${t.title}`)
+        .join('|');
+
+      setIsPlayingMusic((prev) => (prev === nextPlaying ? prev : nextPlaying));
+      setMusicVolume((prev) => (prev === nextVol ? prev : nextVol));
+      setIsMusicMuted((prev) => (prev === nextMuted ? prev : nextMuted));
+      setCurrentTrack((prev) =>
+        prev?.id === nextTrack?.id && prev?.url === nextTrack?.url
+          ? prev
+          : nextTrack
+      );
+      if (nextSig !== lastPlaylistSigRef.current) {
+        lastPlaylistSigRef.current = nextSig;
+        setPlaylist([...rawPlaylist]);
+      }
     };
     syncPlayerState();
     return weddingMusicPlayer.subscribe(syncPlayerState);
@@ -3722,8 +3735,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       nodes.forEach((el) => {
         if (el.classList.contains('inv-revealed')) return;
         const rect = el.getBoundingClientRect();
-        // Reveal if in viewport, slightly below fold, or already scrolled past (e.g. anchor jump)
-        if (rect.top < vh * 1.15) {
+        // Reveal if in viewport, comfortably below fold, or already scrolled past (e.g. anchor jump)
+        if (rect.top < vh * 1.25) {
           el.classList.add('inv-revealed');
         }
       });
@@ -3738,13 +3751,13 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
-          if (entry.isIntersecting || entry.boundingClientRect.top < (window.innerHeight || 900)) {
+          if (entry.isIntersecting || entry.boundingClientRect.top < (window.innerHeight || 900) * 1.15) {
             entry.target.classList.add('inv-revealed');
             observer.unobserve(entry.target);
           }
         });
       },
-      { threshold: 0.02, rootMargin: '120px 0px 120px 0px' }
+      { threshold: 0.01, rootMargin: '260px 0px 260px 0px' }
     );
 
     const observeAll = () => {

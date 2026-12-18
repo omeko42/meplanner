@@ -937,24 +937,25 @@ export function drawEnvelopeCurtainStage(
   t: number,
   dur: number,
   monogramText: string
-) {
-  const inRaw = Math.max(0, Math.min(1, t / 0.56));
+): number {
+  const inRaw = Math.max(0, Math.min(1, t / 0.24));
   const inK = 1 - Math.pow(1 - inRaw, 3);
-  const flapRaw = Math.max(0, Math.min(1, (t - 0.5) / 0.56));
+  const flapRaw = Math.max(0, Math.min(1, (t - 0.42) / 0.54));
   const flapEase =
     flapRaw < 0.5
       ? 4 * flapRaw * flapRaw * flapRaw
       : 1 - Math.pow(-2 * flapRaw + 2, 3) / 2;
-  const outStart = Math.max(1.36, dur - 0.72);
+  const outStart = Math.max(1.42, dur - 0.58);
   const outRaw = Math.max(0, Math.min(1, (t - outStart) / Math.max(0.2, dur - outStart)));
   const outEase = outRaw * outRaw * (3 - 2 * outRaw);
 
-  const bgAlpha = Math.min(inK, 1 - outEase);
-  if (bgAlpha <= 0.005) return;
+  // Unified stage opacity returned to the host <canvas> element so the GPU fades
+  // the entire envelope as ONE flat bitmap (eliminating per-polygon seam bleed-through!)
+  const stageOpacity = Math.min(inK, 1 - outEase);
+  if (stageOpacity <= 0.004) return 0;
 
-  // Warm kraft paper vignette stage (smooth 60 FPS — zero software shadowBlur)
+  // Warm kraft paper vignette stage — drawn 100% opaque onto canvas
   c.save();
-  c.globalAlpha = bgAlpha;
   const bg = c.createRadialGradient(
     W * 0.5,
     H * 0.48,
@@ -970,17 +971,18 @@ export function drawEnvelopeCurtainStage(
   c.fillRect(0, 0, W, H);
   c.restore();
 
-  // Envelope dimensions — gentle continuous 60fps float (no choppy 8fps boil!)
+  // Envelope dimensions — gentle continuous 60fps float
   const envW = Math.min(W * 0.84, 560);
   const envH = Math.min(H * 0.44, 340);
   const cx = W * 0.5;
-  const floatY = Math.sin(t * 2.4) * 2.2 * (1 - outEase);
-  const cy = H * 0.52 + (1 - inK) * 110 + outEase * (H * 0.52) + floatY;
+  const floatY = Math.sin(t * 2.4) * 2.0 * (1 - outEase);
+  const riseIn = Math.max(0, Math.min(1, t / 0.42));
+  const riseInEase = 1 - Math.pow(1 - riseIn, 3);
+  const cy = H * 0.52 + (1 - riseInEase) * 68 + outEase * (H * 0.16) + floatY;
   const left = cx - envW * 0.5;
   const top = cy - envH * 0.5;
 
   c.save();
-  c.globalAlpha = Math.min(1, bgAlpha * 1.15);
 
   // Fast layered faux drop shadow (avoids expensive Canvas shadowBlur=32 per frame!)
   c.fillStyle = 'rgba(0, 0, 0, 0.28)';
@@ -992,14 +994,37 @@ export function drawEnvelopeCurtainStage(
   c.roundRect(left - 14, top + 22, envW + 28, envH + 14, 22);
   c.fill();
 
+  const flapScaleY = 1 - flapEase * 1.88;
+  const drawTopFlap = () => {
+    c.save();
+    c.translate(cx, top);
+    c.scale(1, flapScaleY);
+    c.fillStyle = flapScaleY >= 0 ? '#F7EDD9' : '#DFCAA5';
+    c.strokeStyle = '#FFF8EA';
+    c.lineWidth = 3;
+    c.beginPath();
+    c.moveTo(-envW * 0.5, 0);
+    c.lineTo(envW * 0.5, 0);
+    c.lineTo(0, envH * 0.58);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.restore();
+  };
+
   // Back interior of envelope
   c.fillStyle = '#E5D3B3';
   c.beginPath();
   c.roundRect(left, top, envW, envH, 14);
   c.fill();
 
+  // True 3D z-order: once the top flap flips UP (flapScaleY < 0), draw it BEHIND the rising invitation card!
+  if (flapScaleY < 0) {
+    drawTopFlap();
+  }
+
   // Inner golden invitation card peeking & rising smoothly once flap opens
-  const cardLift = Math.max(0, Math.min(1, (t - 0.76) / 0.52));
+  const cardLift = Math.max(0, Math.min(1, (t - 0.68) / 0.52));
   const cardLiftEase = 1 - Math.pow(1 - cardLift, 3);
   if (cardLiftEase > 0.01) {
     const cardY = top + 16 - cardLiftEase * (envH * 0.52);
@@ -1019,7 +1044,7 @@ export function drawEnvelopeCurtainStage(
 
     // Radiant golden aura bursting out of open envelope
     const glow = c.createRadialGradient(cx, top, 10, cx, top, envW * 0.6);
-    glow.addColorStop(0, `rgba(255, 232, 160, ${0.48 * cardLiftEase})`);
+    glow.addColorStop(0, `rgba(255, 232, 160, ${0.42 * cardLiftEase})`);
     glow.addColorStop(1, 'rgba(255, 232, 160, 0)');
     c.fillStyle = glow;
     c.fillRect(left - 60, top - 140, envW + 120, 220);
@@ -1060,32 +1085,20 @@ export function drawEnvelopeCurtainStage(
   c.lineTo(left + envW, top + envH);
   c.stroke();
 
-  // Top triangular flap folding UP in 3D perspective
-  const flapScaleY = 1 - flapEase * 1.88;
-  c.save();
-  c.translate(cx, top);
-  c.scale(1, flapScaleY);
-  c.fillStyle = flapScaleY >= 0 ? '#F7EDD9' : '#DFCAA5';
-  c.strokeStyle = '#FFF8EA';
-  c.lineWidth = 3;
-  c.beginPath();
-  c.moveTo(-envW * 0.5, 0);
-  c.lineTo(envW * 0.5, 0);
-  c.lineTo(0, envH * 0.58);
-  c.closePath();
-  c.fill();
-  c.stroke();
-  c.restore();
+  // Closed flap draws in FRONT of front pockets until it flips open
+  if (flapScaleY >= 0) {
+    drawTopFlap();
+  }
 
   // Embossed Crimson & Gold Wax Seal (smooth fade & lift — zero shadowBlur cost)
-  const sealFade = 1 - Math.max(0, Math.min(1, (t - 0.46) / 0.3));
+  const sealFade = 1 - Math.max(0, Math.min(1, (t - 0.38) / 0.28));
   if (sealFade > 0.01) {
     const sealR = Math.min(envW * 0.088, 42);
     const sealY = top + envH * 0.52 - (1 - sealFade) * 26;
     const sealScale = 1 + (1 - sealFade) * 0.22;
 
     c.save();
-    c.globalAlpha = sealFade * bgAlpha;
+    c.globalAlpha = sealFade;
     c.translate(cx, sealY);
     c.scale(sealScale, sealScale);
 
@@ -1125,6 +1138,7 @@ export function drawEnvelopeCurtainStage(
   }
 
   c.restore();
+  return stageOpacity;
 }
 
 /* ========================================================================== */

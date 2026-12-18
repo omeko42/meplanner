@@ -1841,19 +1841,36 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   };
 
   useEffect(() => {
-    weddingMusicPlayer.syncFromSettings(settingsForm);
+    const isMusicTab = activeTab === 'settings';
+    weddingMusicPlayer.syncFromSettings(settingsForm, {
+      probeMetadata: isMusicTab,
+    });
     const syncPlayer = () => {
-      setIsPlayingAdminMusic(weddingMusicPlayer.getStatus());
-      setAdminMusicVolume(weddingMusicPlayer.getVolume());
-      setIsAdminMusicMuted(weddingMusicPlayer.getMuted());
-      setAdminCurrentTrack(weddingMusicPlayer.getCurrentTrack());
-      setAdminMusicCurrentTime(weddingMusicPlayer.getCurrentTime());
-      setAdminMusicDuration(weddingMusicPlayer.getDuration());
-      setMusicMetaTick((n) => n + 1);
+      const nextPlaying = weddingMusicPlayer.getStatus();
+      const nextVol = weddingMusicPlayer.getVolume();
+      const nextMuted = weddingMusicPlayer.getMuted();
+      const nextTrack = weddingMusicPlayer.getCurrentTrack();
+      setIsPlayingAdminMusic((prev) => (prev === nextPlaying ? prev : nextPlaying));
+      setAdminMusicVolume((prev) => (prev === nextVol ? prev : nextVol));
+      setIsAdminMusicMuted((prev) => (prev === nextMuted ? prev : nextMuted));
+      setAdminCurrentTrack((prev) =>
+        prev?.id === nextTrack?.id && prev?.url === nextTrack?.url
+          ? prev
+          : nextTrack
+      );
+      if (isMusicTab) {
+        const nextTime = Math.floor(weddingMusicPlayer.getCurrentTime());
+        const nextDur = weddingMusicPlayer.getDuration();
+        setAdminMusicCurrentTime((prev) =>
+          Math.floor(prev) === nextTime ? prev : weddingMusicPlayer.getCurrentTime()
+        );
+        setAdminMusicDuration((prev) => (prev === nextDur ? prev : nextDur));
+        setMusicMetaTick((n) => n + 1);
+      }
     };
     syncPlayer();
     return weddingMusicPlayer.subscribe(syncPlayer);
-  }, [settingsForm]);
+  }, [settingsForm, activeTab]);
 
   const handleUploadMusicFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -2517,11 +2534,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
   const [trackerNowMs, setTrackerNowMs] = useState<number>(() => Date.now());
   useEffect(() => {
+    if (activeTab !== 'readiness') return;
+    setTrackerNowMs(Date.now());
     const timer = window.setInterval(() => {
       setTrackerNowMs(Date.now());
     }, 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [activeTab]);
 
   const computeEventCountdown = (targetIso: string, nowMs: number) => {
     const target = new Date(

@@ -800,17 +800,18 @@ export const MotionCurtainTransition: React.FC<MotionCurtainTransitionProps> = (
 
       /* -------- 4. AMPLOP & SEGEL LILIN (TACTILE PAPER ENVELOPE OPENING) -------- */
       if (palette.crestVariant === 'envelope') {
-        drawEnvelopeCurtainStage(ctx, W, H, t, DUR, monogram);
+        const envOpacity = drawEnvelopeCurtainStage(ctx, W, H, t, DUR, monogram);
+        canvas.style.opacity = String(envOpacity);
 
         // Golden foil flutter rising once the envelope opens!
-        const foilK = seg(t, 0.75, 2.2);
-        if (foilK > 0 && foilK < 1) {
-          const fade = Math.min(seg(t, 0.75, 1.0), 1 - seg(t, 1.65, 2.2));
-          sparks.slice(0, 26).forEach((s) => {
+        const foilK = seg(t, 0.68, 2.1);
+        if (foilK > 0 && foilK < 1 && envOpacity > 0.01) {
+          const fade = Math.min(seg(t, 0.68, 0.94), 1 - seg(t, 1.55, 2.1));
+          sparks.slice(0, 24).forEach((s) => {
             const fx = W * 0.5 + s.vx * 2.4 * foilK + nz(t * 2, s.seed) * 24;
             const fy = H * 0.5 - s.vy * 3.8 * foilK;
             ctx.save();
-            ctx.globalAlpha = fade * 0.88;
+            ctx.globalAlpha = fade * 0.9;
             ctx.translate(fx, fy);
             ctx.rotate(t * 4 + s.seed);
             ctx.scale(0.35 + 0.65 * Math.abs(Math.cos(t * 5 + s.seed)), 1);
@@ -820,6 +821,9 @@ export const MotionCurtainTransition: React.FC<MotionCurtainTransitionProps> = (
           });
         }
         return;
+      }
+      if (canvas.style.opacity !== '1') {
+        canvas.style.opacity = '1';
       }
 
       /* -------- 5. BOTANICAL SILK (SWAYING SAKURA GARDEN + 3D PETAL SWIRL) -------- */
@@ -1149,6 +1153,7 @@ export const MotionCurtainTransition: React.FC<MotionCurtainTransitionProps> = (
     });
 
     return () => {
+      canvas.style.opacity = '1';
       ctxGsap.revert();
     };
   }, [active, mounted, monogram, palette]);
