@@ -4486,8 +4486,27 @@ function WeddingAppContent() {
           onOpenLandingPage={handleOpenLandingPage}
         />
       ) : isLoadingPublicInvite && !resolvedPublicInvite ? (
-        <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center px-4">
-          <BrandLoader size="lg" />
+        <div className="min-h-[100dvh] bg-[#FAF8F5] flex flex-col items-center justify-center px-4 py-10">
+          <div className="w-full max-w-md rounded-[2.25rem] bg-white/95 border border-[#D4AF37]/35 shadow-[0_24px_65px_rgba(160,130,85,0.14)] p-7 sm:p-9 space-y-6 text-center">
+            <div className="h-3 w-36 mx-auto rounded-full bg-[#EFE5D1] animate-pulse" />
+            <div className="py-2">
+              <BrandLoader size="md" label="Menyiapkan undangan spesial..." />
+            </div>
+            <div className="space-y-2.5">
+              <div className="h-7 w-52 mx-auto rounded-xl bg-[#EFE5D1] animate-pulse" />
+              <div className="h-3.5 w-64 mx-auto rounded-full bg-[#F5EFE3] animate-pulse" />
+            </div>
+            <div className="grid grid-cols-4 gap-2.5 max-w-[260px] mx-auto pt-1">
+              {[0, 1, 2, 3].map((k) => (
+                <div
+                  key={k}
+                  className="h-14 rounded-2xl bg-[#F5EFE3] border border-[#E7DCC8] animate-pulse"
+                />
+              ))}
+            </div>
+            <div className="h-16 w-56 mx-auto rounded-2xl bg-[#FAF6EE] border border-[#E7DCC8] animate-pulse" />
+            <div className="h-12 w-48 mx-auto rounded-full bg-gradient-to-r from-[#E6D4AE] via-[#DFC793] to-[#E6D4AE] animate-pulse" />
+          </div>
         </div>
       ) : publicSelectedClientId === null ? (
         <CommercialLandingView

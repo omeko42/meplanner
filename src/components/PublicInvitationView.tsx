@@ -1838,6 +1838,80 @@ const EditorialSectionHeader: React.FC<{
   </div>
 );
 
+interface SmoothMediaImgProps {
+  src?: string;
+  alt: string;
+  className?: string;
+  style?: React.CSSProperties;
+  darkSurface?: boolean;
+  showSpinner?: boolean;
+  crossOrigin?: '' | 'anonymous' | 'use-credentials';
+  loading?: 'eager' | 'lazy';
+}
+
+const SmoothMediaImg: React.FC<SmoothMediaImgProps> = ({
+  src,
+  alt,
+  className = '',
+  style,
+  darkSurface = false,
+  showSpinner = true,
+  crossOrigin,
+  loading,
+}) => {
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      setLoaded(true);
+      return;
+    }
+    setLoaded(false);
+    const safety = window.setTimeout(() => setLoaded(true), 4500);
+    return () => window.clearTimeout(safety);
+  }, [src]);
+
+  if (!src) return null;
+
+  return (
+    <>
+      {!loaded && (
+        <div
+          aria-hidden="true"
+          className={`absolute inset-0 z-[5] flex items-center justify-center pointer-events-none ${
+            darkSurface
+              ? 'bg-gradient-to-br from-stone-900 via-stone-800 to-stone-950 animate-pulse'
+              : 'bg-gradient-to-br from-[#F2E9D8] via-[#FAF6EE] to-[#E6D6B8] animate-pulse'
+          }`}
+        >
+          {showSpinner && (
+            <Loader2
+              className={`w-5 h-5 animate-spin ${
+                darkSurface ? 'text-[#F2D06B]/85' : 'text-[#B68D40]/85'
+              }`}
+            />
+          )}
+        </div>
+      )}
+      <img
+        ref={imgRef}
+        src={src}
+        alt={alt}
+        crossOrigin={crossOrigin}
+        loading={loading}
+        onLoad={() => setLoaded(true)}
+        onError={() => setLoaded(true)}
+        className={`${className} transition-opacity duration-500 ${
+          loaded ? 'opacity-100' : 'opacity-0'
+        }`}
+        style={style}
+      />
+    </>
+  );
+};
+
 interface AdaptiveVideoLayerProps {
   videoUrl?: string;
   posterUrl?: string;
@@ -1854,6 +1928,7 @@ const AdaptiveVideoLayer: React.FC<AdaptiveVideoLayerProps> = ({
   className = '',
 }) => {
   const [isReady, setIsReady] = useState(false);
+  const [posterReady, setPosterReady] = useState(!posterUrl);
   if (!videoUrl || videoUrl.trim() === '') return null;
   const clampedFocusY = Math.min(100, Math.max(0, focusY));
 
@@ -1862,12 +1937,19 @@ const AdaptiveVideoLayer: React.FC<AdaptiveVideoLayerProps> = ({
       aria-hidden="true"
       className={`absolute inset-0 overflow-hidden pointer-events-none ${className}`}
     >
+      {!posterReady && !isReady && (
+        <div className="absolute inset-0 bg-gradient-to-br from-[#F2E9D8] via-[#FAF6EE] to-[#E6D6B8] animate-pulse pointer-events-none" />
+      )}
       {posterUrl ? (
         <img
           src={posterUrl}
           alt=""
           aria-hidden="true"
-          className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+          onLoad={() => setPosterReady(true)}
+          onError={() => setPosterReady(true)}
+          className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 pointer-events-none ${
+            posterReady ? 'opacity-100' : 'opacity-0'
+          }`}
           style={{ objectPosition: `50% ${clampedFocusY}%` }}
         />
       ) : null}
@@ -1958,9 +2040,11 @@ const BackgroundSlideshowLayer: React.FC<BackgroundSlideshowLayerProps> = ({
             className="absolute inset-0 w-full h-full object-cover object-center blur-2xl scale-110 opacity-65 pointer-events-none"
           />
         )}
-        <img
+        <SmoothMediaImg
           src={slide.imageUrl}
           alt={slide.title || altLabel}
+          darkSurface
+          showSpinner={false}
           className={`relative z-10 w-full h-full object-center transition-all ease-out ${
             isContain ? 'object-contain' : 'object-cover animate-ken-burns'
           }`}
@@ -2115,6 +2199,12 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     Boolean(defaultOpened || autoCheckInParam)
   );
   const [isOpeningTransition, setIsOpeningTransition] = useState(false);
+  const [isCoverMediaReady, setIsCoverMediaReady] = useState(
+    Boolean(defaultOpened || autoCheckInParam)
+  );
+  const [showCoverPreloader, setShowCoverPreloader] = useState(
+    !Boolean(defaultOpened || autoCheckInParam)
+  );
   const [canMountPageVideo, setCanMountPageVideo] = useState(
     Boolean(defaultOpened || autoCheckInParam)
   );
@@ -3748,11 +3838,13 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
   }, [effectiveLiveStreams, selectedLiveStreamId]);
 
   const [storyBgSelection, setStoryBgSelection] = useState<string>('auto');
+  const [isStoryMediaReady, setIsStoryMediaReady] = useState(true);
   const [isExportingStoryPng, setIsExportingStoryPng] = useState(false);
   const [isRecordingStoryVideo, setIsRecordingStoryVideo] = useState(false);
   const [canRecordStoryVideo, setCanRecordStoryVideo] = useState(false);
   const [storyFeedbackMsg, setStoryFeedbackMsg] = useState('');
   const storyPreviewVideoRef = useRef<HTMLVideoElement | null>(null);
+  const storyPreviewImgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -3836,6 +3928,32 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     // Auto default: Video if uploaded, otherwise Hero/Cover Photo (never plain black if media exists)
     return storyBgOptions[0] || { id: 'classic', kind: 'classic' as const, label: 'Hitam', url: '' };
   }, [storyBgSelection, storyBgOptions]);
+
+  useEffect(() => {
+    if (activeStoryBg.kind === 'classic' || !activeStoryBg.url) {
+      setIsStoryMediaReady(true);
+      return;
+    }
+    if (activeStoryBg.kind === 'photo') {
+      const el = storyPreviewImgRef.current;
+      if (el && el.complete && el.naturalWidth > 0) {
+        setIsStoryMediaReady(true);
+        return;
+      }
+    } else if (activeStoryBg.kind === 'video') {
+      const vid = storyPreviewVideoRef.current;
+      if (vid && vid.readyState >= 2) {
+        setIsStoryMediaReady(true);
+        return;
+      }
+    }
+    setIsStoryMediaReady(false);
+    const safety = window.setTimeout(
+      () => setIsStoryMediaReady(true),
+      activeStoryBg.kind === 'video' ? 3500 : 4000
+    );
+    return () => window.clearTimeout(safety);
+  }, [activeStoryBg.id, activeStoryBg.kind, activeStoryBg.url]);
 
   const loadCorsImage = (src: string, timeoutMs = 8000): Promise<HTMLImageElement | null> =>
     new Promise((resolve) => {
@@ -4857,6 +4975,51 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     coverSlidesList[0]?.imageUrl ||
     coverBgUrl ||
     settings.groomPhotoUrl;
+
+  // Wait for primary cover image + fonts before revealing cover (max 1.4s cap so it never blocks!)
+  useEffect(() => {
+    if (isOpened || isCoverMediaReady) return;
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      setIsCoverMediaReady(true);
+      window.setTimeout(() => setShowCoverPreloader(false), 380);
+    };
+
+    const safetyTimer = window.setTimeout(finish, 1400);
+    const tasks: Promise<unknown>[] = [];
+
+    if (coverFeatureImageUrl) {
+      tasks.push(
+        new Promise<void>((resolve) => {
+          const img = new Image();
+          img.onload = () => resolve();
+          img.onerror = () => resolve();
+          img.src = coverFeatureImageUrl;
+        })
+      );
+    }
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      tasks.push(
+        Promise.race([
+          document.fonts.ready,
+          new Promise((r) => window.setTimeout(r, 700)),
+        ])
+      );
+    }
+
+    if (tasks.length === 0) {
+      finish();
+    } else {
+      void Promise.all(tasks).then(() => finish());
+    }
+
+    return () => {
+      settled = true;
+      window.clearTimeout(safetyTimer);
+    };
+  }, [coverFeatureImageUrl, isOpened, isCoverMediaReady]);
   const [giftCategoryFilter, setGiftCategoryFilter] = useState<
     'ALL' | 'BANK' | 'QRIS' | 'GLOBAL_CRYPTO' | 'WISHLIST'
   >('ALL');
@@ -5002,6 +5165,44 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
           isOpeningTransition ? 'pointer-events-none' : ''
         }`}
       >
+        {/* Smooth Luxury Cover Preloader Skeleton (fades out once cover photo & fonts finish loading) */}
+        {showCoverPreloader && (
+          <div
+            aria-live="polite"
+            aria-label={lang === 'ID' ? 'Memuat undangan...' : 'Loading invitation...'}
+            className={`fixed inset-0 z-[80] bg-[#FAF8F5] flex flex-col items-center justify-center px-4 transition-opacity duration-300 ${
+              isCoverMediaReady ? 'opacity-0 pointer-events-none' : 'opacity-100'
+            }`}
+          >
+            <div className="w-full max-w-md rounded-[2.25rem] bg-white border border-[#D4AF37]/35 shadow-[0_24px_65px_rgba(160,130,85,0.14)] p-7 sm:p-9 space-y-5 text-center">
+              <div className="w-12 h-12 mx-auto rounded-2xl bg-[#FAF3E3] border border-[#D4AF37]/40 flex items-center justify-center">
+                <Loader2 className="w-6 h-6 animate-spin text-[#B68D40]" />
+              </div>
+              <div className="space-y-1.5">
+                <p className="text-[10px] font-extrabold uppercase tracking-[0.24em] text-[#9A742B]">
+                  {editorialTopHeaderLabel}
+                </p>
+                <p className="font-editorial text-xl sm:text-2xl font-bold text-stone-900">
+                  {displayTitleShort}
+                </p>
+                <p className="text-xs text-stone-500">
+                  {lang === 'ID'
+                    ? 'Memuat tampilan & foto undangan...'
+                    : 'Loading invitation media...'}
+                </p>
+              </div>
+              <div className="grid grid-cols-4 gap-2 max-w-[240px] mx-auto">
+                {[0, 1, 2, 3].map((k) => (
+                  <div
+                    key={k}
+                    className="h-12 rounded-xl bg-[#F5EFE3] border border-[#E7DCC8] animate-pulse"
+                  />
+                ))}
+              </div>
+              <div className="h-11 w-44 mx-auto rounded-full bg-[#EFE5D1] animate-pulse" />
+            </div>
+          </div>
+        )}
         <MotionAmbientCanvas
           archetype={layoutArchetype}
           preset={motionStylePreset}
@@ -5122,9 +5323,10 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                   />
                 ) : (
                   coverFeatureImageUrl && (
-                    <img
+                    <SmoothMediaImg
                       src={coverFeatureImageUrl}
                       alt={displayTitleShort}
+                      darkSurface
                       className="absolute inset-0 w-full h-full object-cover object-center"
                       style={getPhotoAdjustStyle(coverAdj || heroAdj)}
                     />
@@ -6493,9 +6695,10 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     />
                   ) : (
                     heroFeatureImageUrl && (
-                      <img
+                      <SmoothMediaImg
                         src={heroFeatureImageUrl}
                         alt={displayTitleShort}
+                        darkSurface
                         className="absolute inset-0 w-full h-full object-cover object-center"
                         style={getPhotoAdjustStyle(heroAdj || coverAdj)}
                       />
@@ -6719,7 +6922,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
                       {settings.showProfilePhotos !== false && (
                         <div className="w-36 h-44 sm:w-40 sm:h-48 rounded-2xl overflow-hidden border border-stone-200 shadow-md bg-stone-100 shrink-0 relative">
-                          <img
+                          <SmoothMediaImg
                             src={settings.groomPhotoUrl}
                             alt={settings.groomFullName}
                             className="w-full h-full object-cover object-center"
@@ -6781,8 +6984,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                         />
                         {layoutArchetype === 'POLAROID_MAGAZINE' ? (
                           <div className="w-44 sm:w-52 p-2.5 pb-4 bg-white rounded-2xl border border-stone-200 shadow-[0_14px_32px_rgba(28,25,23,0.14)] rotate-[-1deg]">
-                            <div className="w-full aspect-[4/5] rounded-xl overflow-hidden bg-stone-100">
-                              <img
+                            <div className="w-full aspect-[4/5] rounded-xl overflow-hidden bg-stone-100 relative">
+                              <SmoothMediaImg
                                 src={settings.groomPhotoUrl}
                                 alt={settings.groomFullName}
                                 className="w-full h-full object-cover object-center"
@@ -6810,7 +7013,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                                 : 'w-36 h-48 sm:w-48 sm:h-64 rounded-t-full rounded-b-3xl border-4 border-[#D4AF37] ring-4 ring-[#FAF3E3] shadow-lg'
                             } overflow-hidden bg-stone-100 relative`}
                           >
-                            <img
+                            <SmoothMediaImg
                               src={settings.groomPhotoUrl}
                               alt={settings.groomFullName}
                               className="w-full h-full object-cover object-center"
@@ -6925,7 +7128,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                         <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
                           {settings.showProfilePhotos !== false && (
                             <div className="w-36 h-44 sm:w-40 sm:h-48 rounded-2xl overflow-hidden border border-stone-200 shadow-md bg-stone-100 shrink-0 relative">
-                              <img
+                              <SmoothMediaImg
                                 src={settings.bridePhotoUrl}
                                 alt={settings.brideFullName}
                                 className="w-full h-full object-cover object-center"
@@ -6974,8 +7177,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                           />
                           {layoutArchetype === 'POLAROID_MAGAZINE' ? (
                             <div className="w-44 sm:w-52 p-2.5 pb-4 bg-white rounded-2xl border border-stone-200 shadow-[0_14px_32px_rgba(28,25,23,0.14)] rotate-[1deg]">
-                              <div className="w-full aspect-[4/5] rounded-xl overflow-hidden bg-stone-100">
-                                <img
+                              <div className="w-full aspect-[4/5] rounded-xl overflow-hidden bg-stone-100 relative">
+                                <SmoothMediaImg
                                   src={settings.bridePhotoUrl}
                                   alt={settings.brideFullName}
                                   className="w-full h-full object-cover object-center"
@@ -7003,7 +7206,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                                   : 'w-36 h-48 sm:w-48 sm:h-64 rounded-t-full rounded-b-3xl border-4 border-[#D4AF37] ring-4 ring-[#FAF3E3] shadow-lg'
                               } overflow-hidden bg-stone-100 relative`}
                             >
-                              <img
+                              <SmoothMediaImg
                                 src={settings.bridePhotoUrl}
                                 alt={settings.brideFullName}
                                 className="w-full h-full object-cover object-center"
@@ -7518,7 +7721,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                             aria-hidden="true"
                             className="absolute inset-0 w-full h-full object-cover object-center blur-3xl scale-125 opacity-60 transition-all duration-1000 pointer-events-none"
                           />
-                          <img
+                          <SmoothMediaImg
                             src={photo.imageUrl}
                             alt={photo.title}
                             className={`relative z-10 w-full h-full transition-transform duration-1000 ease-out ${
@@ -7769,9 +7972,18 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
             {/* Left 5 Cols: Live 9:16 Vertical Story Card Preview (Photo / Video / Classic) */}
             <div className="lg:col-span-5 flex flex-col items-center gap-3">
               <div className="w-64 sm:w-72 aspect-[9/16] rounded-3xl bg-gradient-to-b from-stone-900 via-stone-950 to-black p-4 pb-5 border-2 border-[#D4AF37] shadow-xl flex flex-col items-center justify-between text-center relative overflow-hidden">
-                {/* Live Uploaded Video or Photo Background */}
+                {/* Live Uploaded Video or Photo Background with Shimmer + Spinner while Loading */}
                 {activeStoryBg.kind === 'video' && activeStoryBg.url ? (
                   <>
+                    {activeStoryBg.posterUrl ? (
+                      <img
+                        src={activeStoryBg.posterUrl}
+                        alt=""
+                        aria-hidden="true"
+                        className="absolute inset-0 z-0 w-full h-full object-cover pointer-events-none"
+                        style={{ objectPosition: '50% 26%' }}
+                      />
+                    ) : null}
                     {!isOpeningTransition ? (
                       <video
                         ref={storyPreviewVideoRef}
@@ -7783,17 +7995,23 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                         playsInline
                         crossOrigin="anonymous"
                         preload="metadata"
-                        className="absolute inset-0 z-0 w-full h-full object-cover pointer-events-none"
-                        style={{ objectPosition: '50% 26%' }}
-                      />
-                    ) : activeStoryBg.posterUrl ? (
-                      <img
-                        src={activeStoryBg.posterUrl}
-                        alt={displayTitleShort}
-                        className="absolute inset-0 z-0 w-full h-full object-cover pointer-events-none"
+                        onLoadedData={() => setIsStoryMediaReady(true)}
+                        onCanPlay={() => setIsStoryMediaReady(true)}
+                        onError={() => setIsStoryMediaReady(true)}
+                        className={`absolute inset-0 z-0 w-full h-full object-cover transition-opacity duration-500 pointer-events-none ${
+                          isStoryMediaReady ? 'opacity-100' : 'opacity-0'
+                        }`}
                         style={{ objectPosition: '50% 26%' }}
                       />
                     ) : null}
+                    {!isStoryMediaReady && (
+                      <div className="absolute inset-x-0 top-[34%] z-20 flex justify-center pointer-events-none">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-950/85 border border-[#D4AF37]/60 text-[#FAF3E3] text-[10px] font-bold shadow-lg">
+                          <Loader2 className="w-3 h-3 animate-spin text-[#F2D06B]" />
+                          <span>{lang === 'ID' ? 'Memuat video...' : 'Loading video...'}</span>
+                        </span>
+                      </div>
+                    )}
                     <div
                       className="absolute inset-0 z-[1] pointer-events-none"
                       style={{
@@ -7804,11 +8022,27 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                   </>
                 ) : activeStoryBg.kind === 'photo' && activeStoryBg.url ? (
                   <>
+                    {!isStoryMediaReady && (
+                      <>
+                        <div className="absolute inset-0 z-0 bg-gradient-to-br from-stone-900 via-stone-800 to-stone-950 animate-pulse pointer-events-none" />
+                        <div className="absolute inset-x-0 top-[34%] z-20 flex justify-center pointer-events-none">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-950/85 border border-[#D4AF37]/60 text-[#FAF3E3] text-[10px] font-bold shadow-lg">
+                            <Loader2 className="w-3 h-3 animate-spin text-[#F2D06B]" />
+                            <span>{lang === 'ID' ? 'Memuat foto...' : 'Loading photo...'}</span>
+                          </span>
+                        </div>
+                      </>
+                    )}
                     <img
+                      ref={storyPreviewImgRef}
                       src={activeStoryBg.url}
                       alt={displayTitleShort}
                       crossOrigin="anonymous"
-                      className="absolute inset-0 z-0 w-full h-full object-cover pointer-events-none"
+                      onLoad={() => setIsStoryMediaReady(true)}
+                      onError={() => setIsStoryMediaReady(true)}
+                      className={`absolute inset-0 z-0 w-full h-full object-cover transition-opacity duration-500 pointer-events-none ${
+                        isStoryMediaReady ? 'opacity-100' : 'opacity-0'
+                      }`}
                       style={{ objectPosition: '50% 26%' }}
                     />
                     <div
