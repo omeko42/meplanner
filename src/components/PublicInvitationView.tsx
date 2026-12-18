@@ -3857,14 +3857,45 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     return effectiveLiveStreams.find((c) => c.isPrimary) || effectiveLiveStreams[0];
   }, [effectiveLiveStreams, selectedLiveStreamId]);
 
+  const STORY_VIDEO_DURATION_SEC = 15;
   const [storyBgSelection, setStoryBgSelection] = useState<string>('auto');
+  const [storyVideoAudioMode, setStoryVideoAudioMode] = useState<'music' | 'silent'>('music');
   const [isStoryMediaReady, setIsStoryMediaReady] = useState(true);
   const [isExportingStoryPng, setIsExportingStoryPng] = useState(false);
   const [isRecordingStoryVideo, setIsRecordingStoryVideo] = useState(false);
+  const [storyRecordRemainingSec, setStoryRecordRemainingSec] = useState<number>(0);
   const [canRecordStoryVideo, setCanRecordStoryVideo] = useState(false);
   const [storyFeedbackMsg, setStoryFeedbackMsg] = useState('');
   const storyPreviewVideoRef = useRef<HTMLVideoElement | null>(null);
   const storyPreviewImgRef = useRef<HTMLImageElement | null>(null);
+
+  const storyMusicTrack = useMemo(() => {
+    const candidate = currentTrack?.url
+      ? currentTrack
+      : playlist.find((t) => t.url && !extractYouTubeStreamId(t.url)) || null;
+    if (candidate?.url && !extractYouTubeStreamId(candidate.url)) {
+      return candidate;
+    }
+    const extUrl = (settings.musicExternalUrl || '').trim();
+    if (extUrl && !extractYouTubeStreamId(extUrl)) {
+      return {
+        id: 'external',
+        title: settings.musicTitle || 'Musik Undangan',
+        artist: settings.musicArtist || '',
+        url: extUrl,
+      };
+    }
+    return null;
+  }, [
+    currentTrack,
+    playlist,
+    settings.musicExternalUrl,
+    settings.musicTitle,
+    settings.musicArtist,
+  ]);
+
+  const effectiveStoryAudioEnabled =
+    storyVideoAudioMode === 'music' && Boolean(storyMusicTrack?.url);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -4320,30 +4351,47 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     ) {
       return;
     }
+    const durationSec = STORY_VIDEO_DURATION_SEC;
+    const durationMs = durationSec * 1000;
+    const wantMusicAudio = effectiveStoryAudioEnabled && Boolean(storyMusicTrack?.url);
+
+    // Unlock Web Audio synchronously inside user gesture (critical on iOS Safari / Android Chrome)
+    let audioCtx: AudioContext | null = null;
+    if (wantMusicAudio && typeof window !== 'undefined') {
+      const AudioCtxCtor =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
+      if (AudioCtxCtor) {
+        try {
+          audioCtx = new AudioCtxCtor();
+          void audioCtx.resume();
+        } catch {
+          audioCtx = null;
+        }
+      }
+    }
+
     setIsRecordingStoryVideo(true);
+    setStoryRecordRemainingSec(durationSec);
     setStoryFeedbackMsg(
       lang === 'ID'
-        ? 'Merekam Story Video 6 detik... mohon tunggu sebentar.'
-        : 'Recording 6s Story Video... please wait.'
+        ? wantMusicAudio
+          ? `Menyiapkan rekaman Story Video ${durationSec} detik dengan musik...`
+          : `Menyiapkan rekaman Story Video ${durationSec} detik (tanpa suara)...`
+        : wantMusicAudio
+        ? `Preparing ${durationSec}s Story Video with music...`
+        : `Preparing ${durationSec}s silent Story Video...`
     );
+
+    let recAudio: HTMLAudioElement | null = null;
+    let combinedStream: MediaStream | null = null;
+    let countdownTimer: number | null = null;
+    let raf = 0;
+
     try {
       const vid = storyPreviewVideoRef.current;
       if (!vid || vid.readyState < 2 || vid.videoWidth <= 0) {
-        // Gracefully fall back to Photo HD PNG if video hasn't loaded yet
-        await handleDownloadIgStoryPng();
-        return;
-      }
-
-      const mimeCandidates = [
-        'video/mp4;codecs=avc1',
-        'video/mp4',
-        'video/webm;codecs=vp9',
-        'video/webm;codecs=vp8',
-        'video/webm',
-      ];
-      const supportedMime =
-        mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
-      if (!supportedMime) {
         await handleDownloadIgStoryPng();
         return;
       }
@@ -4363,64 +4411,294 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      const stream = canvas.captureStream(25);
-      const recorder = new MediaRecorder(stream, {
-        mimeType: supportedMime,
-        videoBitsPerSecond: 3_500_000,
-      });
+      // Optional: stream wedding music track into MediaRecorder without double-echoing on speakers
+      let audioDest: MediaStreamAudioDestinationNode | null = null;
+      let audioGain: GainNode | null = null;
+      if (wantMusicAudio && audioCtx && storyMusicTrack?.url) {
+        try {
+          const el = document.createElement('audio');
+          el.crossOrigin = 'anonymous';
+          el.preload = 'auto';
+          el.loop = true;
+          el.src = storyMusicTrack.url;
+          recAudio = el;
+
+          await new Promise<void>((resolve, reject) => {
+            const timeoutId = window.setTimeout(
+              () => reject(new Error('audio_timeout')),
+              6000
+            );
+            const onReady = () => {
+              window.clearTimeout(timeoutId);
+              el.removeEventListener('canplay', onReady);
+              el.removeEventListener('loadeddata', onReady);
+              el.removeEventListener('error', onErr);
+              resolve();
+            };
+            const onErr = () => {
+              window.clearTimeout(timeoutId);
+              el.removeEventListener('canplay', onReady);
+              el.removeEventListener('loadeddata', onReady);
+              el.removeEventListener('error', onErr);
+              reject(new Error('audio_error'));
+            };
+            if (el.readyState >= 2) {
+              onReady();
+              return;
+            }
+            el.addEventListener('canplay', onReady);
+            el.addEventListener('loadeddata', onReady);
+            el.addEventListener('error', onErr);
+            el.load();
+          });
+
+          // If visitor is currently playing this track, start from their current listening position
+          const activePlayTime = weddingMusicPlayer.getStatus()
+            ? weddingMusicPlayer.getCurrentTime()
+            : 0;
+          if (
+            activePlayTime > 1 &&
+            Number.isFinite(el.duration) &&
+            el.duration > durationSec + 2
+          ) {
+            try {
+              el.currentTime = Math.min(activePlayTime, el.duration - durationSec - 1);
+            } catch {
+              // ignore seek errors on streaming media
+            }
+          }
+
+          await audioCtx.resume();
+          const sourceNode = audioCtx.createMediaElementSource(el);
+          const gainNode = audioCtx.createGain();
+          const destNode = audioCtx.createMediaStreamDestination();
+          sourceNode.connect(gainNode);
+          gainNode.connect(destNode);
+          audioGain = gainNode;
+          audioDest = destNode;
+        } catch {
+          // Graceful fallback to silent video if audio CORS/network fails
+          if (recAudio) {
+            try {
+              recAudio.pause();
+              recAudio.src = '';
+            } catch {
+              // ignore
+            }
+            recAudio = null;
+          }
+          audioDest = null;
+          audioGain = null;
+        }
+      }
+
+      const videoStream = canvas.captureStream(25);
+      const hasAudioTrack = Boolean(
+        audioDest && audioDest.stream.getAudioTracks().length > 0
+      );
+      const streamTracks: MediaStreamTrack[] = [...videoStream.getVideoTracks()];
+      if (hasAudioTrack && audioDest) {
+        streamTracks.push(...audioDest.stream.getAudioTracks());
+      }
+      combinedStream = new MediaStream(streamTracks);
+
+      const mimeCandidates = hasAudioTrack
+        ? [
+            'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+            'video/mp4;codecs=avc1,mp4a.40.2',
+            'video/mp4',
+            'video/webm;codecs=vp9,opus',
+            'video/webm;codecs=vp8,opus',
+            'video/webm',
+          ]
+        : [
+            'video/mp4;codecs=avc1.42E01E',
+            'video/mp4;codecs=avc1',
+            'video/mp4',
+            'video/webm;codecs=vp9',
+            'video/webm;codecs=vp8',
+            'video/webm',
+          ];
+
+      const supportedMimes = mimeCandidates.filter((m) =>
+        MediaRecorder.isTypeSupported(m)
+      );
+      if (supportedMimes.length === 0) {
+        await handleDownloadIgStoryPng();
+        return;
+      }
+
+      let recorder: MediaRecorder | null = null;
+      let chosenMime = '';
+      for (const candidateMime of supportedMimes) {
+        try {
+          recorder = new MediaRecorder(combinedStream, {
+            mimeType: candidateMime,
+            videoBitsPerSecond: 3_200_000,
+            ...(hasAudioTrack ? { audioBitsPerSecond: 128_000 } : {}),
+          });
+          chosenMime = candidateMime;
+          break;
+        } catch {
+          recorder = null;
+        }
+      }
+
+      // Last-resort fallback: video-only stream if muxing audio caused constructor error
+      let recordedWithAudio = hasAudioTrack;
+      if (!recorder && hasAudioTrack) {
+        recordedWithAudio = false;
+        combinedStream = videoStream;
+        const videoOnlyMime = [
+          'video/mp4;codecs=avc1',
+          'video/mp4',
+          'video/webm;codecs=vp9',
+          'video/webm;codecs=vp8',
+          'video/webm',
+        ].find((m) => MediaRecorder.isTypeSupported(m));
+        if (videoOnlyMime) {
+          recorder = new MediaRecorder(videoStream, {
+            mimeType: videoOnlyMime,
+            videoBitsPerSecond: 3_200_000,
+          });
+          chosenMime = videoOnlyMime;
+        }
+      }
+
+      if (!recorder || !chosenMime) {
+        await handleDownloadIgStoryPng();
+        return;
+      }
+
       const chunks: BlobPart[] = [];
       recorder.ondataavailable = (ev) => {
         if (ev.data && ev.data.size > 0) chunks.push(ev.data);
       };
 
       const donePromise = new Promise<Blob>((resolve) => {
-        recorder.onstop = () => {
-          resolve(new Blob(chunks, { type: supportedMime.split(';')[0] }));
+        recorder!.onstop = () => {
+          resolve(new Blob(chunks, { type: chosenMime.split(';')[0] }));
         };
       });
 
-      let raf = 0;
       let stopped = false;
-      const paintLoop = () => {
+      let lastDrawAt = 0;
+      const paintLoop = (now: number) => {
         if (stopped) return;
-        drawStoryFrame(ctx, 720, 1280, vid, qrImg);
+        if (now - lastDrawAt >= 32) {
+          drawStoryFrame(ctx, 720, 1280, vid, qrImg);
+          lastDrawAt = now;
+        }
         raf = window.requestAnimationFrame(paintLoop);
       };
 
+      vid.loop = true;
       try {
         await vid.play();
       } catch {
-        // continue using current playing video stream
+        // continue using current video frame
       }
-      recorder.start(250);
-      paintLoop();
 
-      await new Promise((r) => window.setTimeout(r, 6000));
+      // Draw first frame immediately before starting recorder
+      drawStoryFrame(ctx, 720, 1280, vid, qrImg);
+
+      if (recordedWithAudio && recAudio && audioCtx && audioGain) {
+        const t0 = audioCtx.currentTime;
+        audioGain.gain.cancelScheduledValues(t0);
+        audioGain.gain.setValueAtTime(0.001, t0);
+        audioGain.gain.linearRampToValueAtTime(0.95, t0 + 0.35);
+        audioGain.gain.setValueAtTime(0.95, t0 + Math.max(1, durationSec - 1.4));
+        audioGain.gain.linearRampToValueAtTime(0.001, t0 + durationSec - 0.05);
+        try {
+          await recAudio.play();
+        } catch {
+          recordedWithAudio = false;
+        }
+      }
+
+      setStoryFeedbackMsg(
+        lang === 'ID'
+          ? recordedWithAudio
+            ? `Merekam Story Video ${durationSec} detik dengan musik... jangan tutup halaman.`
+            : `Merekam Story Video ${durationSec} detik (tanpa suara)... jangan tutup halaman.`
+          : recordedWithAudio
+          ? `Recording ${durationSec}s Story Video with music... please keep page open.`
+          : `Recording ${durationSec}s silent Story Video... please keep page open.`
+      );
+
+      const startedAt = Date.now();
+      countdownTimer = window.setInterval(() => {
+        const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+        setStoryRecordRemainingSec(Math.max(1, durationSec - elapsed));
+      }, 300);
+
+      recorder.start(250);
+      raf = window.requestAnimationFrame(paintLoop);
+
+      await new Promise((r) => window.setTimeout(r, durationMs));
       stopped = true;
       window.cancelAnimationFrame(raf);
+      if (countdownTimer !== null) {
+        window.clearInterval(countdownTimer);
+        countdownTimer = null;
+      }
+      if (recAudio) {
+        try {
+          recAudio.pause();
+        } catch {
+          // ignore
+        }
+      }
       recorder.stop();
 
       const blob = await donePromise;
-      const ext = supportedMime.includes('mp4') ? 'mp4' : 'webm';
+      const ext = chosenMime.includes('mp4') ? 'mp4' : 'webm';
       const safeSlug =
         displayTitleShort.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '') ||
         'Event';
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `Story-Video-${safeSlug}.${ext}`;
+      a.download = `Story-Video-${safeSlug}-15s.${ext}`;
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 5000);
 
       setStoryFeedbackMsg(
         lang === 'ID'
-          ? `Story Video (.${ext}) berhasil disimpan!`
-          : `Story Video (.${ext}) downloaded!`
+          ? `Story Video 15 detik (${recordedWithAudio ? 'dengan musik' : 'tanpa suara'}, .${ext}) berhasil disimpan!`
+          : `15s Story Video (${recordedWithAudio ? 'with music' : 'silent'}, .${ext}) downloaded!`
       );
-      window.setTimeout(() => setStoryFeedbackMsg(''), 4000);
+      window.setTimeout(() => setStoryFeedbackMsg(''), 4500);
     } catch {
       await handleDownloadIgStoryPng();
     } finally {
+      if (raf) window.cancelAnimationFrame(raf);
+      if (countdownTimer !== null) window.clearInterval(countdownTimer);
+      if (recAudio) {
+        try {
+          recAudio.pause();
+          recAudio.src = '';
+        } catch {
+          // ignore
+        }
+      }
+      if (combinedStream) {
+        combinedStream.getTracks().forEach((t) => {
+          try {
+            t.stop();
+          } catch {
+            // ignore
+          }
+        });
+      }
+      if (audioCtx) {
+        try {
+          await audioCtx.close();
+        } catch {
+          // ignore
+        }
+      }
+      setStoryRecordRemainingSec(0);
       setIsRecordingStoryVideo(false);
     }
   };
@@ -8248,6 +8526,56 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                 </div>
               )}
 
+              {storyVideoUrl && canRecordStoryVideo && activeStoryBg.kind === 'video' && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                    {lang === 'ID'
+                      ? 'Audio Story Video (15 dtk):'
+                      : 'Story Video Audio (15s):'}
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2">
+                    {storyMusicTrack?.url && (
+                      <button
+                        type="button"
+                        disabled={isRecordingStoryVideo}
+                        onClick={() => setStoryVideoAudioMode('music')}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer disabled:opacity-60 ${
+                          storyVideoAudioMode === 'music'
+                            ? 'border-[#C5A059] bg-[#FAF3E3] text-[#7A5912] ring-2 ring-[#D4AF37]/30'
+                            : 'border-stone-200 bg-white text-stone-600 hover:border-[#D4AF37]/60'
+                        }`}
+                      >
+                        <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {lang === 'ID' ? 'Pakai Musik Undangan' : 'Include Music'}
+                        </span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={isRecordingStoryVideo}
+                      onClick={() => setStoryVideoAudioMode('silent')}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition-all cursor-pointer disabled:opacity-60 ${
+                        !effectiveStoryAudioEnabled
+                          ? 'border-[#C5A059] bg-[#FAF3E3] text-[#7A5912] ring-2 ring-[#D4AF37]/30'
+                          : 'border-stone-200 bg-white text-stone-600 hover:border-[#D4AF37]/60'
+                      }`}
+                    >
+                      <VolumeX className="w-3.5 h-3.5 shrink-0" />
+                      <span>{lang === 'ID' ? 'Tanpa Suara' : 'Silent (No Audio)'}</span>
+                    </button>
+                  </div>
+                  {effectiveStoryAudioEnabled && storyMusicTrack?.title && (
+                    <p className="text-[11px] text-stone-500 truncate max-w-full">
+                      {lang === 'ID' ? 'Lagu aktif:' : 'Active track:'}{' '}
+                      <span className="font-semibold text-stone-700">
+                        {storyMusicTrack.title}
+                      </span>
+                    </p>
+                  )}
+                </div>
+              )}
+
               <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center lg:justify-start gap-2.5 pt-1">
                 <button
                   type="button"
@@ -8286,11 +8614,11 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     <span>
                       {isRecordingStoryVideo
                         ? lang === 'ID'
-                          ? 'Merekam Video (6 dtk)...'
-                          : 'Recording Video (6s)...'
+                          ? `Merekam Video... ${storyRecordRemainingSec || STORY_VIDEO_DURATION_SEC} dtk`
+                          : `Recording Video... ${storyRecordRemainingSec || STORY_VIDEO_DURATION_SEC}s`
                         : lang === 'ID'
-                        ? 'Rekam Story Video (6 dtk)'
-                        : 'Record Story Video (6s)'}
+                        ? `Rekam Story Video (${STORY_VIDEO_DURATION_SEC} dtk)`
+                        : `Record Story Video (${STORY_VIDEO_DURATION_SEC}s)`}
                     </span>
                   </button>
                 )}
@@ -8313,10 +8641,43 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
               </div>
 
               {storyFeedbackMsg && (
-                <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>{storyFeedbackMsg}</span>
-                </p>
+                <div
+                  className={`text-xs font-semibold rounded-xl px-3.5 py-2.5 border inline-flex flex-col gap-2 max-w-full ${
+                    isRecordingStoryVideo
+                      ? 'text-amber-900 bg-[#FAF3E3] border-[#D4AF37]/60'
+                      : 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                  }`}
+                >
+                  <div className="inline-flex items-center gap-1.5">
+                    {isRecordingStoryVideo ? (
+                      <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin text-[#9A742B]" />
+                    ) : (
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span>{storyFeedbackMsg}</span>
+                  </div>
+                  {isRecordingStoryVideo && (
+                    <div className="w-full h-1.5 rounded-full bg-[#D4AF37]/25 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#C5A059] via-[#D4AF37] to-[#9A742B] transition-all duration-300"
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            Math.max(
+                              6,
+                              Math.round(
+                                ((STORY_VIDEO_DURATION_SEC -
+                                  (storyRecordRemainingSec || STORY_VIDEO_DURATION_SEC)) /
+                                  STORY_VIDEO_DURATION_SEC) *
+                                  100
+                              )
+                            )
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           </div>
