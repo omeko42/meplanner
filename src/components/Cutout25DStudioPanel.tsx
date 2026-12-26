@@ -21,6 +21,7 @@ export const Cutout25DStudioPanel: React.FC<Cutout25DStudioPanelProps> = ({
   const [statusMsg, setStatusMsg] = useState<string>('');
   const [threshold, setThreshold] = useState<number>(0.46);
   const [feather, setFeather] = useState<number>(0.18);
+  const [softWaistFade, setSoftWaistFade] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
 
   const world = resolveCinema3DWorld(settings);
@@ -34,6 +35,7 @@ export const Cutout25DStudioPanel: React.FC<Cutout25DStudioPanelProps> = ({
         threshold,
         feather,
         maxHeight: 920,
+        bottomFadeFraction: softWaistFade ? 0.12 : 0,
         onStatus: (m) => setStatusMsg(m),
       });
       onUpdateSettings({ [slot]: res.dataUrl });
@@ -60,6 +62,46 @@ export const Cutout25DStudioPanel: React.FC<Cutout25DStudioPanelProps> = ({
       if (typeof reader.result === 'string') {
         void runCutoutFromSrc(slot, reader.result);
       }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  /** Direct upload for PNG/WebP cutouts already trimmed in Gemini / Photoshop / Canva (preserves exact transparency!) */
+  const handleDirectTransparentPick = (slot: CutoutSlotKey, file?: File | null) => {
+    if (!file) return;
+    setBusySlot(slot);
+    setErrorMsg('');
+    setStatusMsg('Memasang PNG/WebP transparan langsung ke panggung 3D...');
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') {
+        setBusySlot(null);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const maxH = 960;
+        const sc = Math.min(1, maxH / Math.max(1, img.naturalHeight || img.height));
+        const cw = Math.max(64, Math.round((img.naturalWidth || img.width) * sc));
+        const ch = Math.max(64, Math.round((img.naturalHeight || img.height) * sc));
+        const canvas = document.createElement('canvas');
+        canvas.width = cw;
+        canvas.height = ch;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, cw, ch);
+          let out = canvas.toDataURL('image/webp', 0.9);
+          if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/png');
+          onUpdateSettings({ [slot]: out });
+          setStatusMsg('Berhasil! PNG/WebP transparan langsung terpasang tanpa potong ulang.');
+        }
+        setBusySlot(null);
+      };
+      img.onerror = () => {
+        setErrorMsg('Gagal membaca file PNG/WebP transparan.');
+        setBusySlot(null);
+      };
+      img.src = reader.result;
     };
     reader.readAsDataURL(file);
   };
@@ -108,11 +150,11 @@ export const Cutout25DStudioPanel: React.FC<Cutout25DStudioPanelProps> = ({
         </div>
       </div>
 
-      {/* Precision sliders */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white/5 rounded-xl p-2.5 border border-white/10">
+      {/* Precision sliders + Half-Body Soft Waist Fade option */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white/5 rounded-xl p-2.5 border border-white/10 items-center">
         <label className="block text-[11px] text-stone-300 space-y-1">
           <div className="flex justify-between">
-            <span>Ketegasan Potong (Threshold)</span>
+            <span>Ketegasan Potong</span>
             <span className="font-bold text-[#F9E8BE]">{Math.round(threshold * 100)}%</span>
           </div>
           <input
@@ -127,7 +169,7 @@ export const Cutout25DStudioPanel: React.FC<Cutout25DStudioPanelProps> = ({
         </label>
         <label className="block text-[11px] text-stone-300 space-y-1">
           <div className="flex justify-between">
-            <span>Kehalusan Tepi (Feather)</span>
+            <span>Kehalusan Tepi</span>
             <span className="font-bold text-[#F9E8BE]">{Math.round(feather * 100)}%</span>
           </div>
           <input
@@ -139,6 +181,15 @@ export const Cutout25DStudioPanel: React.FC<Cutout25DStudioPanelProps> = ({
             onChange={(e) => setFeather(parseFloat(e.target.value))}
             className="w-full accent-[#D4AF37]"
           />
+        </label>
+        <label className="flex items-center gap-2 text-[11px] text-stone-200 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={softWaistFade}
+            onChange={(e) => setSoftWaistFade(e.target.checked)}
+            className="accent-[#D4AF37] rounded"
+          />
+          <span>Gradasi bawah lembut (untuk foto setengah badan)</span>
         </label>
       </div>
 
@@ -195,13 +246,13 @@ export const Cutout25DStudioPanel: React.FC<Cutout25DStudioPanelProps> = ({
               </div>
 
               <div className="flex flex-wrap gap-1.5">
-                <label className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-[#D4AF37] hover:bg-[#e1be4c] text-stone-950 text-[10px] font-extrabold cursor-pointer transition-colors">
+                <label className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-[#D4AF37] hover:bg-[#e1be4c] text-stone-950 text-[10px] font-extrabold cursor-pointer transition-colors" title="Unggah foto biasa (punya background) — AI otomatis menghapus latar">
                   {isBusy ? (
                     <Loader2 className="w-3 h-3 animate-spin" />
                   ) : (
-                    <Upload className="w-3 h-3" />
+                    <Scissors className="w-3 h-3" />
                   )}
-                  <span>Unggah & Potong</span>
+                  <span>Potong AI</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -209,6 +260,21 @@ export const Cutout25DStudioPanel: React.FC<Cutout25DStudioPanelProps> = ({
                     disabled={Boolean(busySlot)}
                     onChange={(e) => {
                       handleFilePick(slot.key, e.target.files?.[0]);
+                      e.currentTarget.value = '';
+                    }}
+                  />
+                </label>
+
+                <label className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[10px] font-bold cursor-pointer transition-colors" title="Unggah PNG/WebP transparan yang sudah dipotong di Gemini / Photoshop">
+                  <Upload className="w-3 h-3" />
+                  <span>PNG Siap</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/webp"
+                    className="hidden"
+                    disabled={Boolean(busySlot)}
+                    onChange={(e) => {
+                      handleDirectTransparentPick(slot.key, e.target.files?.[0]);
                       e.currentTarget.value = '';
                     }}
                   />
@@ -222,7 +288,7 @@ export const Cutout25DStudioPanel: React.FC<Cutout25DStudioPanelProps> = ({
                     className="px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[#F9E8BE] text-[10px] font-bold cursor-pointer disabled:opacity-50"
                     title="Potong latar otomatis dari foto profil/sampul yang sudah ada"
                   >
-                    <Scissors className="w-3 h-3" />
+                    <Sparkles className="w-3 h-3" />
                   </button>
                 )}
 

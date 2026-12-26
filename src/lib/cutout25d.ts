@@ -15,6 +15,8 @@ export interface Cutout25DOptions {
   feather?: number;
   /** Maximum output height in px (default 960) */
   maxHeight?: number;
+  /** Optional soft bottom waist fade (0..0.22, ideal for half-body photos, inspired by MotionFormat cutouts) */
+  bottomFadeFraction?: number;
   /** Optional progress callback for UI spinners */
   onStatus?: (msg: string) => void;
 }
@@ -353,6 +355,23 @@ export async function autoCutoutPerson25D(
   const octx = outCanvas.getContext('2d');
   if (!octx) throw new Error('Canvas 2D output gagal');
   octx.drawImage(srcCanvas, cx, cy, cw, ch, 0, 0, cw, ch);
+
+  // Optional soft bottom waist feather fade (for half-body/waist-up portraits so they float smoothly in 3D!)
+  const bottomFade = Math.max(0, Math.min(0.25, options.bottomFadeFraction ?? 0));
+  if (bottomFade > 0.01) {
+    const outImg = octx.getImageData(0, 0, cw, ch);
+    const od = outImg.data;
+    const fadeStart = Math.floor(ch * (1 - bottomFade));
+    const fadeSpan = Math.max(1, ch - fadeStart);
+    for (let y = fadeStart; y < ch; y++) {
+      const k = 1 - (y - fadeStart) / fadeSpan;
+      for (let x = 0; x < cw; x++) {
+        const aIdx = (y * cw + x) * 4 + 3;
+        od[aIdx] = Math.round(od[aIdx] * k);
+      }
+    }
+    octx.putImageData(outImg, 0, 0);
+  }
 
   options.onStatus?.('Menyimpan hasil cutout 2.5D...');
   let dataUrl = outCanvas.toDataURL('image/webp', 0.88);

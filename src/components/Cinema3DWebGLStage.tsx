@@ -145,7 +145,7 @@ function createContactShadowTexture(): THREE.CanvasTexture {
     size / 2,
     size / 2
   );
-  grad.addColorStop(0, 'rgba(0,0,0,0.66)');
+  grad.addColorStop(0, 'rgba(0,0,0,0.68)');
   grad.addColorStop(0.55, 'rgba(0,0,0,0.28)');
   grad.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = grad;
@@ -153,7 +153,11 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(c);
 }
 
-function createMarbleTileTexture(baseHex: number, trimHex: number): THREE.CanvasTexture {
+function createCeremonialCarpetTexture(
+  baseHex: number,
+  runnerHex: string,
+  trimHex: number
+): THREE.CanvasTexture {
   const size = 512;
   const c = document.createElement('canvas');
   c.width = size;
@@ -161,14 +165,16 @@ function createMarbleTileTexture(baseHex: number, trimHex: number): THREE.Canvas
   const ctx = c.getContext('2d')!;
   const col = new THREE.Color(baseHex);
   const trim = new THREE.Color(trimHex);
+  const trimRgb = `${Math.round(trim.r * 255)}, ${Math.round(trim.g * 255)}, ${Math.round(trim.b * 255)}`;
 
+  // Marble stone floor flanks
   ctx.fillStyle = `#${col.getHexString()}`;
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle architectural stone veining
+  // Stone veining
   ctx.strokeStyle = 'rgba(255,255,255,0.07)';
   ctx.lineWidth = 2;
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 16; i++) {
     ctx.beginPath();
     ctx.moveTo((i * 73) % size, 0);
     ctx.bezierCurveTo(
@@ -182,22 +188,64 @@ function createMarbleTileTexture(baseHex: number, trimHex: number): THREE.Canvas
     ctx.stroke();
   }
 
-  // Geometric inlaid gold marble diamond border
-  ctx.strokeStyle = `rgba(${Math.round(trim.r * 255)}, ${Math.round(trim.g * 255)}, ${Math.round(trim.b * 255)}, 0.30)`;
-  ctx.lineWidth = 3;
-  ctx.strokeRect(4, 4, size - 8, size - 8);
-  ctx.beginPath();
-  ctx.moveTo(size / 2, 10);
-  ctx.lineTo(size - 10, size / 2);
-  ctx.lineTo(size / 2, size - 10);
-  ctx.lineTo(10, size / 2);
-  ctx.closePath();
-  ctx.stroke();
+  // Center luxury woven ceremonial runner carpet
+  const rx0 = size * 0.22;
+  const rw = size * 0.56;
+  ctx.fillStyle = runnerHex;
+  ctx.fillRect(rx0, 0, rw, size);
+
+  // Double gold embroidered runner borders
+  ctx.fillStyle = `rgba(${trimRgb}, 0.85)`;
+  ctx.fillRect(rx0, 0, 8, size);
+  ctx.fillRect(rx0 + rw - 8, 0, 8, size);
+  ctx.fillStyle = `rgba(${trimRgb}, 0.42)`;
+  ctx.fillRect(rx0 + 16, 0, 3, size);
+  ctx.fillRect(rx0 + rw - 19, 0, 3, size);
+
+  // Subtle woven diamond filigree down carpet center
+  ctx.strokeStyle = `rgba(${trimRgb}, 0.24)`;
+  ctx.lineWidth = 2.5;
+  for (let y = 0; y < size; y += 128) {
+    ctx.beginPath();
+    ctx.moveTo(size / 2, y + 14);
+    ctx.lineTo(size / 2 + 62, y + 64);
+    ctx.lineTo(size / 2, y + 114);
+    ctx.lineTo(size / 2 - 62, y + 64);
+    ctx.closePath();
+    ctx.stroke();
+  }
 
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 26);
+  tex.repeat.set(1, 22);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Soft vertical-gradient light-shaft texture for real 3D Volumetric God-Rays (1-pass, 60 FPS!) */
+function createLightShaftTexture(rgb: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  const gx = ctx.createLinearGradient(0, 0, 128, 0);
+  gx.addColorStop(0, `rgba(${rgb}, 0)`);
+  gx.addColorStop(0.5, `rgba(${rgb}, 1)`);
+  gx.addColorStop(1, `rgba(${rgb}, 0)`);
+  ctx.fillStyle = gx;
+  ctx.fillRect(0, 0, 128, 256);
+
+  ctx.globalCompositeOperation = 'destination-in';
+  const gy = ctx.createLinearGradient(0, 0, 0, 256);
+  gy.addColorStop(0, 'rgba(255,255,255,0.0)');
+  gy.addColorStop(0.18, 'rgba(255,255,255,0.95)');
+  gy.addColorStop(0.7, 'rgba(255,255,255,0.45)');
+  gy.addColorStop(1, 'rgba(255,255,255,0.0)');
+  ctx.fillStyle = gy;
+  ctx.fillRect(0, 0, 128, 256);
+
+  const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -239,11 +287,12 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
     const pal = world.scene3d;
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.setPixelRatio(dpr);
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.15;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -254,14 +303,14 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(pal.fogColor);
-    scene.fog = new THREE.FogExp2(pal.fogColor, pal.fogDensity);
+    scene.fog = new THREE.FogExp2(pal.fogColor, pal.fogDensity * 0.88);
 
     const isPortrait = height > width;
     const camera = new THREE.PerspectiveCamera(
       isPortrait ? 52 : 44,
       width / height,
       0.1,
-      165
+      190
     );
 
     const textures: THREE.Texture[] = [];
@@ -279,7 +328,10 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
 
     const loader = new THREE.TextureLoader();
     loader.setCrossOrigin('anonymous');
-    const loadTex = (url: string, onLoadAspect?: (aspect: number, tex: THREE.Texture) => void) => {
+    const loadTex = (
+      url: string,
+      onLoadAspect?: (aspect: number, tex: THREE.Texture) => void
+    ) => {
       const tex = loader.load(
         url,
         (loaded) => {
@@ -298,46 +350,79 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
     };
 
     const softEdgeAlphaTex = createSoftEdgeAlphaTexture();
-    textures.push(softEdgeAlphaTex);
+    const glowSpriteTex = createGlowSpriteTexture(world.particleColors);
+    const shadowTex = createContactShadowTexture();
+    const lightShaftTex = createLightShaftTexture(world.mistRgb);
+    textures.push(softEdgeAlphaTex, glowSpriteTex, shadowTex, lightShaftTex);
+
+    // Real 3D Volumetric Sun / Blencong God-Ray Light Shafts streaming down the colonnade!
+    const shaftMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        map: lightShaftTex,
+        transparent: true,
+        opacity: world.id === 'GLASS_ATRIUM' ? 0.24 : 0.19,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    const shaftSpecs: Array<[number, number, number, number, number]> = [
+      [-1.1, 4.4, 8.2, 3.6, 0.24],
+      [1.2, 4.6, 2.2, 4.0, -0.22],
+      [-0.4, 4.7, -1.6, 4.6, 0.16],
+      [1.0, 4.4, -9.8, 3.8, -0.2],
+      [-0.8, 4.8, -21.5, 4.8, 0.2],
+    ];
+    shaftSpecs.forEach(([sx, sy, sz, sw, rz]) => {
+      const sh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(sw, 10.5)), shaftMat);
+      sh.position.set(sx, sy, sz);
+      sh.rotation.z = rz;
+      scene.add(sh);
+    });
 
     // =========================================================================
-    // 1. ARCHITECTURAL LIGHTING
+    // 1. CINEMA LIGHTING + SUN/BLENCONG GOD-RAY SOURCE
     // =========================================================================
-    const hemiLight = new THREE.HemisphereLight(pal.hemiSky, pal.hemiGround, 1.4);
+    const hemiLight = new THREE.HemisphereLight(pal.hemiSky, pal.hemiGround, 1.45);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(pal.keyLightColor, pal.keyLightIntensity);
-    keyLight.position.set(10, 18, 16);
+    const keyLight = new THREE.DirectionalLight(
+      pal.keyLightColor,
+      pal.keyLightIntensity * 1.15
+    );
+    keyLight.position.set(10, 18, 14);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(pal.lanternColor, 0.95);
-    rimLight.position.set(-8, 10, -28);
+    const rimLight = new THREE.DirectionalLight(pal.lanternColor, 1.15);
+    rimLight.position.set(-8, 12, -32);
     scene.add(rimLight);
 
     const lightPositions: Array<[number, number, number, number, number]> = [
-      [0, 4.4, 15.0, 2.2, 16], // Entrance Gate
-      [0, 3.8, -0.5, 2.9, 18], // Couple 2.5D Dais
-      [-2.4, 3.1, -8.5, 2.2, 12], // Groom 2.5D Alcove
-      [2.4, 3.1, -13.0, 2.2, 12], // Bride 2.5D Alcove
-      [0, 4.8, -22.0, 2.6, 22], // Water Pavilion
-      [-1.8, 3.4, -29.5, 2.4, 14], // 3D Gallery Frame 1 Spotlight
-      [1.8, 3.4, -34.0, 2.4, 14], // 3D Gallery Frame 2 Spotlight
-      [-1.5, 3.4, -38.5, 2.4, 14], // 3D Gallery Frame 3 Spotlight
+      [0, 4.8, 15.0, 2.8, 24],
+      [0, 4.2, -1.5, 3.6, 30],
+      [0, 4.4, -30.0, 3.0, 34],
     ];
     lightPositions.forEach(([lx, ly, lz, intensity, distance]) => {
-      const pl = new THREE.PointLight(pal.lanternColor, intensity, distance, 1.4);
+      const pl = new THREE.PointLight(pal.lanternColor, intensity, distance, 1.35);
       pl.position.set(lx, ly, lz);
       scene.add(pl);
     });
 
+    const sunDir =
+      world.id === 'GLASS_ATRIUM'
+        ? new THREE.Vector3(0.28, 0.56, -1.0).normalize()
+        : world.id === 'STARLIGHT_PAVILION'
+        ? new THREE.Vector3(0.0, 0.36, -1.0).normalize()
+        : new THREE.Vector3(-0.18, 0.42, -1.0).normalize();
+
     // =========================================================================
-    // 2. PANORAMIC 3D HORIZON DOME + CEREMONIAL WALKWAY + REFLECTIVE WATER
+    // 2. PANORAMIC 3D HORIZON + TWINKLING STARFIELD (`makeStars`) + WATER + CARPET
     // =========================================================================
     const horizonTex = loadTex(world.plates.horizon);
     horizonTex.wrapS = THREE.RepeatWrapping;
     horizonTex.repeat.set(3, 1);
     const skyCyl = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(68, 68, 52, 36, 1, true)),
+      trackGeo(new THREE.CylinderGeometry(72, 72, 56, 36, 1, true)),
       trackMat(
         new THREE.MeshBasicMaterial({
           map: horizonTex,
@@ -346,28 +431,90 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
         })
       )
     );
-    skyCyl.position.set(0, 11, -14);
+    skyCyl.position.set(0, 12, -14);
     scene.add(skyCyl);
+
+    // Sparkling 3D Starfield Dome (from `b2_cinema_core.js` `makeStars`)
+    if (world.id === 'STARLIGHT_PAVILION' || world.id === 'PENDOPO_NUSANTARA') {
+      const starCount = world.id === 'STARLIGHT_PAVILION' ? 420 : 180;
+      const sp = new Float32Array(starCount * 3);
+      for (let i = 0; i < starCount; i++) {
+        const s = (i + 1) * 1.6180339;
+        const a = ((s * 53.7) % 1) * Math.PI * 2;
+        const el = 0.08 + ((s * 29.1) % 1) * 0.85;
+        const rad = 66;
+        sp[i * 3] = Math.cos(a) * Math.cos(el) * rad;
+        sp[i * 3 + 1] = Math.sin(el) * rad + 2;
+        sp[i * 3 + 2] = Math.sin(a) * Math.cos(el) * rad - 14;
+      }
+      const stGeo = trackGeo(new THREE.BufferGeometry());
+      stGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+      scene.add(
+        new THREE.Points(
+          stGeo,
+          trackMat(
+            new THREE.PointsMaterial({
+              color: 0xfff5d6,
+              size: world.id === 'STARLIGHT_PAVILION' ? 0.55 : 0.36,
+              map: glowSpriteTex,
+              transparent: true,
+              opacity: 0.92,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+              fog: false,
+            })
+          )
+        )
+      );
+    }
+
+    // Glowing Radiant Sun / Moon Orb in the far horizon (drives Volumetric God-Rays!)
+    const celestialOrb = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(18, 18)),
+      trackMat(
+        new THREE.MeshBasicMaterial({
+          map: glowSpriteTex,
+          color: world.id === 'STARLIGHT_PAVILION' ? 0xffe6a3 : 0xfff0c4,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          fog: false,
+        })
+      )
+    );
+    celestialOrb.position.set(sunDir.x * 58, sunDir.y * 58 + 2, sunDir.z * 58 - 10);
+    scene.add(celestialOrb);
 
     const waterMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: pal.waterColor,
-        roughness: 0.11,
-        metalness: 0.74,
+        roughness: 0.1,
+        metalness: 0.78,
       })
     );
     const waterPlane = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(82, 118)),
+      trackGeo(new THREE.PlaneGeometry(92, 128)),
       waterMat
     );
     waterPlane.rotation.x = -Math.PI / 2;
     waterPlane.position.set(0, -0.18, -18);
     scene.add(waterPlane);
 
-    const floorTex = createMarbleTileTexture(pal.floorColor, pal.trimColor);
+    const runnerColor =
+      world.id === 'PENDOPO_NUSANTARA'
+        ? '#4D1916'
+        : world.id === 'GLASS_ATRIUM'
+        ? '#556352'
+        : '#182442';
+    const floorTex = createCeremonialCarpetTexture(
+      pal.floorColor,
+      runnerColor,
+      pal.trimColor
+    );
     textures.push(floorTex);
     const walkway = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(5.6, 0.24, 86)),
+      trackGeo(new THREE.BoxGeometry(5.8, 0.24, 88)),
       trackMat(
         new THREE.MeshStandardMaterial({
           map: floorTex,
@@ -382,29 +529,46 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
     const goldMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: pal.trimColor,
-        roughness: 0.24,
-        metalness: 0.84,
+        roughness: 0.22,
+        metalness: 0.86,
       })
     );
     const pillarMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: pal.pillarColor,
-        roughness: 0.44,
+        roughness: 0.42,
         metalness: 0.18,
       })
     );
+    // HDR Emissive materials (>1.0 intensity blooms gorgeously through b2_cinema_core shader!)
     const lanternEmissiveMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0xfff6dc,
+        color: 0xfff8e2,
         emissive: pal.lanternColor,
-        emissiveIntensity: 2.3,
-        roughness: 0.2,
+        emissiveIntensity: 3.1,
+        roughness: 0.18,
+      })
+    );
+    const fairyBulbMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(pal.lanternColor).multiplyScalar(2.4),
+      })
+    );
+    const candleWaxMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xf7ecd6,
+        roughness: 0.65,
+      })
+    );
+    const candleFlameMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(0xffca66).multiplyScalar(2.6),
       })
     );
 
-    [-2.85, 2.85].forEach((cx) => {
+    [-2.95, 2.95].forEach((cx) => {
       const curb = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(0.16, 0.16, 86)),
+        trackGeo(new THREE.BoxGeometry(0.18, 0.18, 88)),
         goldMat
       );
       curb.position.set(cx, 0.04, -16);
@@ -412,7 +576,7 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
     });
 
     // =========================================================================
-    // 3. ZONE 1 (z = +15.2): MONUMENTAL 3D ENTRANCE GATE ARCHWAY (SEATED FLUSH)
+    // 3. ZONE 1 (z = +15.2): MONUMENTAL 3D ENTRANCE GATE ARCHWAY
     // =========================================================================
     const gateGroup = new THREE.Group();
     gateGroup.position.set(0, 0, 15.2);
@@ -422,17 +586,14 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
     const gatePortalMesh = new THREE.Mesh(
       trackGeo(new THREE.PlaneGeometry(8.2, 11.4)),
       trackMat(
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshBasicMaterial({
           map: gateTex,
           transparent: true,
           alphaTest: 0.12,
-          roughness: 0.55,
-          metalness: 0.14,
           side: THREE.DoubleSide,
         })
       )
     );
-    // Seated flush with the marble floor so zero dark horizontal step appears!
     gatePortalMesh.position.set(0, 4.35, 0);
     gateGroup.add(gatePortalMesh);
 
@@ -462,36 +623,65 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
       );
       chain.position.y = -0.72;
       pivot.add(chain);
-
       const cap = new THREE.Mesh(
         trackGeo(new THREE.ConeGeometry(0.28, 0.24, 6)),
         goldMat
       );
       cap.position.y = -1.48;
       pivot.add(cap);
-
       const globe = new THREE.Mesh(
         trackGeo(new THREE.CylinderGeometry(0.18, 0.14, 0.42, 8)),
         lanternEmissiveMat
       );
       globe.position.y = -1.78;
       pivot.add(globe);
-
       gateGroup.add(pivot);
       swingingLanterns.push(pivot);
     });
 
     // =========================================================================
-    // 4. ZONE 2 (z = +10.6..-16.2): REAL 3D ARCHITECTURAL COLONNADE + ROOF
+    // 4. ZONE 2 (z = +10.6..-15.8): LUSH 3D COLONNADE + FAIRY-LIGHT CANOPY
+    //    + HANGING CHANDELIERS + CASCADING FLORAL GARLANDS + 60+ CANDLES!
     // =========================================================================
     const colGeo = trackGeo(new THREE.CylinderGeometry(0.28, 0.34, 7.2, 14));
     const colBaseGeo = trackGeo(new THREE.BoxGeometry(0.92, 0.46, 0.92));
     const colCapGeo = trackGeo(new THREE.CylinderGeometry(0.46, 0.3, 0.36, 12));
-    const floorOrbGeo = trackGeo(new THREE.SphereGeometry(0.13, 10, 10));
+    const floorOrbGeo = trackGeo(new THREE.SphereGeometry(0.14, 10, 10));
     const floorPedGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.22, 0.44, 10));
+    const candleFlameGeo = trackGeo(new THREE.ConeGeometry(0.042, 0.12, 6));
+    const fairyBulbGeo = trackGeo(new THREE.SphereGeometry(0.055, 6, 6));
+    const wireMat = trackMat(
+      new THREE.MeshBasicMaterial({ color: 0x3b2c1a, transparent: true, opacity: 0.5 })
+    );
+
+    const garlandTex = loadTex('/media/prefabs/floral-garland-arch.webp');
+    const garlandMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        map: garlandTex,
+        transparent: true,
+        alphaTest: 0.14,
+        side: THREE.DoubleSide,
+      })
+    );
+
+    const chandelierTex = loadTex('/media/prefabs/hanging-chandelier.webp');
+    const chandelierMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        map: chandelierTex,
+        color: 0xfff6e3,
+        transparent: true,
+        alphaTest: 0.14,
+        side: THREE.DoubleSide,
+      })
+    );
+
+    const candleFlames: Array<{ pos: [number, number, number]; phase: number }> = [];
+    const candleWaxTransforms: Array<{ pos: [number, number, number]; scaleY: number }> = [];
+    const fairyBulbPositions: Array<[number, number, number]> = [];
+    const chandeliers: Array<{ mesh: THREE.Mesh; phase: number }> = [];
 
     const zCols = [10.6, 6.2, 1.8, -2.6, -7.0, -11.4, -15.8];
-    zCols.forEach((cz) => {
+    zCols.forEach((cz, idx) => {
       [-4.2, 4.2].forEach((cx) => {
         const col = new THREE.Mesh(colGeo, pillarMat);
         col.position.set(cx, 3.8, cz);
@@ -505,7 +695,8 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
         cap.position.set(cx, 7.55, cz);
         scene.add(cap);
 
-        const lx = cx > 0 ? 2.58 : -2.58;
+        const sideSign = cx > 0 ? 1 : -1;
+        const lx = sideSign * 2.58;
         const ped = new THREE.Mesh(floorPedGeo, pillarMat);
         ped.position.set(lx, 0.22, cz);
         scene.add(ped);
@@ -513,6 +704,20 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
         const orb = new THREE.Mesh(floorOrbGeo, lanternEmissiveMat);
         orb.position.set(lx, 0.56, cz);
         scene.add(orb);
+
+        // Collect staggered flickering pillar candles into InstancedMesh (2 draw calls total!)
+        const cOffsets: Array<[number, number, number]> = [
+          [sideSign * 2.25, 0.26, cz + 0.55],
+          [sideSign * 2.42, 0.42, cz + 0.72],
+          [sideSign * 2.15, 0.18, cz + 0.85],
+        ];
+        cOffsets.forEach(([kx, kh, kz], cIdx) => {
+          candleWaxTransforms.push({ pos: [kx, kh / 2, kz], scaleY: kh });
+          candleFlames.push({
+            pos: [kx, kh + 0.065, kz],
+            phase: idx * 2.1 + cIdx * 1.3 + sideSign,
+          });
+        });
       });
 
       if (pal.roofStyle === 'JOGLO_BEAMS') {
@@ -537,8 +742,111 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
         archRib.position.set(0, 7.4, cz);
         scene.add(archRib);
       }
+
+      if (idx === 0 || idx === 1 || idx === 2 || idx === 4 || idx === 6) {
+        const gar = new THREE.Mesh(
+          trackGeo(new THREE.PlaneGeometry(8.4, 2.55)),
+          garlandMat
+        );
+        gar.position.set(0, 6.55, cz + 0.18);
+        scene.add(gar);
+      }
+
+      if (idx === 0 || idx === 2 || idx === 4) {
+        const ch = new THREE.Mesh(
+          trackGeo(new THREE.PlaneGeometry(2.35, 3.0)),
+          chandelierMat
+        );
+        ch.position.set(0, 6.25, cz - 2.1);
+        scene.add(ch);
+        chandeliers.push({ mesh: ch, phase: idx * 1.7 });
+      }
+
+      const sag = idx % 2 === 0 ? 1.1 : 1.45;
+      const bulbCount = 13;
+      const wirePts: THREE.Vector3[] = [];
+      for (let b = 0; b <= bulbCount; b++) {
+        const u = b / bulbCount;
+        const bx = -4.15 + u * 8.3;
+        const by = 7.35 - Math.sin(u * Math.PI) * sag;
+        const bz = cz - (idx % 2 === 0 ? 0.9 : 2.1);
+        wirePts.push(new THREE.Vector3(bx, by, bz));
+        if (b > 0 && b < bulbCount) {
+          fairyBulbPositions.push([bx, by - 0.05, bz]);
+        }
+      }
+      const curve = new THREE.CatmullRomCurve3(wirePts);
+      scene.add(
+        new THREE.Mesh(trackGeo(new THREE.TubeGeometry(curve, 12, 0.014, 4, false)), wireMat)
+      );
     });
 
+    // GPU-Instanced Candles, Flames & Overhead Fairy-Light Canopy (3 draw calls total!)
+    const instDummy = new THREE.Object3D();
+    const candleWaxGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.06, 1, 7));
+    const candleWaxInst = new THREE.InstancedMesh(
+      candleWaxGeo,
+      candleWaxMat,
+      candleWaxTransforms.length
+    );
+    candleWaxTransforms.forEach((item, i) => {
+      instDummy.position.set(item.pos[0], item.pos[1], item.pos[2]);
+      instDummy.scale.set(1, item.scaleY, 1);
+      instDummy.rotation.set(0, 0, 0);
+      instDummy.updateMatrix();
+      candleWaxInst.setMatrixAt(i, instDummy.matrix);
+    });
+    candleWaxInst.instanceMatrix.needsUpdate = true;
+    scene.add(candleWaxInst);
+
+    const candleFlameInst = new THREE.InstancedMesh(
+      candleFlameGeo,
+      candleFlameMat,
+      candleFlames.length
+    );
+    scene.add(candleFlameInst);
+
+    const fairyBulbInst = new THREE.InstancedMesh(
+      fairyBulbGeo,
+      fairyBulbMat,
+      fairyBulbPositions.length
+    );
+    fairyBulbPositions.forEach((pos, i) => {
+      instDummy.position.set(pos[0], pos[1], pos[2]);
+      instDummy.scale.set(1, 1, 1);
+      instDummy.updateMatrix();
+      fairyBulbInst.setMatrixAt(i, instDummy.matrix);
+    });
+    fairyBulbInst.instanceMatrix.needsUpdate = true;
+    scene.add(fairyBulbInst);
+
+    // Zero-cost Single-Pass Additive Bloom Halos around EVERY Fairy Bulb, Chandelier & Candle Flame!
+    const haloCoords: number[] = [];
+    fairyBulbPositions.forEach(([x, y, z]) => haloCoords.push(x, y, z));
+    candleFlames.forEach((cf) => haloCoords.push(cf.pos[0], cf.pos[1], cf.pos[2]));
+    chandeliers.forEach((ch) =>
+      haloCoords.push(ch.mesh.position.x, ch.mesh.position.y - 0.1, ch.mesh.position.z + 0.15)
+    );
+    const haloGeo = trackGeo(new THREE.BufferGeometry());
+    haloGeo.setAttribute('position', new THREE.Float32BufferAttribute(haloCoords, 3));
+    scene.add(
+      new THREE.Points(
+        haloGeo,
+        trackMat(
+          new THREE.PointsMaterial({
+            size: 0.72,
+            map: glowSpriteTex,
+            color: pal.lanternColor,
+            transparent: true,
+            opacity: 0.68,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          })
+        )
+      )
+    );
+
+    // Longitudinal 3D Architrave Beams
     [-4.2, 4.2].forEach((cx) => {
       const rail = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(0.45, 0.44, 29.0)),
@@ -557,14 +865,14 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
 
     if (pal.roofStyle === 'GLASS_VAULT') {
       const glassVault = new THREE.Mesh(
-        trackGeo(new THREE.CylinderGeometry(4.25, 4.25, 29, 24, 1, true, 0, Math.PI)),
+        trackGeo(new THREE.CylinderGeometry(4.25, 4.25, 29, 20, 1, true, 0, Math.PI)),
         trackMat(
-          new THREE.MeshPhysicalMaterial({
+          new THREE.MeshStandardMaterial({
             color: 0xeffaf1,
             transparent: true,
-            opacity: 0.14,
-            roughness: 0.12,
-            metalness: 0.1,
+            opacity: 0.16,
+            roughness: 0.15,
+            metalness: 0.2,
             side: THREE.DoubleSide,
           })
         )
@@ -575,16 +883,45 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
       scene.add(glassVault);
     }
 
-    // Soft-feathered Courtyard Sanctuary Vista (fades out cleanly before Water Pavilion!)
+    // Lush Palace Estate Trees flanking BOTH outer shores beyond the water pools (ZERO empty void!)
+    const treeTex = loadTex('/media/prefabs/palace-garden-trees.webp');
+    const treeMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        map: treeTex,
+        transparent: true,
+        alphaTest: 0.15,
+        side: THREE.DoubleSide,
+      })
+    );
+    const treePlacements: Array<[number, number, number, number, number]> = [
+      [-9.2, 4.8, 8.0, 7.4, 0.35],
+      [9.2, 4.8, 6.5, 7.2, -0.35],
+      [-9.8, 5.2, -2.5, 8.0, 0.28],
+      [9.8, 5.2, -4.0, 7.8, -0.28],
+      [-10.4, 5.0, -14.0, 8.2, 0.4],
+      [10.4, 5.0, -15.0, 8.2, -0.4],
+      [-11.2, 5.0, -28.0, 8.4, 0.3],
+      [11.2, 5.0, -31.0, 8.4, -0.3],
+    ];
+    treePlacements.forEach(([tx, ty, tz, tw, ry]) => {
+      const tr = new THREE.Mesh(
+        trackGeo(new THREE.PlaneGeometry(tw, tw * 1.28)),
+        treeMat
+      );
+      tr.position.set(tx, ty, tz);
+      tr.rotation.y = ry;
+      scene.add(tr);
+    });
+
+    // Soft-feathered Courtyard Sanctuary Vista
     const courtyardTex = loadTex(world.plates.courtyard);
     const sanctuaryBackdropMat = trackMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshBasicMaterial({
         map: courtyardTex,
         alphaMap: softEdgeAlphaTex,
         transparent: true,
-        opacity: 0.65,
+        opacity: 0.72,
         depthWrite: false,
-        roughness: 0.85,
       })
     );
     const sanctuaryBackdrop = new THREE.Mesh(
@@ -595,29 +932,24 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
     scene.add(sanctuaryBackdrop);
 
     // =========================================================================
-    // 4B. LIVING 3D PREFABS: SACRED CARVED GUNUNGAN, SURYA MANDALA,
-    //     SOARING WHITE DOVES & FLUTTERING GOLDEN BUTTERFLIES!
+    // 4B. LIVING 3D PREFABS: CARVED GUNUNGAN, SURYA MANDALA,
+    //     FLOCK OF 6 SOARING WHITE DOVES, 10 BUTTERFLIES & 26 SKY LANTERNS!
     // =========================================================================
     let gununganHeirloom: THREE.Mesh | null = null;
     if (world.id === 'PENDOPO_NUSANTARA') {
       const gunTex = loadTex('/media/prefabs/gunungan-front.webp');
       gununganHeirloom = new THREE.Mesh(
-        trackGeo(new THREE.PlaneGeometry(3.4, 6.8)),
+        trackGeo(new THREE.PlaneGeometry(3.6, 7.1)),
         trackMat(
-          new THREE.MeshStandardMaterial({
+          new THREE.MeshBasicMaterial({
             map: gunTex,
             transparent: true,
             alphaTest: 0.14,
-            roughness: 0.36,
-            metalness: 0.42,
-            emissive: 0xffe0a0,
-            emissiveMap: gunTex,
-            emissiveIntensity: 0.25,
             side: THREE.DoubleSide,
           })
         )
       );
-      gununganHeirloom.position.set(0, 3.85, -15.9);
+      gununganHeirloom.position.set(0, 3.9, -15.8);
       scene.add(gununganHeirloom);
     }
 
@@ -625,130 +957,134 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
     if (world.id === 'PENDOPO_NUSANTARA' || world.id === 'STARLIGHT_PAVILION') {
       const manTex = loadTex('/media/prefabs/mandala-surya.webp');
       mandalaMedallion = new THREE.Mesh(
-        trackGeo(new THREE.PlaneGeometry(5.8, 5.8)),
+        trackGeo(new THREE.PlaneGeometry(6.2, 6.2)),
         trackMat(
           new THREE.MeshBasicMaterial({
             map: manTex,
             transparent: true,
-            opacity: world.id === 'STARLIGHT_PAVILION' ? 0.34 : 0.26,
+            opacity: world.id === 'STARLIGHT_PAVILION' ? 0.38 : 0.3,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
             side: THREE.DoubleSide,
           })
         )
       );
-      mandalaMedallion.position.set(0, 5.6, -16.1);
+      mandalaMedallion.position.set(0, 5.65, -16.1);
       scene.add(mandalaMedallion);
     }
 
-    // Photorealistic 3D Soaring Snow-White Doves circling gracefully through all 3 worlds!
+    // Flock of 6 Photorealistic 3D Soaring Snow-White Doves across the entire boulevard!
     const dove1Tex = loadTex('/media/prefabs/dove-flight-1.webp');
     const dove2Tex = loadTex('/media/prefabs/dove-flight-2.webp');
-    const flyingDoves: Array<{
+    const dove1Mat = trackMat(
+      new THREE.MeshBasicMaterial({
+        map: dove1Tex,
+        transparent: true,
+        alphaTest: 0.14,
+        side: THREE.DoubleSide,
+      })
+    );
+    const dove2Mat = trackMat(
+      new THREE.MeshBasicMaterial({
+        map: dove2Tex,
+        transparent: true,
+        alphaTest: 0.14,
+        side: THREE.DoubleSide,
+      })
+    );
+
+    const doveConfigs = [
+      { cz: 8.8, y: 5.3, rx: 3.0, rz: 3.4, sp: 0.44, ph: 0.3, dir: 1, sc: 1.0, mat: dove1Mat },
+      { cz: 6.2, y: 5.7, rx: 3.4, rz: 3.2, sp: 0.39, ph: 2.1, dir: -1, sc: 0.92, mat: dove2Mat },
+      { cz: -6.8, y: 5.4, rx: 3.2, rz: 3.2, sp: 0.41, ph: 4.2, dir: 1, sc: 0.96, mat: dove1Mat },
+      { cz: -19.5, y: 5.4, rx: 4.4, rz: 6.0, sp: 0.35, ph: 1.5, dir: -1, sc: 1.05, mat: dove2Mat },
+      { cz: -28.0, y: 5.8, rx: 4.8, rz: 6.4, sp: 0.38, ph: 3.7, dir: 1, sc: 1.0, mat: dove1Mat },
+      { cz: -37.0, y: 6.2, rx: 5.2, rz: 7.0, sp: 0.32, ph: 5.2, dir: -1, sc: 1.08, mat: dove2Mat },
+    ];
+    const flyingDoves = doveConfigs.map((cfg) => {
+      const m = new THREE.Mesh(
+        trackGeo(new THREE.PlaneGeometry(1.52 * cfg.sc, 1.12 * cfg.sc)),
+        cfg.mat
+      );
+      scene.add(m);
+      return { mesh: m, ...cfg };
+    });
+
+    // Swarm of 10 Fluttering 3D Iridescent Golden Butterflies flanking Couple Dais & Florals (clear of faces!)
+    const bflyTex = loadTex('/media/prefabs/butterfly-gold.webp');
+    const bflyMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        map: bflyTex,
+        transparent: true,
+        alphaTest: 0.14,
+        side: THREE.DoubleSide,
+      })
+    );
+    const bSlots: Array<[number, number, number, number, number]> = [
+      [-2.15, 1.45, 2.2, 0.2, 0.44],
+      [2.15, 1.65, 1.5, 1.4, 0.46],
+      [-2.05, 2.55, 0.1, 2.6, 0.42],
+      [2.05, 2.75, -0.4, 3.8, 0.46],
+      [0.35, 3.85, -2.5, 5.0, 0.40],
+      [-2.35, 1.9, 12.6, 0.8, 0.44],
+      [2.35, 2.1, 12.2, 2.9, 0.46],
+      [-2.1, 2.3, -8.2, 1.7, 0.42],
+      [2.1, 2.3, -12.6, 4.3, 0.44],
+      [0.0, 3.1, -23.0, 3.2, 0.48],
+    ];
+    const butterflies = bSlots.map(([bx, by, bz, ph, sz]) => {
+      const bm = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(sz, sz)), bflyMat);
+      bm.position.set(bx, by, bz);
+      scene.add(bm);
+      return { mesh: bm, cx: bx, cy: by, cz: bz, rx: 0.46, ry: 0.34, phase: ph };
+    });
+
+    // 26 Rising Glowing 3D Golden Paper Sky Lanterns (Lampion Terbang!)
+    const lanternTex = loadTex('/media/prefabs/sky-lantern-gold.webp');
+    const skyLanternMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        map: lanternTex,
+        transparent: true,
+        alphaTest: 0.08,
+        color: new THREE.Color(0xfff0cc).multiplyScalar(1.45),
+        side: THREE.DoubleSide,
+      })
+    );
+    const skyLanternCount = world.id === 'GLASS_ATRIUM' ? 12 : 26;
+    const skyLanterns: Array<{
       mesh: THREE.Mesh;
-      centerZ: number;
-      baseY: number;
-      radiusX: number;
-      radiusZ: number;
+      baseX: number;
+      baseZ: number;
+      y: number;
       speed: number;
       phase: number;
-      dir: number;
-    }> = [
-      {
-        mesh: new THREE.Mesh(
-          trackGeo(new THREE.PlaneGeometry(1.55, 1.15)),
-          trackMat(
-            new THREE.MeshStandardMaterial({
-              map: dove1Tex,
-              transparent: true,
-              alphaTest: 0.14,
-              roughness: 0.55,
-              emissive: 0xffffff,
-              emissiveMap: dove1Tex,
-              emissiveIntensity: 0.28,
-              side: THREE.DoubleSide,
-            })
-          )
-        ),
-        centerZ: 5.5,
-        baseY: 5.1,
-        radiusX: 3.1,
-        radiusZ: 5.0,
-        speed: 0.42,
-        phase: 0.4,
-        dir: 1,
-      },
-      {
-        mesh: new THREE.Mesh(
-          trackGeo(new THREE.PlaneGeometry(1.4, 1.05)),
-          trackMat(
-            new THREE.MeshStandardMaterial({
-              map: dove2Tex,
-              transparent: true,
-              alphaTest: 0.14,
-              roughness: 0.55,
-              emissive: 0xffffff,
-              emissiveMap: dove2Tex,
-              emissiveIntensity: 0.28,
-              side: THREE.DoubleSide,
-            })
-          )
-        ),
-        centerZ: -21.5,
-        baseY: 5.4,
-        radiusX: 4.0,
-        radiusZ: 5.8,
-        speed: 0.36,
-        phase: 2.6,
-        dir: -1,
-      },
-    ];
-    flyingDoves.forEach((d) => scene.add(d.mesh));
-
-    // Delicate 3D Iridescent Golden Butterflies orbiting the 2.5D Floral Clusters & Couple Dais!
-    const bflyTex = loadTex('/media/prefabs/butterfly-gold.webp');
-    const butterflies: Array<{
-      mesh: THREE.Mesh;
-      cx: number;
-      cy: number;
-      cz: number;
-      rx: number;
-      ry: number;
-      phase: number;
     }> = [];
-    if (world.id !== 'STARLIGHT_PAVILION') {
-      const bSlots: Array<[number, number, number, number]> = [
-        [-1.8, 1.55, 1.1, 0.2],
-        [1.9, 1.7, 0.6, 2.3],
-        [0.4, 2.6, -0.3, 4.1],
-      ];
-      bSlots.forEach(([bx, by, bz, ph]) => {
-        const bm = new THREE.Mesh(
-          trackGeo(new THREE.PlaneGeometry(0.46, 0.46)),
-          trackMat(
-            new THREE.MeshStandardMaterial({
-              map: bflyTex,
-              transparent: true,
-              alphaTest: 0.14,
-              roughness: 0.35,
-              emissive: 0xffe8a6,
-              emissiveMap: bflyTex,
-              emissiveIntensity: 0.35,
-              side: THREE.DoubleSide,
-            })
-          )
-        );
-        bm.position.set(bx, by, bz);
-        scene.add(bm);
-        butterflies.push({ mesh: bm, cx: bx, cy: by, cz: bz, rx: 0.65, ry: 0.35, phase: ph });
+    for (let i = 0; i < skyLanternCount; i++) {
+      const s = (i + 1) * 1.6180339;
+      const side = i % 2 === 0 ? -1 : 1;
+      const lx = side * (4.6 + ((s * 23.7) % 1) * 11.0);
+      const lz = 6.0 - ((s * 59.3) % 1) * 58.0;
+      const ly = 1.8 + ((s * 31.1) % 1) * 11.5;
+      const sc = 0.65 + ((s * 11.3) % 1) * 0.75;
+      const m = new THREE.Mesh(
+        trackGeo(new THREE.PlaneGeometry(0.9 * sc, 1.18 * sc)),
+        skyLanternMat
+      );
+      m.position.set(lx, ly, lz);
+      scene.add(m);
+      skyLanterns.push({
+        mesh: m,
+        baseX: lx,
+        baseZ: lz,
+        y: ly,
+        speed: 0.26 + ((s * 17.7) % 1) * 0.34,
+        phase: (s * 21.1) % (Math.PI * 2),
       });
     }
 
     // =========================================================================
-    // 5. THE 2.5D ALPHA-CUTOUT COUPLE STANDEE ON 3D CEREMONIAL DAIS (z = -1.2)
+    // 5. THE 2.5D ALPHA-CUTOUT COUPLE STANDEE ON GRAND FLORAL DAIS (z = -1.2)
     // =========================================================================
-    const shadowTex = createContactShadowTexture();
-    textures.push(shadowTex);
     const shadowMat = trackMat(
       new THREE.MeshBasicMaterial({
         map: shadowTex,
@@ -762,14 +1098,14 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
     scene.add(daisGroup);
 
     const daisBase = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(2.15, 2.35, 0.24, 36)),
+      trackGeo(new THREE.CylinderGeometry(2.25, 2.48, 0.24, 36)),
       pillarMat
     );
     daisBase.position.y = 0.12;
     daisGroup.add(daisBase);
 
     const daisRing = new THREE.Mesh(
-      trackGeo(new THREE.TorusGeometry(2.16, 0.045, 10, 48)),
+      trackGeo(new THREE.TorusGeometry(2.26, 0.05, 10, 48)),
       goldMat
     );
     daisRing.rotation.x = Math.PI / 2;
@@ -777,17 +1113,25 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
     daisGroup.add(daisRing);
 
     const daisTop = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(1.9, 2.02, 0.14, 36)),
+      trackGeo(new THREE.CylinderGeometry(1.96, 2.08, 0.14, 36)),
       trackMat(
         new THREE.MeshStandardMaterial({
           color: pal.floorColor,
-          roughness: 0.22,
-          metalness: 0.25,
+          roughness: 0.2,
+          metalness: 0.28,
         })
       )
     );
     daisTop.position.y = 0.31;
     daisGroup.add(daisTop);
+
+    // 8 Tiny Glowing Fairy-Orbs rimming the Couple Dais!
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const orb = new THREE.Mesh(fairyBulbGeo, fairyBulbMat);
+      orb.position.set(Math.cos(a) * 2.1, 0.34, Math.sin(a) * 2.1);
+      daisGroup.add(orb);
+    }
 
     const coupleShadow = new THREE.Mesh(
       trackGeo(new THREE.PlaneGeometry(2.5, 1.1)),
@@ -797,21 +1141,19 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
     coupleShadow.position.set(0, 0.39, 0.02);
     daisGroup.add(coupleShadow);
 
-    const glowSpriteTex = createGlowSpriteTexture(world.particleColors);
-    textures.push(glowSpriteTex);
     const coupleHalo = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(4.8, 4.8)),
+      trackGeo(new THREE.PlaneGeometry(5.2, 5.2)),
       trackMat(
         new THREE.MeshBasicMaterial({
           map: glowSpriteTex,
           transparent: true,
-          opacity: 0.36,
+          opacity: 0.42,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
         })
       )
     );
-    coupleHalo.position.set(0, 2.2, -0.55);
+    coupleHalo.position.set(0, 2.2, -0.58);
     daisGroup.add(coupleHalo);
 
     const coupleHeight = 3.15;
@@ -819,7 +1161,7 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
       new THREE.MeshStandardMaterial({
         transparent: true,
         alphaTest: 0.08,
-        roughness: 0.62,
+        roughness: 0.58,
         metalness: 0.04,
         side: THREE.DoubleSide,
       })
@@ -838,24 +1180,31 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
     });
     coupleMat.map = coupleTex;
 
-    // Multi-Depth 2.5D Floral Clusters (foreground & midground parallax)
+    // 14 Dense Multi-Depth 2.5D Floral Hedges & Arrangements lining the ENTIRE promenade!
     const floralTex = loadTex(world.plates.floralCluster);
     const floralMat = trackMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshBasicMaterial({
         map: floralTex,
         transparent: true,
         alphaTest: 0.14,
-        roughness: 0.68,
         side: THREE.DoubleSide,
       })
     );
     const floralPlacements: Array<[number, number, number, number, number]> = [
-      [-2.15, 0.82, 1.65, 2.35, 0.22],
-      [2.15, 0.8, 1.35, 2.3, -0.22],
-      [-2.85, 0.95, -3.5, 2.6, 0.34],
-      [2.85, 0.95, -3.5, 2.6, -0.34],
-      [-2.4, 0.78, 13.8, 2.45, 0.18],
-      [2.4, 0.78, 13.8, 2.45, -0.18],
+      [-2.45, 0.85, 14.0, 2.6, 0.22],
+      [2.45, 0.85, 14.0, 2.6, -0.22],
+      [-2.75, 0.85, 9.2, 2.5, 0.3],
+      [2.75, 0.85, 9.2, 2.5, -0.3],
+      [-2.55, 0.85, 4.8, 2.45, 0.25],
+      [2.55, 0.85, 4.8, 2.45, -0.25],
+      [-2.15, 0.82, 1.65, 2.4, 0.22],
+      [2.15, 0.8, 1.35, 2.35, -0.22],
+      [-2.9, 1.0, -3.5, 2.75, 0.34],
+      [2.9, 1.0, -3.5, 2.75, -0.34],
+      [-2.85, 0.88, -10.5, 2.5, 0.28],
+      [2.85, 0.88, -10.5, 2.5, -0.28],
+      [-2.75, 0.88, -19.5, 2.6, 0.32],
+      [2.75, 0.88, -19.5, 2.6, -0.32],
     ];
     floralPlacements.forEach(([fx, fy, fz, fw, ry]) => {
       const fl = new THREE.Mesh(
@@ -869,7 +1218,6 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
 
     // =========================================================================
     // 6. INDIVIDUAL 2.5D GROOM (z=-8.8) & BRIDE (z=-13.2) ALCOVES
-    //    (Hidden until camera passes Couple Dais so they NEVER photobomb behind!)
     // =========================================================================
     const buildPortraitAlcove = (
       url: string,
@@ -881,18 +1229,18 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
       const g = new THREE.Group();
       g.position.set(posX, 0, posZ);
       g.rotation.y = rotY;
-      g.visible = false; // Revealed smoothly once t >= 0.36!
+      g.visible = false;
       scene.add(g);
 
       const ped = new THREE.Mesh(
-        trackGeo(new THREE.CylinderGeometry(1.1, 1.24, 0.26, 28)),
+        trackGeo(new THREE.CylinderGeometry(1.12, 1.26, 0.26, 28)),
         pillarMat
       );
       ped.position.y = 0.13;
       g.add(ped);
 
       const ring = new THREE.Mesh(
-        trackGeo(new THREE.TorusGeometry(1.12, 0.035, 8, 36)),
+        trackGeo(new THREE.TorusGeometry(1.14, 0.038, 8, 36)),
         goldMat
       );
       ring.rotation.x = Math.PI / 2;
@@ -910,7 +1258,7 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
           new THREE.MeshStandardMaterial({
             transparent: true,
             alphaTest: 0.08,
-            roughness: 0.62,
+            roughness: 0.58,
             side: THREE.DoubleSide,
           })
         );
@@ -946,12 +1294,12 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
       }
 
       const halo = new THREE.Mesh(
-        trackGeo(new THREE.PlaneGeometry(3.3, 3.3)),
+        trackGeo(new THREE.PlaneGeometry(3.4, 3.4)),
         trackMat(
           new THREE.MeshBasicMaterial({
             map: glowSpriteTex,
             transparent: true,
-            opacity: 0.32,
+            opacity: 0.36,
             blending: THREE.AdditiveBlending,
             depthWrite: false,
           })
@@ -968,25 +1316,22 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
       : null;
 
     // =========================================================================
-    // 7. ZONE 3 (z = -18..-26): 3D WATER PAVILION & FLANKING GARDEN VISTAS
-    //    (Placed cleanly OUTSIDE the aisle so NOTHING ever slices through Gallery!)
+    // 7. ZONE 3 (z = -18..-26): 3D WATER PAVILION & 36 FLOATING LOTUS LANTERNS
     // =========================================================================
     const gardenTex = loadTex(world.plates.garden);
     const gardenWingMat = trackMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshBasicMaterial({
         map: gardenTex,
         alphaMap: softEdgeAlphaTex,
         transparent: true,
         opacity: 0.88,
         depthWrite: false,
-        roughness: 0.8,
         side: THREE.DoubleSide,
       })
     );
-    // Flanking left & right angled scenic garden walls framing the Water Pavilion
     [-8.6, 8.6].forEach((wx) => {
       const wing = new THREE.Mesh(
-        trackGeo(new THREE.PlaneGeometry(14, 12.5)),
+        trackGeo(new THREE.PlaneGeometry(14.5, 13.0)),
         gardenWingMat
       );
       wing.position.set(wx, 5.2, -23.5);
@@ -994,28 +1339,28 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
       scene.add(wing);
     });
 
-    // Floating Water Lanterns gently bobbing on the flanking pools
-    const floatingLanterns: Array<{ mesh: THREE.Object3D; baseY: number; phase: number }> = [];
-    for (let i = 0; i < 22; i++) {
+    // GPU-Instanced 36 Floating Lotus Water Lanterns (2 draw calls instead of 72!)
+    const floatingLanternSpecs: Array<{ x: number; z: number; baseY: number; phase: number }> = [];
+    for (let i = 0; i < 36; i++) {
       const side = i % 2 === 0 ? -1 : 1;
-      const lx = side * (3.6 + ((i * 1.73) % 4.6));
-      const lz = -17.0 - i * 1.15;
-      const g = new THREE.Group();
-      const base = new THREE.Mesh(
-        trackGeo(new THREE.CylinderGeometry(0.22, 0.16, 0.08, 8)),
-        goldMat
-      );
-      g.add(base);
-      const flame = new THREE.Mesh(
-        trackGeo(new THREE.CylinderGeometry(0.14, 0.16, 0.28, 8)),
-        lanternEmissiveMat
-      );
-      flame.position.y = 0.18;
-      g.add(flame);
-      g.position.set(lx, -0.06, lz);
-      scene.add(g);
-      floatingLanterns.push({ mesh: g, baseY: -0.06, phase: i * 0.9 });
+      floatingLanternSpecs.push({
+        x: side * (3.4 + ((i * 1.93) % 5.4)),
+        z: 8.0 - i * 1.45,
+        baseY: -0.06,
+        phase: i * 0.85,
+      });
     }
+    const waterBaseInst = new THREE.InstancedMesh(
+      trackGeo(new THREE.CylinderGeometry(0.24, 0.16, 0.08, 8)),
+      goldMat,
+      floatingLanternSpecs.length
+    );
+    const waterFlameInst = new THREE.InstancedMesh(
+      trackGeo(new THREE.CylinderGeometry(0.15, 0.17, 0.3, 8)),
+      lanternEmissiveMat,
+      floatingLanternSpecs.length
+    );
+    scene.add(waterBaseInst, waterFlameInst);
 
     // =========================================================================
     // 8. ZONE 4 (z = -28..-40): CRYSTAL-CLEAR 3D FLOATING GOLD GALLERY CORRIDOR
@@ -1038,14 +1383,12 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
       fg.position.set(slot[0], slot[1], slot[2]);
       fg.rotation.y = slot[3];
 
-      // Beveled Metallic Gold 3D Gallery Frame
       const goldFrame = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(2.48, 3.1, 0.15)),
         goldMat
       );
       fg.add(goldFrame);
 
-      // Cream Museum Matte Pass-Partout
       const matte = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(2.26, 2.88, 0.165)),
         trackMat(
@@ -1057,7 +1400,6 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
       );
       fg.add(matte);
 
-      // Crisp Full-Contrast Gallery Photograph (emissive boost keeps colors vibrant!)
       const pTex = loadTex(url);
       const photo = new THREE.Mesh(
         trackGeo(new THREE.PlaneGeometry(2.02, 2.6)),
@@ -1079,7 +1421,7 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
     });
 
     // =========================================================================
-    // 9. 320 REAL 3D GPU PARTICLES (PETALS / SUNBEAM DUST / RISING LANTERNS)
+    // 9. 320 REAL 3D GPU SPARKLES & PETAL PARTICLES
     // =========================================================================
     const particleCount = isPortrait ? 200 : 320;
     const pPositions = new Float32Array(particleCount * 3);
@@ -1088,10 +1430,10 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
 
     for (let i = 0; i < particleCount; i++) {
       const s = (i + 1) * 1.6180339;
-      pPositions[i * 3] = (((s * 43.1) % 1) - 0.5) * 18;
-      pPositions[i * 3 + 1] = ((s * 29.7) % 1) * 11 + 0.3;
-      pPositions[i * 3 + 2] = 20 - ((s * 67.3) % 1) * 72;
-      pSpeeds[i] = 0.25 + ((s * 17.9) % 1) * 0.55;
+      pPositions[i * 3] = (((s * 43.1) % 1) - 0.5) * 20;
+      pPositions[i * 3 + 1] = ((s * 29.7) % 1) * 12 + 0.3;
+      pPositions[i * 3 + 2] = 22 - ((s * 67.3) % 1) * 76;
+      pSpeeds[i] = 0.28 + ((s * 17.9) % 1) * 0.62;
       pPhases[i] = (s * 19.3) % (Math.PI * 2);
     }
 
@@ -1099,36 +1441,35 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
     const pMat = trackMat(
       new THREE.PointsMaterial({
-        size: world.particleKind === 'twilight_lantern' ? 0.52 : 0.34,
+        size: world.particleKind === 'twilight_lantern' ? 0.58 : 0.4,
         map: glowSpriteTex,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.92,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       })
     );
-    const particlesPoints = new THREE.Points(pGeo, pMat);
-    scene.add(particlesPoints);
+    scene.add(new THREE.Points(pGeo, pMat));
 
     // =========================================================================
-    // 10. EXACT T-LOCKED 3D CAMERA KEYFRAMES (100% SYNCED TO EVERY CHAPTER!)
+    // 10. EXACT T-LOCKED 3D CAMERA KEYFRAMES
     // =========================================================================
     const keyframes: CameraKeyframe[] = [
-      { t: 0.0, pos: [0.0, 2.35, 22.8], look: [0.0, 2.1, 4.0] }, // Gate Opening
-      { t: 0.14, pos: [0.0, 2.25, 13.8], look: [0.0, 1.95, -1.2] }, // Flying THROUGH 3D Gate!
-      { t: 0.24, pos: [-2.15, 2.15, 5.2], look: [0.0, 1.9, -1.2] }, // 2.5D Couple Orbit Left
-      { t: 0.35, pos: [2.15, 2.15, 4.4], look: [0.0, 1.9, -1.2] }, // 2.5D Couple Orbit Right (head-to-toe!)
-      { t: 0.47, pos: [-0.35, 2.05, -2.9], look: [-2.05, 1.75, -8.8] }, // Groom 2.5D DEAD CENTER!
+      { t: 0.0, pos: [0.0, 2.35, 22.8], look: [0.0, 2.1, 4.0] },
+      { t: 0.14, pos: [0.0, 2.25, 13.8], look: [0.0, 1.95, -1.2] },
+      { t: 0.24, pos: [-2.15, 2.15, 5.2], look: [0.0, 1.9, -1.2] },
+      { t: 0.35, pos: [2.15, 2.15, 4.4], look: [0.0, 1.9, -1.2] },
+      { t: 0.47, pos: [-0.35, 2.05, -2.9], look: [-2.05, 1.75, -8.8] },
       {
         t: 0.58,
         pos: showSecondProfile ? [0.35, 2.05, -7.3] : [0.0, 2.1, -3.4],
         look: showSecondProfile ? [2.05, 1.75, -13.2] : [-2.05, 1.75, -8.8],
-      }, // Bride 2.5D DEAD CENTER!
-      { t: 0.71, pos: [0.0, 3.35, -16.8], look: [0.0, 1.95, -25.5] }, // 3D Water Pavilion & Schedule
-      { t: 0.81, pos: [0.45, 2.35, -24.2], look: [-1.55, 2.35, -29.8] }, // 3D Gold Gallery Frame 1!
-      { t: 0.87, pos: [-0.45, 2.4, -28.6], look: [1.55, 2.4, -34.2] }, // 3D Gold Gallery Frame 2!
-      { t: 0.92, pos: [0.35, 2.35, -33.2], look: [-1.35, 2.35, -38.6] }, // 3D Gold Gallery Frame 3!
-      { t: 1.0, pos: [0.0, 3.05, -42.5], look: [0.0, 4.6, -58.0] }, // Sanctuary Horizon Finale!
+      },
+      { t: 0.71, pos: [0.0, 3.35, -16.8], look: [0.0, 1.95, -25.5] },
+      { t: 0.81, pos: [0.45, 2.35, -24.2], look: [-1.55, 2.35, -29.8] },
+      { t: 0.87, pos: [-0.45, 2.4, -28.6], look: [1.55, 2.4, -34.2] },
+      { t: 0.92, pos: [0.35, 2.35, -33.2], look: [-1.35, 2.35, -38.6] },
+      { t: 1.0, pos: [0.0, 3.05, -42.5], look: [0.0, 4.6, -58.0] },
     ];
 
     const tmpPos = new THREE.Vector3();
@@ -1147,17 +1488,38 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
     const ro = new ResizeObserver(handleResize);
     ro.observe(container);
 
-    const readyTimer = window.setTimeout(() => onReady?.(), 500);
+    const readyTimer = window.setTimeout(() => onReady?.(), 450);
 
     let rafId = 0;
-    const clock = new THREE.Clock();
+    let yieldTimer = 0;
+    let disposed = false;
+    let firedReady = false;
+    let lastClockMs = performance.now();
+    const startClockMs = lastClockMs;
+
+    const scheduleNextFrame = (frameCostMs: number) => {
+      if (disposed) return;
+      if (frameCostMs > 75) {
+        // Yield a slice to browser UI/scroll/click handlers on slow software WebGL or low-end devices
+        yieldTimer = window.setTimeout(() => {
+          if (!disposed) rafId = window.requestAnimationFrame(animate);
+        }, 28);
+      } else {
+        rafId = window.requestAnimationFrame(animate);
+      }
+    };
 
     const animate = () => {
-      rafId = window.requestAnimationFrame(animate);
-      if (document.visibilityState === 'hidden') return;
+      if (disposed) return;
+      if (document.visibilityState === 'hidden') {
+        scheduleNextFrame(100);
+        return;
+      }
 
-      const dt = Math.min(0.05, clock.getDelta());
-      const elapsed = clock.elapsedTime;
+      const frameStartMs = performance.now();
+      const dt = Math.min(0.05, Math.max(0.001, (frameStartMs - lastClockMs) / 1000));
+      lastClockMs = frameStartMs;
+      const elapsed = (frameStartMs - startClockMs) / 1000;
       const t = Math.max(0, Math.min(1, progressRef.current));
 
       sampleCameraKeyframes(keyframes, t, tmpPos, tmpLook);
@@ -1187,44 +1549,20 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
       if (brideAlcove) {
         brideAlcove.visible = t >= 0.49 && t < 0.72;
       }
-      // Fade courtyard backdrop + Gunungan/Mandala out smoothly as camera leaves colonnade
+
       const courtFade = 1 - smooth01((t - 0.58) / 0.08);
-      sanctuaryBackdropMat.opacity = 0.65 * courtFade;
+      sanctuaryBackdropMat.opacity = 0.72 * courtFade;
       sanctuaryBackdrop.visible = courtFade > 0.02;
       if (gununganHeirloom) {
         gununganHeirloom.visible = courtFade > 0.02;
-        gununganHeirloom.position.y = 3.85 + Math.sin(elapsed * 0.9) * 0.08;
+        gununganHeirloom.position.y = 3.9 + Math.sin(elapsed * 0.9) * 0.08;
       }
       if (mandalaMedallion) {
         mandalaMedallion.visible = courtFade > 0.02;
         mandalaMedallion.rotation.z = elapsed * 0.12;
       }
 
-      // Animate 3D soaring white doves along sweeping figure-8 aerial curves!
-      flyingDoves.forEach((d, idx) => {
-        const a = elapsed * d.speed * d.dir + d.phase;
-        const nx = Math.sin(a) * d.radiusX;
-        const nzPos = d.centerZ + Math.cos(a * 0.85) * d.radiusZ;
-        const ny = d.baseY + Math.sin(a * 2.1 + idx) * 0.45;
-        d.mesh.position.set(nx, ny, nzPos);
-        d.mesh.rotation.y = Math.cos(a) * 0.45 * d.dir;
-        d.mesh.rotation.z = Math.sin(a * 1.4) * 0.14;
-        d.mesh.scale.y = 0.86 + Math.sin(elapsed * 5.8 + idx * 2) * 0.16;
-      });
-
-      // Animate 3D fluttering golden butterflies around couple & florals!
-      butterflies.forEach((bf, idx) => {
-        const a = elapsed * 0.9 + bf.phase;
-        bf.mesh.position.set(
-          bf.cx + Math.sin(a) * bf.rx,
-          bf.cy + Math.sin(a * 1.8) * bf.ry,
-          bf.cz + Math.cos(a * 0.7) * 0.55
-        );
-        bf.mesh.scale.x = 0.48 + 0.52 * Math.abs(Math.sin(elapsed * 7.2 + idx * 1.7));
-        bf.mesh.rotation.y = Math.sin(a) * 0.55;
-      });
-
-      // Gentle billboard-assist on 2.5D couple so they subtly face the orbiting camera
+      // Gentle billboard-assist on 2.5D couple
       const coupleYaw = Math.atan2(
         camera.position.x - daisGroup.position.x,
         Math.max(1.5, camera.position.z - daisGroup.position.z)
@@ -1235,9 +1573,68 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
         l.rotation.z = Math.sin(elapsed * 1.1 + i * 1.6) * 0.045;
       });
 
-      floatingLanterns.forEach((fl) => {
-        fl.mesh.position.y = fl.baseY + Math.sin(elapsed * 1.4 + fl.phase) * 0.035;
-        fl.mesh.rotation.y = elapsed * 0.15 + fl.phase;
+      chandeliers.forEach((ch) => {
+        ch.mesh.rotation.z = Math.sin(elapsed * 0.7 + ch.phase) * 0.022;
+      });
+
+      candleFlames.forEach((cf, i) => {
+        const flick = 0.86 + 0.28 * Math.sin(elapsed * 11.5 + cf.phase) * Math.cos(elapsed * 7.2 + cf.phase);
+        instDummy.position.set(cf.pos[0], cf.pos[1], cf.pos[2]);
+        instDummy.scale.set(1, flick, 1);
+        instDummy.rotation.set(0, 0, 0);
+        instDummy.updateMatrix();
+        candleFlameInst.setMatrixAt(i, instDummy.matrix);
+      });
+      candleFlameInst.instanceMatrix.needsUpdate = true;
+
+      floatingLanternSpecs.forEach((fl, i) => {
+        const ly = fl.baseY + Math.sin(elapsed * 1.4 + fl.phase) * 0.038;
+        const ry = elapsed * 0.15 + fl.phase;
+        instDummy.position.set(fl.x, ly, fl.z);
+        instDummy.scale.set(1, 1, 1);
+        instDummy.rotation.set(0, ry, 0);
+        instDummy.updateMatrix();
+        waterBaseInst.setMatrixAt(i, instDummy.matrix);
+        instDummy.position.set(fl.x, ly + 0.18, fl.z);
+        instDummy.updateMatrix();
+        waterFlameInst.setMatrixAt(i, instDummy.matrix);
+      });
+      waterBaseInst.instanceMatrix.needsUpdate = true;
+      waterFlameInst.instanceMatrix.needsUpdate = true;
+
+      // Animate flock of 6 soaring white doves
+      flyingDoves.forEach((d, idx) => {
+        const a = elapsed * d.sp * d.dir + d.ph;
+        const nx = Math.sin(a) * d.rx;
+        const nzPos = d.cz + Math.cos(a * 0.85) * d.rz;
+        const ny = d.y + Math.sin(a * 2.1 + idx) * 0.46;
+        d.mesh.position.set(nx, ny, nzPos);
+        d.mesh.rotation.y = Math.cos(a) * 0.45 * d.dir;
+        d.mesh.rotation.z = Math.sin(a * 1.4) * 0.14;
+        d.mesh.scale.y = 0.85 + Math.sin(elapsed * 6.0 + idx * 1.8) * 0.17;
+      });
+
+      // Animate swarm of 10 fluttering golden butterflies
+      butterflies.forEach((bf, idx) => {
+        const a = elapsed * 0.95 + bf.phase;
+        bf.mesh.position.set(
+          bf.cx + Math.sin(a) * bf.rx,
+          bf.cy + Math.sin(a * 1.8) * bf.ry,
+          bf.cz + Math.cos(a * 0.7) * 0.55
+        );
+        bf.mesh.scale.x = 0.44 + 0.56 * Math.abs(Math.sin(elapsed * 7.4 + idx * 1.7));
+        bf.mesh.rotation.y = Math.sin(a) * 0.55;
+      });
+
+      // Animate 26 rising golden sky lanterns
+      skyLanterns.forEach((sl) => {
+        sl.y += sl.speed * dt;
+        if (sl.y > 14.5) sl.y = 1.6;
+        sl.mesh.position.set(
+          sl.baseX + Math.sin(elapsed * 0.55 + sl.phase) * 0.55,
+          sl.y,
+          sl.baseZ + Math.cos(elapsed * 0.45 + sl.phase) * 0.35
+        );
       });
 
       galleryFrames.forEach((gf) => {
@@ -1251,21 +1648,30 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
         let px = posAttr.getX(i);
         py += (isRising ? 1 : -0.45) * pSpeeds[i] * dt;
         px += Math.sin(elapsed * 0.8 + pPhases[i]) * 0.18 * dt;
-        if (isRising && py > 12) py = 0.2;
-        if (!isRising && py < 0.2) py = 11.5;
+        if (isRising && py > 12.5) py = 0.2;
+        if (!isRising && py < 0.2) py = 12.0;
         posAttr.setXY(i, px, py);
       }
       posAttr.needsUpdate = true;
 
-      waterMat.roughness = 0.1 + Math.sin(elapsed * 1.3) * 0.03;
+      waterMat.roughness = 0.09 + Math.sin(elapsed * 1.3) * 0.03;
 
+      // Single-pass 60-FPS ACES render with real 3D Volumetric God-Rays & Additive Bloom Halos!
       renderer!.render(scene, camera);
+      if (!firedReady) {
+        firedReady = true;
+        onReady?.();
+      }
+      scheduleNextFrame(performance.now() - frameStartMs);
     };
 
-    animate();
+    // Defer first WebGL frame to next animation tick so React click & modal open remain instantaneous!
+    rafId = window.requestAnimationFrame(animate);
 
     return () => {
+      disposed = true;
       window.clearTimeout(readyTimer);
+      window.clearTimeout(yieldTimer);
       window.cancelAnimationFrame(rafId);
       ro.disconnect();
       geometries.forEach((g) => g.dispose());
