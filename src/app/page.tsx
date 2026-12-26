@@ -1662,7 +1662,8 @@ function WeddingAppContent() {
         | 'POLAROID_MAGAZINE'
         | 'BOTANICAL_AIRY'
         | 'NUSANTARA_HERITAGE'
-        | 'MODERN_BENTO';
+        | 'MODERN_BENTO'
+        | 'CINEMA_3D';
       coverImageUrl?: string;
       heroImageUrl?: string;
       isOAuthVerified?: boolean;

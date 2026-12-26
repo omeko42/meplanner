@@ -29,7 +29,8 @@ export type ThemeLayoutArchetype =
   | 'POLAROID_MAGAZINE'
   | 'BOTANICAL_AIRY'
   | 'NUSANTARA_HERITAGE'
-  | 'MODERN_BENTO';
+  | 'MODERN_BENTO'
+  | 'CINEMA_3D';
 
 export interface MeplannerPackageTierItem {
   id: ShowcasePackageTier;
@@ -320,7 +321,12 @@ export interface MeplannerThemeCatalogItem {
     | 'POLAROID_MAGAZINE'
     | 'BOTANICAL_AIRY'
     | 'NUSANTARA_HERITAGE'
-    | 'MODERN_BENTO';
+    | 'MODERN_BENTO'
+    | 'CINEMA_3D';
+  cinema3dWorld?:
+    | 'PENDOPO_NUSANTARA'
+    | 'GLASS_ATRIUM'
+    | 'STARLIGHT_PAVILION';
   swatches: [string, string, string];
   heroImageUrl: string;
   coverImageUrl: string;
@@ -331,6 +337,70 @@ export interface MeplannerThemeCatalogItem {
 }
 
 export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
+  // ============================================================================
+  // FLAGSHIP 3D CINEMA FLYTHROUGH THEMES (100% ORIGINAL MEPLAN 3D WORLDS)
+  // ============================================================================
+  {
+    id: 'cinema-3d-pendopo',
+    aliases: ['3d-pendopo', 'pendopo-3d', 'wed-3d-pendopo'],
+    name: 'Pendopo Agung 3D',
+    styleBadge: '3D Interaktif • Nusantara',
+    eventType: 'WEDDING',
+    dummyClientId: 'client-demo-wedding',
+    themePreset: 'javanese_kraton' as any,
+    frameStyle: 'ARCH_DOME',
+    layoutArchetype: 'CINEMA_3D',
+    cinema3dWorld: 'PENDOPO_NUSANTARA',
+    swatches: ['#E0B45A', '#2B1B10', '#F9E8BE'],
+    coverImageUrl: '/media/showcase/art-3d-pendopo.jpg',
+    heroImageUrl: '/media/showcase/art-wedding-gunungan.jpg',
+    accentHex: '#E0B45A',
+    previewSubtitle: 'Tur Kamera 3D Menembus Gapura Jati & Blencong',
+    description:
+      'Undangan 3D interaktif orisinal: kamera terbang menembus gapura jati emas, cahaya blencong, melati, hingga lorong kisah 3D.',
+    showFloralCorners: true,
+  },
+  {
+    id: 'cinema-3d-atrium',
+    aliases: ['3d-atrium', 'atrium-3d', 'wed-3d-atrium', 'botanical-3d'],
+    name: 'Atrium Kaca Botani 3D',
+    styleBadge: '3D Interaktif • Botani',
+    eventType: 'WEDDING',
+    dummyClientId: 'client-demo-wedding',
+    themePreset: 'sage_botanical',
+    frameStyle: 'ARCH_DOME',
+    layoutArchetype: 'CINEMA_3D',
+    cinema3dWorld: 'GLASS_ATRIUM',
+    swatches: ['#6EA07B', '#EBF5EE', '#C8B07B'],
+    coverImageUrl: '/media/showcase/art-3d-atrium.jpg',
+    heroImageUrl: '/media/showcase/art-wedding-botanical.jpg',
+    accentHex: '#6EA07B',
+    previewSubtitle: 'Tur Kamera 3D Konservatori Kaca & Anggrek Putih',
+    description:
+      'Pengalaman 3D modern meluncur melewati gerbang konservatori kaca marmer, sinar matahari pagi, dan kartu memori 3D melayang.',
+    showFloralCorners: true,
+  },
+  {
+    id: 'cinema-3d-starlight',
+    aliases: ['3d-starlight', 'starlight-3d', 'gala-3d-starlight', 'wed-3d-starlight'],
+    name: 'Teras Bintang Senja 3D',
+    styleBadge: '3D Interaktif • Malam VIP',
+    eventType: 'WEDDING',
+    dummyClientId: 'client-demo-wedding',
+    themePreset: 'midnight_elegance' as any,
+    frameStyle: 'ARCH_DOME',
+    layoutArchetype: 'CINEMA_3D',
+    cinema3dWorld: 'STARLIGHT_PAVILION',
+    swatches: ['#D8B36A', '#13223D', '#F3E5C2'],
+    coverImageUrl: '/media/showcase/art-3d-starlight.jpg',
+    heroImageUrl: '/media/showcase/art-wedding-midnight.jpg',
+    accentHex: '#D8B36A',
+    previewSubtitle: 'Tur Kamera 3D Paviliun Marmer & Lentera Senja',
+    description:
+      'Nuansa malam mewah tepi langit safir dengan efek kamera 3D menembus gerbang marmer, lentera emas melayang, dan RSVP aktif.',
+    showFloralCorners: false,
+  },
+
   // ============================================================================
   // WEDDING THEMES (WEDDING -> client-demo-wedding)
   // ============================================================================
@@ -451,9 +521,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'EDITORIAL_CLASSIC',
     swatches: ['#D4AF37', '#FFFDF9', '#9A742B'],
     coverImageUrl:
-      '/media/showcase/art-wedding-champagne.jpg',
+      '/media/showcase/art-wedding-pearl.jpg',
     heroImageUrl:
-      '/media/showcase/art-wedding-botanical.jpg',
+      '/media/showcase/art-wedding-champagne.jpg',
     accentHex: '#D4AF37',
     previewSubtitle: 'Resepsi Gedung & Ballroom Terang',
     description:
@@ -474,7 +544,7 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     coverImageUrl:
       '/media/showcase/art-wedding-wayang.jpg',
     heroImageUrl:
-      '/media/showcase/art-corp-state.jpg',
+      '/media/showcase/art-wedding-gunungan.jpg',
     accentHex: '#B8862D',
     previewSubtitle: 'Prosesi Panggih & Resepsi Adat',
     description:
@@ -493,9 +563,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'NUSANTARA_HERITAGE',
     swatches: ['#C89B3C', '#F8F1E1', '#5C3D09'],
     coverImageUrl:
-      '/media/showcase/art-wedding-wayang.jpg',
+      '/media/showcase/art-wedding-gunungan.jpg',
     heroImageUrl:
-      '/media/showcase/art-wedding-champagne.jpg',
+      '/media/showcase/art-wedding-wayang.jpg',
     accentHex: '#C89B3C',
     previewSubtitle: 'Pawiwahan Agung & Budaya Klasik',
     description:
@@ -560,9 +630,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'POLAROID_MAGAZINE',
     swatches: ['#8C6245', '#F5EDE6', '#3E2616'],
     coverImageUrl:
-      '/media/showcase/art-wedding-rustic.jpg',
+      '/media/showcase/art-wedding-espresso.jpg',
     heroImageUrl:
-      '/media/showcase/art-wedding-champagne.jpg',
+      '/media/showcase/art-wedding-rustic.jpg',
     accentHex: '#8C6245',
     previewSubtitle: 'Perayaan Hangat & Kekeluargaan',
     description:
@@ -581,9 +651,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'BOTANICAL_AIRY',
     swatches: ['#C87D55', '#F9EBE4', '#7D341A'],
     coverImageUrl:
-      '/media/showcase/art-wedding-rustic.jpg',
+      '/media/showcase/art-wedding-terracotta.jpg',
     heroImageUrl:
-      '/media/showcase/art-wedding-polaroid.jpg',
+      '/media/showcase/art-wedding-rustic.jpg',
     accentHex: '#C87D55',
     previewSubtitle: 'Pernikahan Outdoor & Sederhana',
     description:
@@ -602,7 +672,7 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'MODERN_BENTO',
     swatches: ['#3B669E', '#EBF1F8', '#162F50'],
     coverImageUrl:
-      '/media/showcase/art-wedding-midnight.jpg',
+      '/media/showcase/art-wedding-editorial.jpg',
     heroImageUrl:
       '/media/showcase/art-wedding-polaroid.jpg',
     accentHex: '#3B669E',
@@ -623,9 +693,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'MODERN_BENTO',
     swatches: ['#4A6B53', '#EBF3ED', '#23422C'],
     coverImageUrl:
-      '/media/showcase/art-wedding-botanical.jpg',
+      '/media/showcase/art-wedding-emerald.jpg',
     heroImageUrl:
-      '/media/showcase/art-grad-medical.jpg',
+      '/media/showcase/art-wedding-botanical.jpg',
     accentHex: '#4A6B53',
     previewSubtitle: 'Kebun Tropis & Nuansa Segar',
     description:
@@ -644,9 +714,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'POLAROID_MAGAZINE',
     swatches: ['#C86D7C', '#FCECEF', '#8E3546'],
     coverImageUrl:
-      '/media/showcase/art-wedding-blush.jpg',
+      '/media/showcase/art-wedding-pastel.jpg',
     heroImageUrl:
-      '/media/showcase/art-bday-sweet17.jpg',
+      '/media/showcase/art-wedding-blush.jpg',
     accentHex: '#C86D7C',
     previewSubtitle: 'Perayaan Penuh Sukacita',
     description:
@@ -690,7 +760,7 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'POLAROID_MAGAZINE',
     swatches: ['#D4AF37', '#FAF3E3', '#8B6914'],
     coverImageUrl:
-      '/media/showcase/art-bday-sweet17.jpg',
+      '/media/showcase/art-bday-celebration.jpg',
     heroImageUrl:
       '/media/showcase/art-bday-garden.jpg',
     accentHex: '#D4AF37',
@@ -799,9 +869,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'MODERN_BENTO',
     swatches: ['#3B669E', '#EBF1F8', '#162F50'],
     coverImageUrl:
-      '/media/showcase/art-grad-cumlaude.jpg',
+      '/media/showcase/art-grad-almamater.jpg',
     heroImageUrl:
-      '/media/showcase/art-corp-summit.jpg',
+      '/media/showcase/art-grad-cumlaude.jpg',
     accentHex: '#3B669E',
     previewSubtitle: 'Sidang Terbuka & Jamuan Wisuda',
     description:
@@ -820,9 +890,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'POLAROID_MAGAZINE',
     swatches: ['#CC704E', '#F9EBE4', '#7D341A'],
     coverImageUrl:
-      '/media/showcase/art-grad-medical.jpg',
+      '/media/showcase/art-grad-dinner.jpg',
     heroImageUrl:
-      '/media/showcase/art-wedding-rustic.jpg',
+      '/media/showcase/art-grad-cumlaude.jpg',
     accentHex: '#CC704E',
     previewSubtitle: 'Makan Malam Syukuran Kelulusan',
     description:
@@ -897,7 +967,7 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'BOTANICAL_AIRY',
     swatches: ['#5E8C6A', '#EBF3ED', '#23422C'],
     coverImageUrl:
-      '/media/showcase/art-grad-medical.jpg',
+      '/media/showcase/art-corp-esg.jpg',
     heroImageUrl:
       '/media/showcase/art-corp-summit.jpg',
     accentHex: '#5E8C6A',
@@ -918,9 +988,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'MODERN_BENTO',
     swatches: ['#3B669E', '#F1F5F9', '#162F50'],
     coverImageUrl:
-      '/media/showcase/art-corp-summit.jpg',
+      '/media/showcase/art-corp-keynote.jpg',
     heroImageUrl:
-      '/media/showcase/art-gala-sapphire.jpg',
+      '/media/showcase/art-corp-summit.jpg',
     accentHex: '#3B669E',
     previewSubtitle: 'Peluncuran Produk & Temu Mitra Bisnis',
     description:
@@ -964,7 +1034,7 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'EDITORIAL_CLASSIC',
     swatches: ['#D4AF37', '#FAF3E3', '#8B6914'],
     coverImageUrl:
-      '/media/showcase/art-bday-golden50.jpg',
+      '/media/showcase/art-gala-symphony.jpg',
     heroImageUrl:
       '/media/showcase/art-gala-sapphire.jpg',
     accentHex: '#D4AF37',
@@ -1012,9 +1082,9 @@ export const MEPLANNER_THEME_PRESETS: MeplannerThemeCatalogItem[] = [
     layoutArchetype: 'NUSANTARA_HERITAGE',
     swatches: ['#CC704E', '#F9EBE4', '#7D341A'],
     coverImageUrl:
-      '/media/showcase/art-gala-velvet.jpg',
+      '/media/showcase/art-gala-award.jpg',
     heroImageUrl:
-      '/media/showcase/art-bday-golden50.jpg',
+      '/media/showcase/art-gala-symphony.jpg',
     accentHex: '#CC704E',
     previewSubtitle: 'Malam Penganugerahan & Apresiasi Tahunan',
     description:
@@ -1120,6 +1190,7 @@ export function applyCatalogThemeToSettings(
     themePreset: matched.themePreset,
     themeLayoutArchetype: matched.layoutArchetype,
     layoutArchetype: matched.layoutArchetype,
+    cinema3dWorld: matched.cinema3dWorld,
     profileFrameStyle: matched.frameStyle,
     coverBgUrl: shouldPreservePhotos
       ? settings.coverBgUrl || matched.coverImageUrl

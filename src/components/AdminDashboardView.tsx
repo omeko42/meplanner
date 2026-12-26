@@ -17417,22 +17417,27 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       </div>
                     </div>
 
-                    {/* 0. Pilih Struktur Desain (5 Arketipe Layout) & 16 Tema Katalog Populer */}
+                    {/* 0. Pilih Struktur Desain (6 Arketipe Layout incl. 3D Cinema) & Katalog Tema */}
                     <div className="p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-[#FFFDF9] via-white to-[#FAF3E3]/60 border border-[#D4AF37]/45 space-y-3 shadow-2xs">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <div>
                           <p className="font-extrabold text-xs sm:text-sm text-stone-900">
-                            0. Pilih Struktur Desain (5 Arketipe Layout) &amp; Katalog Tema Undangan
+                            0. Pilih Struktur Desain (6 Arketipe Layout) &amp; Katalog Tema Undangan
                           </p>
                           <p className="text-[11px] text-stone-500">
-                            Setiap arketipe dan tema katalog mengubah struktur sampul, tipografi, bingkai foto, dan kartu di halaman undangan publik.
+                            Termasuk mode baru <strong>3D Cinema Flythrough</strong> — kamera terbang menembus gerbang arsitektur 3D sambil tetap menjaga RSVP, Buku Tamu &amp; Kado tetap aktif.
                           </p>
                         </div>
                       </div>
 
-                      {/* 5 Layout Archetypes Direct Switcher */}
-                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                      {/* 6 Layout Archetypes Direct Switcher */}
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
                         {[
+                          {
+                            id: 'CINEMA_3D',
+                            label: '🎬 3D Cinema',
+                            desc: 'Tur kamera 3D menembus gerbang',
+                          },
                           {
                             id: 'EDITORIAL_CLASSIC',
                             label: '✨ Editorial Classic',
@@ -17501,6 +17506,72 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           );
                         })}
                       </div>
+
+                      {((settingsForm as any).themeLayoutArchetype ||
+                        (state.settings as any).themeLayoutArchetype) === 'CINEMA_3D' && (
+                        <div className="pt-2 border-t border-[#D4AF37]/30 space-y-2">
+                          <p className="text-[11px] font-bold text-[#8B6914]">
+                            Pilih Dunia Arsitektur 3D Orisinal MEPlan:
+                          </p>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            {[
+                              {
+                                id: 'PENDOPO_NUSANTARA' as const,
+                                label: 'Pendopo Agung 3D',
+                                desc: 'Gapura jati emas, blencong & melati',
+                              },
+                              {
+                                id: 'GLASS_ATRIUM' as const,
+                                label: 'Atrium Kaca Botani 3D',
+                                desc: 'Konservatori kaca marmer & anggrek putih',
+                              },
+                              {
+                                id: 'STARLIGHT_PAVILION' as const,
+                                label: 'Teras Bintang Senja 3D',
+                                desc: 'Paviliun marmer senja & lentera emas',
+                              },
+                            ].map((w) => {
+                              const activeW =
+                                settingsForm.cinema3dWorld ||
+                                state.settings.cinema3dWorld ||
+                                'PENDOPO_NUSANTARA';
+                              const isSel = activeW === w.id;
+                              return (
+                                <button
+                                  key={w.id}
+                                  type="button"
+                                  onClick={async () => {
+                                    const nextSettings: WeddingSettings = {
+                                      ...state.settings,
+                                      ...settingsForm,
+                                      themeLayoutArchetype: 'CINEMA_3D',
+                                      cinema3dWorld: w.id,
+                                      updatedBy: adminUser.username,
+                                    };
+                                    setSettingsFormInternal(nextSettings);
+                                    await commitImmediateSettings(nextSettings);
+                                    showToast(`✓ Dunia 3D diubah ke "${w.label}"!`);
+                                  }}
+                                  className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                                    isSel
+                                      ? 'bg-stone-900 text-[#FAF3E3] border-[#D4AF37] ring-2 ring-[#D4AF37]/40'
+                                      : 'bg-white hover:bg-[#FAF3E3]/70 text-stone-800 border-stone-200'
+                                  }`}
+                                >
+                                  <p className="font-extrabold text-[11px]">{w.label}</p>
+                                  <p
+                                    className={`text-[10px] mt-0.5 ${
+                                      isSel ? 'text-[#E8D5A7]' : 'text-stone-500'
+                                    }`}
+                                  >
+                                    {w.desc}
+                                  </p>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     {/* 0. MotionFormat v3 Engine (Gaya Transisi, Animasi & SFX) */}
@@ -18024,6 +18095,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                     };
                                     (nextSettings as any).themeLayoutArchetype =
                                       presetItem.layoutArchetype;
+                                    (nextSettings as any).cinema3dWorld =
+                                      presetItem.cinema3dWorld;
                                     (nextSettings as any).selectedCatalogThemeId =
                                       presetItem.id;
                                     (nextSettings as any).selectedCatalogThemeName =
@@ -18042,6 +18115,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                         : 'bg-white hover:bg-[#FAF3E3]/60 border-stone-200/90 hover:border-[#D4AF37]'
                                   }`}
                                 >
+                                  {presetItem.layoutArchetype === 'CINEMA_3D' && (
+                                    <span className="absolute top-2 left-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-[#D4AF37] to-[#F3D98B] text-stone-950 text-[9px] font-extrabold uppercase tracking-wider shadow-xs">
+                                      <Sparkles className="w-2.5 h-2.5" />
+                                      3D
+                                    </span>
+                                  )}
                                   {isLockedForTier && (
                                     <span className="absolute top-2 right-2 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-stone-900/85 text-[#FAF3E3] text-[9px] font-bold uppercase tracking-wider shadow-xs">
                                       <Lock className="w-2.5 h-2.5 text-[#D4AF37]" />

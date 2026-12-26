@@ -567,7 +567,12 @@ export interface WeddingSettings {
     | 'POLAROID_MAGAZINE'
     | 'BOTANICAL_AIRY'
     | 'NUSANTARA_HERITAGE'
-    | 'MODERN_BENTO';
+    | 'MODERN_BENTO'
+    | 'CINEMA_3D';
+  cinema3dWorld?:
+    | 'PENDOPO_NUSANTARA'
+    | 'GLASS_ATRIUM'
+    | 'STARLIGHT_PAVILION';
   motionStylePreset?:
     | 'AUTO'
     | 'ROYAL_GUNUNGAN'

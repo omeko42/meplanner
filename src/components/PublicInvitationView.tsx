@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useRef, startTransition } from 'react';
 import { createPortal } from 'react-dom';
+import dynamic from 'next/dynamic';
 import TurnstileWidget from '@/components/TurnstileWidget';
 import { TURNSTILE_PUBLIC_SITE_KEY } from '@/lib/turnstileClient';
 import { isGroupGuest, isGroupInvitationName } from '@/lib/groupGuestHelper';
@@ -98,6 +99,12 @@ import {
   useMotionCoverEntrance,
   useMotionSectionChoreography,
 } from '@/components/MotionFormatStage';
+import { resolveCinema3DWorld } from '@/lib/cinema3dWorlds';
+
+const Invitation3DFlythrough = dynamic(
+  () => import('@/components/Invitation3DFlythrough'),
+  { ssr: false }
+);
 
 interface PublicInvitationViewProps {
   clientId?: string;
@@ -162,7 +169,8 @@ export type ThemeLayoutArchetype =
   | 'BOTANICAL_AIRY'
   | 'NUSANTARA_HERITAGE'
   | 'MODERN_BENTO'
-  | 'EDITORIAL_CLASSIC';
+  | 'EDITORIAL_CLASSIC'
+  | 'CINEMA_3D';
 
 function resolveInvitationThemePreset(
   raw?: string,
@@ -234,7 +242,8 @@ function resolveThemeLayoutArchetype(
     explicit === 'BOTANICAL_AIRY' ||
     explicit === 'NUSANTARA_HERITAGE' ||
     explicit === 'MODERN_BENTO' ||
-    explicit === 'EDITORIAL_CLASSIC'
+    explicit === 'EDITORIAL_CLASSIC' ||
+    explicit === 'CINEMA_3D'
   ) {
     return explicit as ThemeLayoutArchetype;
   }
@@ -2202,6 +2211,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
   const [isOpened, setIsOpened] = useState(
     Boolean(defaultOpened || autoCheckInParam)
   );
+  const [isClassicOverrideFor3D, setIsClassicOverrideFor3D] = useState(false);
   const [isOpeningTransition, setIsOpeningTransition] = useState(false);
   const [isCoverMediaReady, setIsCoverMediaReady] = useState(true);
   const [showCoverPreloader, setShowCoverPreloader] = useState(false);
@@ -2590,6 +2600,12 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
   );
   const activeVeilRgb = INVITATION_THEME_VEIL_RGB[activeThemeKey];
   const layoutArchetype = resolveThemeLayoutArchetype(settings, activeThemeKey);
+  const isCinema3DTheme = layoutArchetype === 'CINEMA_3D';
+  const isCinema3DActive = isCinema3DTheme && !isClassicOverrideFor3D;
+  const activeCinema3DWorld = useMemo(
+    () => (isCinema3DTheme ? resolveCinema3DWorld(settings) : undefined),
+    [isCinema3DTheme, settings]
+  );
   const effectiveFrameStyle =
     settings.profileFrameStyle || catalogThemeMatch?.frameStyle || 'ARCH_DOME';
   const showFloral =
@@ -5708,8 +5724,9 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
           data-mf-cover-card
           className="relative z-10 max-w-2xl mx-auto px-3.5 sm:px-5 py-4 sm:py-6 text-center flex flex-col items-center my-auto w-full"
         >
-          {layoutArchetype === 'EDITORIAL_CLASSIC' ? (
-            /* ARCHETYPE 5 (EDITORIAL_CLASSIC): FULL-BLEED DARK-OVERLAY EDITORIAL CINEMA COVER (1:1 WITH LANDING MOCKUP) */
+          {layoutArchetype === 'EDITORIAL_CLASSIC' ||
+          layoutArchetype === 'CINEMA_3D' ? (
+            /* ARCHETYPE 5 & 6 (EDITORIAL_CLASSIC / CINEMA_3D): FULL-BLEED DARK-OVERLAY EDITORIAL CINEMA COVER */
             <div className="w-full relative overflow-hidden rounded-[2.25rem] sm:rounded-[2.75rem] min-h-[520px] sm:min-h-[600px] bg-stone-950 border border-[#D4AF37]/40 shadow-[0_25px_70px_rgba(0,0,0,0.32)] flex flex-col justify-between p-6 sm:p-10 text-center text-white">
               <div className="absolute inset-0 w-full h-full">
                 {settings.coverVideoUrl?.trim() ? (
@@ -5743,7 +5760,17 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
               <div className="absolute inset-0 bg-gradient-to-b from-stone-950/65 via-stone-950/45 to-stone-950/90 z-10 pointer-events-none" />
 
               {/* Top Uppercase Editorial Label */}
-              <div className="relative z-20 pt-1">
+              <div className="relative z-20 pt-1 flex flex-col items-center gap-2">
+                {layoutArchetype === 'CINEMA_3D' && activeCinema3DWorld && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-950/65 backdrop-blur-md border border-[#D4AF37]/60 text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#F9E8BE] shadow-md">
+                    <Sparkles className="w-3 h-3 text-[#D4AF37]" />
+                    <span>
+                      {lang === 'ID'
+                        ? `3D Cinema Tour • ${activeCinema3DWorld.nameId}`
+                        : `3D Cinema Tour • ${activeCinema3DWorld.nameEn}`}
+                    </span>
+                  </span>
+                )}
                 <p className="text-[11px] sm:text-xs uppercase tracking-[0.28em] text-[#FAF3E3] font-semibold">
                   {editorialTopHeaderLabel}
                 </p>
@@ -6452,7 +6479,64 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
         </div>
       </header>
 
-      {/* HERO PREWEDDING BANNER & LIVE COUNTDOWN — 5 DISTINCT WEBSITE ARCHETYPES */}
+      {/* HERO PREWEDDING BANNER & LIVE COUNTDOWN — 5 CLASSIC ARCHETYPES OR INTERACTIVE 3D CINEMA FLYTHROUGH */}
+      {isCinema3DActive && activeCinema3DWorld ? (
+        <Invitation3DFlythrough
+          settings={settings}
+          lang={lang}
+          world={activeCinema3DWorld}
+          editorialTopHeaderLabel={editorialTopHeaderLabel}
+          displayTitleShort={displayTitleShort}
+          displayTitleFull={displayTitleFull}
+          guestDisplayName={heroGuestDisplayName}
+          guestInstitution={hasCustomGuestInstitution ? guestRawInstitution : undefined}
+          guestLocationLabel={guestLocationLabel}
+          localizedPrimaryDate={localizedPrimaryDate}
+          countdown={countdown}
+          visibleEvents={visibleEvents}
+          loveStory={effectiveLoveStory}
+          galleryPhotos={effectiveGalleryPhotos}
+          groomPhotoUrl={settings.groomPhotoUrl || ''}
+          bridePhotoUrl={settings.bridePhotoUrl || ''}
+          heroPhotoUrl={storyHeroPhotoUrl}
+          showSecondProfile={hasSecondProfile}
+          quoteVerse={settings.quoteVerse}
+          quoteSource={settings.quoteSource}
+          openingText={settings.invitationOpeningText}
+          closingText={settings.invitationClosingText}
+          googleCalendarUrl={googleCalendarUrl}
+          onJumpToInteractive={() => {
+            const target =
+              document.getElementById('rsvp') ||
+              document.getElementById('story-instagram');
+            target?.scrollIntoView({ behavior: 'smooth' });
+          }}
+          onSwitchToClassicMode={() => {
+            setIsClassicOverrideFor3D(true);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      ) : (
+        <>
+          {isCinema3DTheme && (
+            <div className="relative z-20 pt-3 px-4 flex justify-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsClassicOverrideFor3D(false);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-stone-950 text-[#F9E8BE] border border-[#D4AF37]/60 text-xs font-extrabold shadow-lg hover:scale-[1.02] transition-all cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span>
+                  {lang === 'ID'
+                    ? 'Kembali ke Mode Undangan 3D Cinema'
+                    : 'Return to 3D Cinema Invitation'}
+                </span>
+              </button>
+            </div>
+          )}
       <section
         id="pembuka"
         className="relative z-10 overflow-hidden pt-4 sm:pt-8 pb-10 sm:pb-14 px-3 sm:px-4"
@@ -8361,6 +8445,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
               </div>
             ))}
         </section>
+      )}
+        </>
       )}
 
       {/* SECTION: STORY INSTAGRAM 9:16 HD PNG GENERATOR & FILTER AR */}
@@ -10423,11 +10509,15 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
       <nav className="fixed bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.25rem)] max-w-md sm:w-auto sm:max-w-none bg-[#FFFDF9]/95 backdrop-blur-2xl border border-[#E7DCC8] rounded-2xl sm:rounded-full px-1.5 sm:px-3.5 py-1.5 sm:py-2 shadow-[0_10px_32px_rgba(28,25,23,0.14)] flex items-center justify-around sm:justify-center gap-0.5 sm:gap-2">
         {[
           {
-            href: '#pembuka',
-            label: lang === 'ID' ? 'Beranda' : 'Home',
+            href: isCinema3DActive ? '#cinema-3d' : '#pembuka',
+            label: isCinema3DActive
+              ? '3D Tour'
+              : lang === 'ID'
+              ? 'Beranda'
+              : 'Home',
             icon: Sparkles,
           },
-          ...(visibleEvents.length > 0
+          ...(!isCinema3DActive && visibleEvents.length > 0
             ? [
                 {
                   href: '#acara',
@@ -10436,11 +10526,20 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                 },
               ]
             : []),
-          ...(showLoveStory || showGallery
+          ...(!isCinema3DActive && (showLoveStory || showGallery)
             ? [
                 {
                   href: '#galeri',
                   label: lang === 'ID' ? 'Galeri' : 'Gallery',
+                  icon: Camera,
+                },
+              ]
+            : []),
+          ...(isCinema3DActive
+            ? [
+                {
+                  href: '#story-instagram',
+                  label: 'Story',
                   icon: Camera,
                 },
               ]

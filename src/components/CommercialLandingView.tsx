@@ -1388,7 +1388,8 @@ type ThemeLayoutArchetype =
   | 'POLAROID_MAGAZINE'
   | 'BOTANICAL_AIRY'
   | 'NUSANTARA_HERITAGE'
-  | 'MODERN_BENTO';
+  | 'MODERN_BENTO'
+  | 'CINEMA_3D';
 
 interface CatalogThemeItem {
   id: string;
@@ -1397,6 +1398,7 @@ interface CatalogThemeItem {
   dummyClientId: string;
   styleCategory: CatalogThemeStyle;
   layoutArchetype: ThemeLayoutArchetype;
+  cinema3dWorld?: 'PENDOPO_NUSANTARA' | 'GLASS_ATRIUM' | 'STARLIGHT_PAVILION';
   themePreset: InvitationThemePresetId;
   profileFrameStyle: 'ARCH_DOME' | 'CIRCLE' | 'EDITORIAL_RECT';
   showFloralOrnaments: boolean;
@@ -1417,6 +1419,7 @@ const MULTI_EVENT_THEME_CATALOG: CatalogThemeItem[] =
     dummyClientId: item.dummyClientId,
     styleCategory: item.styleBadge,
     layoutArchetype: item.layoutArchetype,
+    cinema3dWorld: item.cinema3dWorld,
     themePreset: item.themePreset,
     profileFrameStyle: item.frameStyle,
     showFloralOrnaments:
@@ -1429,7 +1432,7 @@ const MULTI_EVENT_THEME_CATALOG: CatalogThemeItem[] =
     coverBgUrl: item.coverImageUrl,
     taglineId: item.description,
     taglineEn: item.description,
-    tierBadge: 'Premium',
+    tierBadge: item.layoutArchetype === 'CINEMA_3D' ? '3D Cinema' : 'Premium',
   }));
 
 interface BlogArticleItem {
@@ -2143,11 +2146,26 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
       if (catalogEventFilter !== 'ALL' && item.eventType !== catalogEventFilter) {
         return false;
       }
-      if (
-        catalogStyleFilter !== 'ALL' &&
-        item.styleCategory !== catalogStyleFilter
-      ) {
-        return false;
+      if (catalogStyleFilter !== 'ALL') {
+        const hayStyle =
+          `${item.styleCategory} ${item.name} ${item.layoutArchetype}`.toLowerCase();
+        if (catalogStyleFilter === '3D') {
+          if (item.layoutArchetype !== 'CINEMA_3D') return false;
+        } else if (catalogStyleFilter === 'MINIMALIS') {
+          if (!/minimalis|bersih|editorial|modern/i.test(hayStyle)) return false;
+        } else if (catalogStyleFilter === 'FLORAL') {
+          if (!/taman|daun|bunga|pastel|botani|mawar/i.test(hayStyle)) return false;
+        } else if (catalogStyleFilter === 'ELEGAN') {
+          if (!/elegan|mewah|malam|emas|gala|3d/i.test(hayStyle)) return false;
+        } else if (catalogStyleFilter === 'ADAT') {
+          if (!/adat|budaya|nusantara|wayang|keraton|pendopo/i.test(hayStyle))
+            return false;
+        } else if (catalogStyleFilter === 'CORPORATE') {
+          if (!/korporat|resmi|instansi|forum|bisnis|kampus|profesi/i.test(hayStyle))
+            return false;
+        } else if (item.styleCategory !== catalogStyleFilter) {
+          return false;
+        }
       }
       if (q.length > 0) {
         const hay =
@@ -5123,6 +5141,94 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
       },
     ];
 
+    if (archetype === 'CINEMA_3D') {
+      return (
+        <div
+          className={`${
+            isHeroSize ? 'h-[500px]' : 'h-full'
+          } overflow-hidden relative bg-stone-950 text-white flex flex-col justify-between select-none`}
+        >
+          <img
+            src={imgUrl}
+            alt={theme?.name || coupleLabel}
+            className="absolute inset-0 w-full h-full object-cover scale-105 group-hover:scale-110 transition-transform duration-700"
+            onError={(e) => {
+              (e.currentTarget as HTMLImageElement).src = fallbackImg;
+            }}
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(to bottom, rgba(12,9,7,0.72) 0%, rgba(12,9,7,0.18) 42%, rgba(12,9,7,0.86) 100%)',
+            }}
+          />
+          <div className="relative z-10 pt-1.5 flex flex-col items-center gap-1.5">
+            <div
+              className={`${
+                isHeroSize ? 'w-24 h-4' : 'w-14 h-3'
+              } bg-stone-950 rounded-full mx-auto shadow-inner`}
+            />
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#D4AF37] to-[#F3D98B] text-stone-950 text-[8px] font-extrabold uppercase tracking-wider shadow-md">
+              <Sparkles className="w-2.5 h-2.5" />
+              <span>3D Cinema Flythrough</span>
+            </span>
+          </div>
+
+          <div
+            className={`relative z-10 ${
+              isHeroSize ? 'px-4 space-y-2.5' : 'px-2.5 space-y-1.5'
+            } text-center my-auto`}
+          >
+            <p className="text-[7.5px] font-extrabold uppercase tracking-[0.22em] text-[#F5DC93]">
+              {eventTopBadge}
+            </p>
+            <h3
+              className={`font-editorial font-bold text-[#FFFDF9] leading-tight drop-shadow ${
+                isHeroSize ? 'text-2xl' : 'text-sm'
+              }`}
+            >
+              {coupleLabel}
+            </h3>
+            <p className="text-[8px] text-[#F5E7C8]/90 truncate">
+              {theme?.name || 'Undangan 3D'}
+            </p>
+
+            <div className="grid grid-cols-4 gap-1 max-w-[190px] mx-auto pt-1">
+              {countdownBoxes.map((b) => (
+                <div
+                  key={b.label}
+                  className="rounded-lg bg-stone-950/60 border border-[#D4AF37]/45 py-1 text-center"
+                >
+                  <p className="text-[10px] font-bold text-white leading-none">
+                    {b.val}
+                  </p>
+                  <p className="text-[6.5px] text-[#F5DC93] uppercase mt-0.5">
+                    {b.label}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div className="rounded-xl bg-stone-950/65 border border-[#D4AF37]/50 px-2.5 py-1.5 max-w-[180px] mx-auto">
+              <p className="text-[6.5px] uppercase tracking-widest text-[#F5DC93]">
+                {toLabel}
+              </p>
+              <p className="text-[9.5px] font-bold text-white truncate">
+                {honoredGuestLabel}
+              </p>
+            </div>
+          </div>
+
+          <div className="relative z-10 px-3 pb-2.5">
+            <div className="w-full py-1.5 rounded-full bg-gradient-to-r from-[#C5A059] via-[#E3C16E] to-[#B68D40] text-stone-950 text-[8.5px] font-extrabold text-center shadow-md">
+              {lang === 'ID' ? 'Masuk Gerbang 3D →' : 'Enter 3D Portal →'}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     if (archetype === 'POLAROID_MAGAZINE') {
       return (
         <div
@@ -7237,12 +7343,13 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                     </div>
                     <div>
                       <p className="text-sm sm:text-base font-bold text-stone-950 tabular-nums">
-                        31 {lang === 'ID' ? 'Desain' : 'Themes'}
+                        {MULTI_EVENT_THEME_CATALOG.length}{' '}
+                        {lang === 'ID' ? 'Desain' : 'Themes'}
                       </p>
                       <p className="text-[11px] text-stone-500 mt-0.5">
                         {lang === 'ID'
-                          ? 'Langsung pakai & ubah kapan saja'
-                          : 'Ready to customize anytime'}
+                          ? 'Termasuk 3 tema 3D interaktif'
+                          : 'Includes 3 interactive 3D worlds'}
                       </p>
                     </div>
                     <div>
@@ -7470,6 +7577,10 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                             value: 'ALL',
                             label: lang === 'ID' ? 'Semua Gaya' : 'All Styles',
                           },
+                          {
+                            value: '3D',
+                            label: lang === 'ID' ? '✨ 3D Interaktif' : '✨ Interactive 3D',
+                          },
                           { value: 'MINIMALIS', label: 'Minimalis' },
                           { value: 'FLORAL', label: 'Floral' },
                           { value: 'ELEGAN', label: 'Elegan' },
@@ -7652,14 +7763,14 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                     <ul className="space-y-2 pt-5 mt-5 border-t border-stone-200/80 text-xs font-semibold text-stone-800">
                       {[
                         lang === 'ID'
-                          ? '31 Tema Multi-Kategori'
-                          : '31 Multi-Event Themes',
+                          ? `${MULTI_EVENT_THEME_CATALOG.length} Tema Multi-Kategori + 3D`
+                          : `${MULTI_EVENT_THEME_CATALOG.length} Multi-Event & 3D Themes`,
                         lang === 'ID'
                           ? 'Live Preview Samping'
                           : 'Side-by-Side Live Preview',
                         lang === 'ID'
-                          ? '5 Arketipe Tata Letak'
-                          : '5 Layout Archetypes',
+                          ? '6 Arketipe (Termasuk 3D Cinema)'
+                          : '6 Layout Archetypes (incl. 3D)',
                       ].map((pt) => (
                         <li key={pt} className="flex items-center gap-2">
                           <CheckCircle2 className="w-4 h-4 text-[#8B6914] shrink-0" />
@@ -8572,8 +8683,8 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                     </span>
                     <p className="mt-0.5 text-[13px] font-medium text-stone-800">
                       {lang === 'ID'
-                        ? '31 tema undangan · Tamu & RSVP · Broadcast WA · Anggaran · Check-in QR'
-                        : '31 invitation themes · Guest & RSVP · WhatsApp broadcast · Budget · QR check-in'}
+                        ? `${MULTI_EVENT_THEME_CATALOG.length} tema (termasuk 3D) · Tamu & RSVP · Broadcast WA · Anggaran · Check-in QR`
+                        : `${MULTI_EVENT_THEME_CATALOG.length} themes (incl. 3D) · Guest & RSVP · WhatsApp broadcast · Budget · QR check-in`}
                     </p>
                   </div>
                   <span className="w-2 h-2 shrink-0 rounded-full bg-emerald-500" />
@@ -9257,8 +9368,8 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
               <div className="space-y-1.5">
                 <label className="block text-[11px] font-extrabold text-stone-700">
                   {lang === 'ID'
-                    ? '4. Pilih Tema Awal (Sinkron 31 Tema Katalog)'
-                    : '4. Choose Initial Theme (Synced with 31 Catalog Themes)'}
+                    ? `4. Pilih Tema Awal (Sinkron ${MULTI_EVENT_THEME_CATALOG.length} Tema Katalog)`
+                    : `4. Choose Initial Theme (Synced with ${MULTI_EVENT_THEME_CATALOG.length} Catalog Themes)`}
                 </label>
                 <select
                   value={googleOnboardingThemeId}
