@@ -345,10 +345,10 @@ const FloralCornerOrnament: React.FC<FloralCornerOrnamentProps> = ({
 
   const sizeClasses =
     size === 'sm'
-      ? 'w-16 h-16 sm:w-20 sm:h-20'
+      ? 'w-16 h-16 sm:w-22 sm:h-22'
       : size === 'lg'
-      ? 'w-28 h-28 sm:w-36 sm:h-36'
-      : 'w-20 h-20 sm:w-28 sm:h-28';
+      ? 'w-28 h-28 sm:w-40 sm:h-40'
+      : 'w-22 h-22 sm:w-32 sm:h-32';
 
   const swayClass =
     position === 'top-left' || position === 'bottom-right'
@@ -360,146 +360,13 @@ const FloralCornerOrnament: React.FC<FloralCornerOrnamentProps> = ({
       aria-hidden="true"
       className={`pointer-events-none select-none absolute z-10 ${posClasses} ${sizeClasses} ${className}`}
     >
-      <svg
-        viewBox="0 0 120 120"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className={`w-full h-full opacity-85 ${swayClass}`}
-      >
-        {/* Soft Theme Glow Backdrop */}
-        <circle
-          cx="24"
-          cy="24"
-          r="22"
-          style={{ fill: 'var(--inv-primary, #D4AF37)' }}
-          fillOpacity="0.10"
-        />
-        {/* Main Curved Botanical Stems */}
-        <path
-          d="M6 108C8 64 34 32 106 8"
-          style={{ stroke: 'var(--inv-mid, #C5A059)' }}
-          strokeWidth="1.6"
-          strokeLinecap="round"
-        />
-        <path
-          d="M4 76C18 46 44 24 84 12"
-          style={{ stroke: 'var(--inv-primary, #D4AF37)' }}
-          strokeWidth="1.2"
-          strokeLinecap="round"
-          strokeDasharray="2 2"
-        />
-        {/* Delicate Botanical Leaves Along Stem */}
-        <path
-          d="M22 72C12 64 12 50 24 46C30 56 28 66 22 72Z"
-          style={{
-            fill: 'var(--inv-leaf-fill, #E6C994)',
-            stroke: 'var(--inv-dark, #B68D40)',
-          }}
-          fillOpacity="0.65"
-          strokeWidth="1"
-        />
-        <path
-          d="M42 50C34 38 38 24 52 22C54 34 50 44 42 50Z"
-          style={{
-            fill: 'var(--inv-soft-bg, #FAF3E3)',
-            stroke: 'var(--inv-mid, #C5A059)',
-          }}
-          strokeWidth="1.1"
-        />
-        <path
-          d="M68 28C64 18 70 10 82 10C82 18 76 25 68 28Z"
-          style={{
-            fill: 'var(--inv-leaf-fill, #E6C994)',
-            stroke: 'var(--inv-dark, #B68D40)',
-          }}
-          fillOpacity="0.6"
-          strokeWidth="1"
-        />
-        <path
-          d="M34 62C46 58 56 64 58 76C46 76 38 70 34 62Z"
-          style={{
-            fill: 'var(--inv-soft-bg, #FAF3E3)',
-            stroke: 'var(--inv-mid, #C5A059)',
-          }}
-          strokeWidth="1"
-        />
-        <path
-          d="M56 38C68 36 76 42 78 52C67 52 60 46 56 38Z"
-          style={{
-            fill: 'var(--inv-leaf-fill, #E6C994)',
-            stroke: 'var(--inv-dark, #B68D40)',
-          }}
-          fillOpacity="0.55"
-          strokeWidth="1"
-        />
-        {/* Corner Rose / Jasmine Blossom */}
-        <circle
-          cx="28"
-          cy="28"
-          r="11"
-          style={{
-            fill: 'var(--inv-soft-bg, #FAF3E3)',
-            stroke: 'var(--inv-mid, #C5A059)',
-          }}
-          strokeWidth="1.3"
-        />
-        <circle
-          cx="28"
-          cy="28"
-          r="6.5"
-          style={{
-            fill: 'var(--inv-leaf-fill, #E6C994)',
-            stroke: 'var(--inv-dark, #B68D40)',
-          }}
-          fillOpacity="0.75"
-          strokeWidth="1"
-        />
-        <circle
-          cx="28"
-          cy="28"
-          r="2.8"
-          style={{ fill: 'var(--inv-text-muted, #9A742B)' }}
-        />
-        {/* Pearl & Theme Berries */}
-        <circle
-          cx="16"
-          cy="46"
-          r="3"
-          style={{
-            fill: 'var(--inv-card-tint, #FFFDF9)',
-            stroke: 'var(--inv-mid, #C5A059)',
-          }}
-          strokeWidth="1"
-        />
-        <circle
-          cx="48"
-          cy="18"
-          r="3.2"
-          style={{
-            fill: 'var(--inv-card-tint, #FFFDF9)',
-            stroke: 'var(--inv-mid, #C5A059)',
-          }}
-          strokeWidth="1"
-        />
-        <circle
-          cx="18"
-          cy="88"
-          r="2.5"
-          style={{ fill: 'var(--inv-primary, #D4AF37)' }}
-        />
-        <circle
-          cx="88"
-          cy="16"
-          r="2.5"
-          style={{ fill: 'var(--inv-primary, #D4AF37)' }}
-        />
-        <circle
-          cx="62"
-          cy="56"
-          r="2"
-          style={{ fill: 'var(--inv-mid, #C5A059)' }}
-        />
-      </svg>
+      <img
+        src="/media/prefabs/floral-corner-gold.webp"
+        alt=""
+        loading="lazy"
+        decoding="async"
+        className={`w-full h-full object-contain object-left-top opacity-92 drop-shadow-[0_3px_10px_rgba(120,90,40,0.22)] ${swayClass}`}
+      />
     </div>
   );
 };
@@ -1748,44 +1615,15 @@ const NusantaraCarvingOrnament: React.FC<{
       position === 'bottom' ? 'rotate-180' : ''
     } ${className}`}
   >
-    <span className="w-10 sm:w-20 h-px bg-gradient-to-r from-transparent via-[#C5A059] to-[#D4AF37]" />
-    <svg
-      viewBox="0 0 140 28"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className="w-28 sm:w-36 h-6 text-[#B68D40] shrink-0"
-    >
-      {/* Ukiran Sulur & Gunungan Kraton Nusantara */}
-      <path
-        d="M70 2L77 12L70 22L63 12L70 2Z"
-        fill="currentColor"
-        fillOpacity="0.22"
-        stroke="currentColor"
-        strokeWidth="1.3"
-      />
-      <path
-        d="M70 6L74 12L70 18L66 12L70 6Z"
-        fill="currentColor"
-        fillOpacity="0.8"
-      />
-      <path
-        d="M58 14C48 6 36 6 28 14C34 20 44 18 48 13"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinecap="round"
-      />
-      <path
-        d="M82 14C92 6 104 6 112 14C106 20 96 18 92 13"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinecap="round"
-      />
-      <circle cx="20" cy="14" r="2.2" fill="currentColor" fillOpacity="0.75" />
-      <circle cx="120" cy="14" r="2.2" fill="currentColor" fillOpacity="0.75" />
-      <circle cx="10" cy="14" r="1.4" fill="currentColor" fillOpacity="0.5" />
-      <circle cx="130" cy="14" r="1.4" fill="currentColor" fillOpacity="0.5" />
-    </svg>
-    <span className="w-10 sm:w-20 h-px bg-gradient-to-l from-transparent via-[#C5A059] to-[#D4AF37]" />
+    <span className="w-8 sm:w-16 h-px bg-gradient-to-r from-transparent via-[#C5A059] to-[#D4AF37]" />
+    <img
+      src="/media/prefabs/nusantara-carving-divider.webp"
+      alt=""
+      loading="lazy"
+      decoding="async"
+      className="h-7 sm:h-9 w-auto max-w-[200px] sm:max-w-[260px] object-contain drop-shadow-[0_2px_6px_rgba(139,90,43,0.3)] shrink-0"
+    />
+    <span className="w-8 sm:w-16 h-px bg-gradient-to-l from-transparent via-[#C5A059] to-[#D4AF37]" />
   </div>
 );
 

@@ -3354,29 +3354,43 @@ export function getShowcaseDummyClientState(
     showLoveStorySection: !isStarterTier,
     showGallerySection: !isStarterTier,
     musicSourceType: 'NCS_BUILTIN',
-    musicTitle: 'NCS — Eternal Promise (NoCopyrightSounds)',
-    musicArtist: 'NCS • Royalty-Free Instrumental',
-    activeMusicTrackId: 'track-default-1',
+    musicTitle:
+      matchedTheme?.cinema3dWorld === 'PENDOPO_NUSANTARA' ||
+      matchedTheme?.layoutArchetype === 'NUSANTARA_HERITAGE'
+        ? 'MEPlan Studio — Pendopo Siter & Gamelan'
+        : matchedTheme?.cinema3dWorld === 'STARLIGHT_PAVILION' ||
+          meta.eventType === 'GALA_DINNER'
+        ? 'MEPlan Studio — Starlight String Quartet'
+        : 'MEPlan Studio — Eternal Harp & Piano',
+    musicArtist: 'MEPlan Original • Studio Instrumental',
+    activeMusicTrackId:
+      matchedTheme?.cinema3dWorld === 'PENDOPO_NUSANTARA' ||
+      matchedTheme?.layoutArchetype === 'NUSANTARA_HERITAGE'
+        ? 'track-default-2'
+        : matchedTheme?.cinema3dWorld === 'STARLIGHT_PAVILION' ||
+          meta.eventType === 'GALA_DINNER'
+        ? 'track-default-3'
+        : 'track-default-1',
     musicPlaylist: [
       {
         id: 'track-default-1',
-        title: 'NCS — Eternal Promise (Canon Acoustic)',
-        artist: 'NoCopyrightSounds • Royalty-Free Instrumental',
-        url: 'synth:canon-in-d',
+        title: 'MEPlan Studio — Eternal Harp & Piano',
+        artist: 'MEPlan Original • Acoustic Wedding Instrumental',
+        url: '/musik/meplan-eternal-harp.mp3',
         isDefault: true,
       },
       {
         id: 'track-default-2',
-        title: 'NCS — Golden Hour Harmony',
-        artist: 'NoCopyrightSounds • Free Royalty Arpeggio',
-        url: 'synth:thousand-years',
+        title: 'MEPlan Studio — Pendopo Siter & Gamelan',
+        artist: 'MEPlan Original • Royal Nusantara Instrumental',
+        url: '/musik/meplan-pendopo-siter.mp3',
         isDefault: true,
       },
       {
         id: 'track-default-3',
-        title: 'NCS — Symphony of Grace',
-        artist: 'NoCopyrightSounds • Free Royalty Piano',
-        url: 'synth:beautiful-in-white',
+        title: 'MEPlan Studio — Starlight String Quartet',
+        artist: 'MEPlan Original • Evening Gala Chamber Waltz',
+        url: '/musik/meplan-starlight-strings.mp3',
         isDefault: true,
       },
     ],

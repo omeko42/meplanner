@@ -130,97 +130,13 @@ const CatalogFloralCorner: React.FC<CatalogFloralCornerProps> = ({
       aria-hidden="true"
       className={`pointer-events-none select-none absolute z-10 ${posClasses} ${sizeClasses} ${className}`}
     >
-      <svg
-        viewBox="0 0 120 120"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className={`w-full h-full opacity-85 ${swayClass}`}
-      >
-        <circle cx="24" cy="24" r="22" fill="#D4AF37" fillOpacity="0.10" />
-        <path
-          d="M6 108C8 64 34 32 106 8"
-          stroke="#C5A059"
-          strokeWidth="1.6"
-          strokeLinecap="round"
-        />
-        <path
-          d="M4 76C18 46 44 24 84 12"
-          stroke="#D4AF37"
-          strokeWidth="1.2"
-          strokeLinecap="round"
-          strokeDasharray="2 2"
-        />
-        <path
-          d="M22 72C12 64 12 50 24 46C30 56 28 66 22 72Z"
-          fill="#E6C994"
-          fillOpacity="0.65"
-          stroke="#B68D40"
-          strokeWidth="1"
-        />
-        <path
-          d="M42 50C34 38 38 24 52 22C54 34 50 44 42 50Z"
-          fill="#FAF3E3"
-          stroke="#C5A059"
-          strokeWidth="1.1"
-        />
-        <path
-          d="M68 28C64 18 70 10 82 10C82 18 76 25 68 28Z"
-          fill="#E6C994"
-          fillOpacity="0.6"
-          stroke="#B68D40"
-          strokeWidth="1"
-        />
-        <path
-          d="M34 62C46 58 56 64 58 76C46 76 38 70 34 62Z"
-          fill="#FAF3E3"
-          stroke="#C5A059"
-          strokeWidth="1"
-        />
-        <path
-          d="M56 38C68 36 76 42 78 52C67 52 60 46 56 38Z"
-          fill="#E6C994"
-          fillOpacity="0.55"
-          stroke="#B68D40"
-          strokeWidth="1"
-        />
-        <circle
-          cx="28"
-          cy="28"
-          r="11"
-          fill="#FAF3E3"
-          stroke="#C5A059"
-          strokeWidth="1.3"
-        />
-        <circle
-          cx="28"
-          cy="28"
-          r="6.5"
-          fill="#E6C994"
-          fillOpacity="0.75"
-          stroke="#B68D40"
-          strokeWidth="1"
-        />
-        <circle cx="28" cy="28" r="2.8" fill="#9A742B" />
-        <circle
-          cx="16"
-          cy="46"
-          r="3"
-          fill="#FFFDF9"
-          stroke="#C5A059"
-          strokeWidth="1"
-        />
-        <circle
-          cx="48"
-          cy="18"
-          r="3.2"
-          fill="#FFFDF9"
-          stroke="#C5A059"
-          strokeWidth="1"
-        />
-        <circle cx="18" cy="88" r="2.5" fill="#D4AF37" />
-        <circle cx="88" cy="16" r="2.5" fill="#D4AF37" />
-        <circle cx="62" cy="56" r="2" fill="#C5A059" />
-      </svg>
+      <img
+        src="/media/prefabs/floral-corner-gold.webp"
+        alt=""
+        loading="lazy"
+        decoding="async"
+        className={`w-full h-full object-contain object-left-top opacity-92 drop-shadow-[0_2px_8px_rgba(120,90,40,0.22)] ${swayClass}`}
+      />
     </div>
   );
 };

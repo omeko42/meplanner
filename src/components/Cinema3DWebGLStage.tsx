@@ -595,6 +595,156 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
     scene.add(sanctuaryBackdrop);
 
     // =========================================================================
+    // 4B. LIVING 3D PREFABS: SACRED CARVED GUNUNGAN, SURYA MANDALA,
+    //     SOARING WHITE DOVES & FLUTTERING GOLDEN BUTTERFLIES!
+    // =========================================================================
+    let gununganHeirloom: THREE.Mesh | null = null;
+    if (world.id === 'PENDOPO_NUSANTARA') {
+      const gunTex = loadTex('/media/prefabs/gunungan-front.webp');
+      gununganHeirloom = new THREE.Mesh(
+        trackGeo(new THREE.PlaneGeometry(3.4, 6.8)),
+        trackMat(
+          new THREE.MeshStandardMaterial({
+            map: gunTex,
+            transparent: true,
+            alphaTest: 0.14,
+            roughness: 0.36,
+            metalness: 0.42,
+            emissive: 0xffe0a0,
+            emissiveMap: gunTex,
+            emissiveIntensity: 0.25,
+            side: THREE.DoubleSide,
+          })
+        )
+      );
+      gununganHeirloom.position.set(0, 3.85, -15.9);
+      scene.add(gununganHeirloom);
+    }
+
+    let mandalaMedallion: THREE.Mesh | null = null;
+    if (world.id === 'PENDOPO_NUSANTARA' || world.id === 'STARLIGHT_PAVILION') {
+      const manTex = loadTex('/media/prefabs/mandala-surya.webp');
+      mandalaMedallion = new THREE.Mesh(
+        trackGeo(new THREE.PlaneGeometry(5.8, 5.8)),
+        trackMat(
+          new THREE.MeshBasicMaterial({
+            map: manTex,
+            transparent: true,
+            opacity: world.id === 'STARLIGHT_PAVILION' ? 0.34 : 0.26,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+          })
+        )
+      );
+      mandalaMedallion.position.set(0, 5.6, -16.1);
+      scene.add(mandalaMedallion);
+    }
+
+    // Photorealistic 3D Soaring Snow-White Doves circling gracefully through all 3 worlds!
+    const dove1Tex = loadTex('/media/prefabs/dove-flight-1.webp');
+    const dove2Tex = loadTex('/media/prefabs/dove-flight-2.webp');
+    const flyingDoves: Array<{
+      mesh: THREE.Mesh;
+      centerZ: number;
+      baseY: number;
+      radiusX: number;
+      radiusZ: number;
+      speed: number;
+      phase: number;
+      dir: number;
+    }> = [
+      {
+        mesh: new THREE.Mesh(
+          trackGeo(new THREE.PlaneGeometry(1.55, 1.15)),
+          trackMat(
+            new THREE.MeshStandardMaterial({
+              map: dove1Tex,
+              transparent: true,
+              alphaTest: 0.14,
+              roughness: 0.55,
+              emissive: 0xffffff,
+              emissiveMap: dove1Tex,
+              emissiveIntensity: 0.28,
+              side: THREE.DoubleSide,
+            })
+          )
+        ),
+        centerZ: 5.5,
+        baseY: 5.1,
+        radiusX: 3.1,
+        radiusZ: 5.0,
+        speed: 0.42,
+        phase: 0.4,
+        dir: 1,
+      },
+      {
+        mesh: new THREE.Mesh(
+          trackGeo(new THREE.PlaneGeometry(1.4, 1.05)),
+          trackMat(
+            new THREE.MeshStandardMaterial({
+              map: dove2Tex,
+              transparent: true,
+              alphaTest: 0.14,
+              roughness: 0.55,
+              emissive: 0xffffff,
+              emissiveMap: dove2Tex,
+              emissiveIntensity: 0.28,
+              side: THREE.DoubleSide,
+            })
+          )
+        ),
+        centerZ: -21.5,
+        baseY: 5.4,
+        radiusX: 4.0,
+        radiusZ: 5.8,
+        speed: 0.36,
+        phase: 2.6,
+        dir: -1,
+      },
+    ];
+    flyingDoves.forEach((d) => scene.add(d.mesh));
+
+    // Delicate 3D Iridescent Golden Butterflies orbiting the 2.5D Floral Clusters & Couple Dais!
+    const bflyTex = loadTex('/media/prefabs/butterfly-gold.webp');
+    const butterflies: Array<{
+      mesh: THREE.Mesh;
+      cx: number;
+      cy: number;
+      cz: number;
+      rx: number;
+      ry: number;
+      phase: number;
+    }> = [];
+    if (world.id !== 'STARLIGHT_PAVILION') {
+      const bSlots: Array<[number, number, number, number]> = [
+        [-1.8, 1.55, 1.1, 0.2],
+        [1.9, 1.7, 0.6, 2.3],
+        [0.4, 2.6, -0.3, 4.1],
+      ];
+      bSlots.forEach(([bx, by, bz, ph]) => {
+        const bm = new THREE.Mesh(
+          trackGeo(new THREE.PlaneGeometry(0.46, 0.46)),
+          trackMat(
+            new THREE.MeshStandardMaterial({
+              map: bflyTex,
+              transparent: true,
+              alphaTest: 0.14,
+              roughness: 0.35,
+              emissive: 0xffe8a6,
+              emissiveMap: bflyTex,
+              emissiveIntensity: 0.35,
+              side: THREE.DoubleSide,
+            })
+          )
+        );
+        bm.position.set(bx, by, bz);
+        scene.add(bm);
+        butterflies.push({ mesh: bm, cx: bx, cy: by, cz: bz, rx: 0.65, ry: 0.35, phase: ph });
+      });
+    }
+
+    // =========================================================================
     // 5. THE 2.5D ALPHA-CUTOUT COUPLE STANDEE ON 3D CEREMONIAL DAIS (z = -1.2)
     // =========================================================================
     const shadowTex = createContactShadowTexture();
@@ -1037,10 +1187,42 @@ export const Cinema3DWebGLStage: React.FC<Cinema3DWebGLStageProps> = ({
       if (brideAlcove) {
         brideAlcove.visible = t >= 0.49 && t < 0.72;
       }
-      // Fade courtyard backdrop out smoothly as camera leaves colonnade into Water Pavilion
+      // Fade courtyard backdrop + Gunungan/Mandala out smoothly as camera leaves colonnade
       const courtFade = 1 - smooth01((t - 0.58) / 0.08);
       sanctuaryBackdropMat.opacity = 0.65 * courtFade;
       sanctuaryBackdrop.visible = courtFade > 0.02;
+      if (gununganHeirloom) {
+        gununganHeirloom.visible = courtFade > 0.02;
+        gununganHeirloom.position.y = 3.85 + Math.sin(elapsed * 0.9) * 0.08;
+      }
+      if (mandalaMedallion) {
+        mandalaMedallion.visible = courtFade > 0.02;
+        mandalaMedallion.rotation.z = elapsed * 0.12;
+      }
+
+      // Animate 3D soaring white doves along sweeping figure-8 aerial curves!
+      flyingDoves.forEach((d, idx) => {
+        const a = elapsed * d.speed * d.dir + d.phase;
+        const nx = Math.sin(a) * d.radiusX;
+        const nzPos = d.centerZ + Math.cos(a * 0.85) * d.radiusZ;
+        const ny = d.baseY + Math.sin(a * 2.1 + idx) * 0.45;
+        d.mesh.position.set(nx, ny, nzPos);
+        d.mesh.rotation.y = Math.cos(a) * 0.45 * d.dir;
+        d.mesh.rotation.z = Math.sin(a * 1.4) * 0.14;
+        d.mesh.scale.y = 0.86 + Math.sin(elapsed * 5.8 + idx * 2) * 0.16;
+      });
+
+      // Animate 3D fluttering golden butterflies around couple & florals!
+      butterflies.forEach((bf, idx) => {
+        const a = elapsed * 0.9 + bf.phase;
+        bf.mesh.position.set(
+          bf.cx + Math.sin(a) * bf.rx,
+          bf.cy + Math.sin(a * 1.8) * bf.ry,
+          bf.cz + Math.cos(a * 0.7) * 0.55
+        );
+        bf.mesh.scale.x = 0.48 + 0.52 * Math.abs(Math.sin(elapsed * 7.2 + idx * 1.7));
+        bf.mesh.rotation.y = Math.sin(a) * 0.55;
+      });
 
       // Gentle billboard-assist on 2.5D couple so they subtly face the orbiting camera
       const coupleYaw = Math.atan2(

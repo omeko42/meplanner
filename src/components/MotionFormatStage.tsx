@@ -20,12 +20,14 @@ import {
   drawEnvelopeCurtainStage,
   drawParangBand,
   drawSakuraPetal3D,
+  drawSoaringDovesAndButterflies,
   drawSpinningGunungan,
   drawSuryaMandala,
   drawTornPaperLayer,
   getGununganSprites,
   getMandalaSprites,
   paperBoil,
+  preloadMotionPrefabs,
 } from '@/lib/motionFormatArt';
 
 /* ========================================================================== */
@@ -109,11 +111,10 @@ export const MotionAmbientCanvas: React.FC<MotionAmbientCanvasProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    if (intensity === 'cover' && palette.crestVariant === 'gunungan') {
-      getGununganSprites();
-    }
-    if (intensity === 'cover' && palette.crestVariant === 'mandala') {
-      getMandalaSprites();
+    if (intensity === 'cover') {
+      preloadMotionPrefabs();
+      if (palette.crestVariant === 'gunungan') getGununganSprites();
+      if (palette.crestVariant === 'mandala') getMandalaSprites();
     }
 
     let width = 0;
@@ -270,6 +271,24 @@ export const MotionAmbientCanvas: React.FC<MotionAmbientCanvasProps> = ({
           const branchLen = Math.min(width * 0.28, 220);
           drawBotanicalBranch(ctx, -10, 82, 1, branchLen, t, 1.1, 0.48);
           drawBotanicalBranch(ctx, width + 10, 96, -1, branchLen, t, 4.7, 0.48);
+        }
+
+        // Photorealistic white doves & golden butterflies soaring delicately across Cover skies
+        if (
+          palette.crestVariant === 'botanical' ||
+          palette.crestVariant === 'envelope' ||
+          palette.crestVariant === 'monogram' ||
+          palette.crestVariant === 'gunungan' ||
+          palette.crestVariant === 'mandala'
+        ) {
+          drawSoaringDovesAndButterflies(
+            ctx,
+            width,
+            height,
+            t,
+            palette.crestVariant === 'botanical' ? 'both' : 'doves',
+            palette.crestVariant === 'botanical' ? 0.72 : 0.56
+          );
         }
 
         // Shooting star across night sky on NIGHT_COLLAGE Cover

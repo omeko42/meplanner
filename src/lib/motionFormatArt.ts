@@ -16,6 +16,122 @@ const PI = Math.PI;
 const TAU = PI * 2;
 
 /* ========================================================================== */
+/* 0. PHOTOREALISTIC MUSEUM-GRADE PREFAB BITMAP CACHE (Muse 2.0 + rembg)      */
+/* ========================================================================== */
+
+const PREFAB_PATHS = {
+  gununganFront: '/media/prefabs/gunungan-front.webp',
+  gununganBack: '/media/prefabs/gunungan-back.webp',
+  mandalaSurya: '/media/prefabs/mandala-surya.webp',
+  dove1: '/media/prefabs/dove-flight-1.webp',
+  dove2: '/media/prefabs/dove-flight-2.webp',
+  butterflyGold: '/media/prefabs/butterfly-gold.webp',
+  waxSeal: '/media/prefabs/wax-seal-crest.webp',
+} as const;
+
+type PrefabKey = keyof typeof PREFAB_PATHS;
+
+const prefabImgCache: Partial<Record<PrefabKey, HTMLImageElement>> = {};
+const prefabImgReady: Partial<Record<PrefabKey, boolean>> = {};
+
+function getPrefabImg(key: PrefabKey): HTMLImageElement | null {
+  if (typeof window === 'undefined') return null;
+  const existing = prefabImgCache[key];
+  if (existing) {
+    return prefabImgReady[key] && existing.naturalWidth > 0 ? existing : null;
+  }
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = () => {
+    prefabImgReady[key] = true;
+  };
+  img.onerror = () => {
+    prefabImgReady[key] = false;
+  };
+  img.src = PREFAB_PATHS[key];
+  prefabImgCache[key] = img;
+  return null;
+}
+
+export function preloadMotionPrefabs(keys?: PrefabKey[]): void {
+  const list = keys || (Object.keys(PREFAB_PATHS) as PrefabKey[]);
+  list.forEach((k) => {
+    getPrefabImg(k);
+  });
+}
+
+/** Gently glides photorealistic white doves & golden butterflies across Cover/Opening skies */
+export function drawSoaringDovesAndButterflies(
+  c: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  t: number,
+  mode: 'doves' | 'butterflies' | 'both' = 'both',
+  alpha = 0.72
+) {
+  if (alpha <= 0.01) return;
+
+  if (mode === 'doves' || mode === 'both') {
+    const dove1 = getPrefabImg('dove1');
+    const dove2 = getPrefabImg('dove2');
+    if (dove1) {
+      const cycle = (t * 0.055 + 0.18) % 1;
+      const x = -90 + cycle * (W + 180);
+      const y = H * 0.17 - Math.sin(cycle * PI) * H * 0.07 + Math.sin(t * 2.4) * 7;
+      const wingBob = 0.92 + Math.sin(t * 5.2) * 0.09;
+      const baseW = Math.min(82, Math.max(52, W * 0.075));
+      const baseH = baseW * (dove1.naturalHeight / Math.max(1, dove1.naturalWidth));
+      const edgeFade = Math.sin(cycle * PI);
+
+      c.save();
+      c.globalAlpha = alpha * edgeFade * 0.88;
+      c.translate(x, y);
+      c.rotate(-0.08 + Math.cos(t * 2.4) * 0.05);
+      c.scale(1, wingBob);
+      c.drawImage(dove1, -baseW / 2, -baseH / 2, baseW, baseH);
+      c.restore();
+    }
+    if (dove2) {
+      const cycle = (t * 0.048 + 0.64) % 1;
+      const x = W + 90 - cycle * (W + 180);
+      const y = H * 0.24 - Math.sin(cycle * PI) * H * 0.06 + Math.cos(t * 2.1) * 6;
+      const wingBob = 0.92 + Math.cos(t * 4.8) * 0.08;
+      const baseW = Math.min(72, Math.max(46, W * 0.065));
+      const baseH = baseW * (dove2.naturalHeight / Math.max(1, dove2.naturalWidth));
+      const edgeFade = Math.sin(cycle * PI);
+
+      c.save();
+      c.globalAlpha = alpha * edgeFade * 0.78;
+      c.translate(x, y);
+      c.rotate(0.06 + Math.sin(t * 2.1) * 0.04);
+      c.scale(1, wingBob);
+      c.drawImage(dove2, -baseW / 2, -baseH / 2, baseW, baseH);
+      c.restore();
+    }
+  }
+
+  if (mode === 'butterflies' || mode === 'both') {
+    const bfly = getPrefabImg('butterflyGold');
+    if (bfly) {
+      for (let i = 0; i < 2; i++) {
+        const phase = t * (0.36 + i * 0.11) + i * 2.7;
+        const bx = W * (i === 0 ? 0.16 : 0.84) + Math.sin(phase) * Math.min(75, W * 0.09);
+        const by = H * (i === 0 ? 0.34 : 0.62) + Math.cos(phase * 1.4) * 32;
+        const flapX = 0.45 + 0.55 * Math.abs(Math.sin(t * 6.5 + i * 1.9));
+        const sz = Math.min(34, Math.max(22, W * 0.035));
+        c.save();
+        c.globalAlpha = alpha * 0.85;
+        c.translate(bx, by);
+        c.rotate(Math.sin(phase) * 0.25);
+        c.scale(flapX, 1);
+        c.drawImage(bfly, -sz / 2, -sz / 2, sz, sz);
+        c.restore();
+      }
+    }
+  }
+}
+
+/* ========================================================================== */
 /* 1. WAYANG GUNUNGAN (KAYON) PROCEDURAL ENGINE                               */
 /* ========================================================================== */
 
@@ -675,7 +791,7 @@ export function drawParangBand(
   c.restore();
 }
 
-/** Draws spinning 3D Gunungan (front/back auto-flips at cos(phi) < 0) */
+/** Draws spinning 3D Gunungan (real museum-grade gilded artifact with smooth procedural fallback) */
 export function drawSpinningGunungan(
   c: CanvasRenderingContext2D,
   x: number,
@@ -685,10 +801,27 @@ export function drawSpinningGunungan(
   angle: number,
   alpha = 1
 ) {
-  const sprites = getGununganSprites();
-  if (!sprites) return;
   const cs = Math.cos(phi);
   const sx = Math.max(0.03, Math.abs(cs)) * scale;
+  const realImg = getPrefabImg(cs >= 0 ? 'gununganFront' : 'gununganBack');
+
+  if (realImg) {
+    // Match exact vertical anchor (~1120px tall, origin at bottom handle tip) so every existing layout aligns 1:1
+    const targetH = 1140;
+    const aspect = realImg.naturalWidth / Math.max(1, realImg.naturalHeight);
+    const targetW = targetH * aspect;
+    c.save();
+    c.globalAlpha = alpha;
+    c.translate(x, y);
+    if (angle) c.rotate(angle);
+    c.scale(sx, scale);
+    c.drawImage(realImg, -targetW * 0.5, -targetH * 0.96, targetW, targetH);
+    c.restore();
+    return;
+  }
+
+  const sprites = getGununganSprites();
+  if (!sprites) return;
   const sprite = cs >= 0 ? sprites.front : sprites.back;
 
   c.save();
@@ -895,6 +1028,29 @@ export function drawSuryaMandala(
   rotInner: number,
   alpha = 1
 ) {
+  const realMandala = getPrefabImg('mandalaSurya');
+  if (realMandala) {
+    const dim = 880;
+    c.save();
+    c.globalAlpha = alpha;
+    c.translate(cx, cy);
+    c.save();
+    c.rotate(rotOuter);
+    c.scale(scale, scale);
+    c.drawImage(realMandala, -dim * 0.5, -dim * 0.5, dim, dim);
+    c.restore();
+
+    // Subtle counter-rotating golden shimmer echo
+    c.save();
+    c.globalAlpha = alpha * 0.28;
+    c.rotate(rotInner);
+    c.scale(scale * 0.62, scale * 0.62);
+    c.drawImage(realMandala, -dim * 0.5, -dim * 0.5, dim, dim);
+    c.restore();
+    c.restore();
+    return;
+  }
+
   const sprites = getMandalaSprites();
   if (!sprites) return;
   c.save();
@@ -1108,32 +1264,43 @@ export function drawEnvelopeCurtainStage(
     c.arc(0, 5, sealR * 1.04, 0, TAU);
     c.fill();
 
-    // Organic melted wax rim
-    c.fillStyle = sungRad(c, -8, -8, 6, sealR, ['#D8472D', '#A3271C', '#6B130D']);
-    c.beginPath();
-    for (let i = 0; i <= 24; i++) {
-      const a = (i / 24) * TAU;
-      const rr = sealR * (0.94 + 0.08 * Math.sin(a * 5 + 0.6));
-      const x = Math.cos(a) * rr;
-      const y = Math.sin(a) * rr;
-      if (i === 0) c.moveTo(x, y);
-      else c.lineTo(x, y);
+    // Real macro-photographed embossed gold wax seal with crisp center monogram (procedural fallback)
+    const realSeal = getPrefabImg('waxSeal');
+    if (realSeal) {
+      const sealDim = sealR * 2.38;
+      c.drawImage(realSeal, -sealDim * 0.5, -sealDim * 0.5, sealDim, sealDim);
+      c.fillStyle = '#3B230B';
+      c.font = `italic 700 ${Math.round(sealR * 0.56)}px Georgia, serif`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(monogramText, 0, 2);
+    } else {
+      c.fillStyle = sungRad(c, -8, -8, 6, sealR, ['#D8472D', '#A3271C', '#6B130D']);
+      c.beginPath();
+      for (let i = 0; i <= 24; i++) {
+        const a = (i / 24) * TAU;
+        const rr = sealR * (0.94 + 0.08 * Math.sin(a * 5 + 0.6));
+        const x = Math.cos(a) * rr;
+        const y = Math.sin(a) * rr;
+        if (i === 0) c.moveTo(x, y);
+        else c.lineTo(x, y);
+      }
+      c.closePath();
+      c.fill();
+
+      // Gold inner seal ring + monogram
+      c.strokeStyle = '#F2C95A';
+      c.lineWidth = 2.4;
+      c.beginPath();
+      c.arc(0, 0, sealR * 0.72, 0, TAU);
+      c.stroke();
+
+      c.fillStyle = '#FFF1BE';
+      c.font = `italic 700 ${Math.round(sealR * 0.62)}px Georgia, serif`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(monogramText, 0, 2);
     }
-    c.closePath();
-    c.fill();
-
-    // Gold inner seal ring + monogram
-    c.strokeStyle = '#F2C95A';
-    c.lineWidth = 2.4;
-    c.beginPath();
-    c.arc(0, 0, sealR * 0.72, 0, TAU);
-    c.stroke();
-
-    c.fillStyle = '#FFF1BE';
-    c.font = `italic 700 ${Math.round(sealR * 0.62)}px Georgia, serif`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillText(monogramText, 0, 2);
     c.restore();
   }
 
