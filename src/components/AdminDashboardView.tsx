@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { Cutout25DStudioPanel } from '@/components/Cutout25DStudioPanel';
 import {
   LayoutDashboard,
   CheckSquare,
@@ -17570,6 +17571,23 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               );
                             })}
                           </div>
+
+                          {/* 2.5D Auto-Cutout & Background Trimmer Studio for Couple/Groom/Bride Standees */}
+                          <Cutout25DStudioPanel
+                            settings={{ ...state.settings, ...settingsForm }}
+                            onUpdateSettings={async (patch) => {
+                              const nextSettings: WeddingSettings = {
+                                ...state.settings,
+                                ...settingsForm,
+                                ...patch,
+                                themeLayoutArchetype: 'CINEMA_3D',
+                                updatedBy: adminUser.username,
+                              };
+                              setSettingsFormInternal(nextSettings);
+                              await commitImmediateSettings(nextSettings);
+                              showToast('✓ Cutout 2.5D berhasil diperbarui di panggung 3D!');
+                            }}
+                          />
                         </div>
                       )}
                     </div>

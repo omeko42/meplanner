@@ -2212,6 +2212,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
     Boolean(defaultOpened || autoCheckInParam)
   );
   const [isClassicOverrideFor3D, setIsClassicOverrideFor3D] = useState(false);
+  const [isCinema3DStageInView, setIsCinema3DStageInView] = useState(false);
   const [isOpeningTransition, setIsOpeningTransition] = useState(false);
   const [isCoverMediaReady, setIsCoverMediaReady] = useState(true);
   const [showCoverPreloader, setShowCoverPreloader] = useState(false);
@@ -6513,8 +6514,10 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
           }}
           onSwitchToClassicMode={() => {
             setIsClassicOverrideFor3D(true);
+            setIsCinema3DStageInView(false);
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
+          onCinema3DInViewChange={setIsCinema3DStageInView}
         />
       ) : (
         <>
@@ -10505,7 +10508,8 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
         </div>
       </footer>
 
-      {/* BOTTOM FLOATING NAVIGATION BAR (MOBILE DOCK WITH VISIBLE ICON + LABEL) */}
+      {/* BOTTOM FLOATING NAVIGATION BAR (Hidden while inside 3D Cinema stage so there is NEVER double bottom-bar clutter!) */}
+      {!(isCinema3DActive && isCinema3DStageInView) && (
       <nav className="fixed bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.25rem)] max-w-md sm:w-auto sm:max-w-none bg-[#FFFDF9]/95 backdrop-blur-2xl border border-[#E7DCC8] rounded-2xl sm:rounded-full px-1.5 sm:px-3.5 py-1.5 sm:py-2 shadow-[0_10px_32px_rgba(28,25,23,0.14)] flex items-center justify-around sm:justify-center gap-0.5 sm:gap-2">
         {[
           {
@@ -10576,6 +10580,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
           );
         })}
       </nav>
+      )}
 
       {/* MODAL: E-TICKET & QR CODE CHECK-IN KEHADIRAN (AUTO CHECK-IN ON SCAN) */}
       {showCheckInQrModal && typeof document !== 'undefined' && createPortal(

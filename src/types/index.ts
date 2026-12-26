@@ -573,6 +573,10 @@ export interface WeddingSettings {
     | 'PENDOPO_NUSANTARA'
     | 'GLASS_ATRIUM'
     | 'STARLIGHT_PAVILION';
+  /** Optional alpha-trimmed 2.5D transparent PNG/WebP cutouts standing inside the 3D WebGL world */
+  coupleCutoutUrl?: string;
+  groomCutoutUrl?: string;
+  brideCutoutUrl?: string;
   motionStylePreset?:
     | 'AUTO'
     | 'ROYAL_GUNUNGAN'

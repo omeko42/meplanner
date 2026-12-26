@@ -1,18 +1,18 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   ChevronDown,
   Clock,
-  Compass,
+  ExternalLink,
   Heart,
+  Layers,
   MapPin,
+  MoveHorizontal,
   Pause,
   Play,
   Sparkles,
-  ExternalLink,
-  Layers,
 } from 'lucide-react';
 import type {
   GalleryPhotoItem,
@@ -24,6 +24,7 @@ import {
   type Cinema3DWorldConfig,
   resolveCinema3DWorld,
 } from '@/lib/cinema3dWorlds';
+import { Cinema3DWebGLStage } from '@/components/Cinema3DWebGLStage';
 
 export interface Cinema3DEventItem {
   id: string;
@@ -75,14 +76,16 @@ export interface Invitation3DFlythroughProps {
   googleCalendarUrl?: string;
   onJumpToInteractive: () => void;
   onSwitchToClassicMode: () => void;
+  /** Notifies parent when 3D sticky viewport is active so classic bottom dock stays hidden */
+  onCinema3DInViewChange?: (inView: boolean) => void;
 }
 
 const CHAPTERS = [
-  { id: 'gate', labelId: 'Gerbang', labelEn: 'Portal', targetP: 0.04 },
-  { id: 'couple', labelId: 'Mempelai', labelEn: 'Couple', targetP: 0.30 },
-  { id: 'events', labelId: 'Acara', labelEn: 'Schedule', targetP: 0.53 },
-  { id: 'story', labelId: 'Kisah 3D', labelEn: '3D Story', targetP: 0.74 },
-  { id: 'finale', labelId: 'Penutup', labelEn: 'Finale', targetP: 0.91 },
+  { id: 'gate', labelId: 'Gerbang', labelEn: 'Gate', targetP: 0.02 },
+  { id: 'couple', labelId: 'Mempelai', labelEn: 'Couple', targetP: 0.28 },
+  { id: 'events', labelId: 'Acara', labelEn: 'Events', targetP: 0.70 },
+  { id: 'story', labelId: 'Galeri 3D', labelEn: '3D Gallery', targetP: 0.85 },
+  { id: 'finale', labelId: 'Penutup', labelEn: 'Finale', targetP: 0.97 },
 ] as const;
 
 function clamp01(v: number): number {
@@ -156,11 +159,11 @@ export const Invitation3DFlythrough: React.FC<Invitation3DFlythroughProps> = ({
   showSecondProfile,
   quoteVerse,
   quoteSource,
-  openingText,
   closingText,
   googleCalendarUrl,
   onJumpToInteractive,
   onSwitchToClassicMode,
+  onCinema3DInViewChange,
 }) => {
   const world = useMemo(
     () => explicitWorld || resolveCinema3DWorld(settings),
@@ -168,71 +171,86 @@ export const Invitation3DFlythrough: React.FC<Invitation3DFlythroughProps> = ({
   );
 
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const stageTiltRef = useRef<HTMLDivElement | null>(null);
-  const particleCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const scrollParentRef = useRef<HTMLElement | null>(null);
 
-  // Depth background plane refs (updated at 60 FPS with ZERO React re-renders)
-  const horizonLayerRef = useRef<HTMLDivElement | null>(null);
-  const courtyardLayerRef = useRef<HTMLDivElement | null>(null);
-  const gardenLayerRef = useRef<HTMLDivElement | null>(null);
-  const gateLayerRef = useRef<HTMLDivElement | null>(null);
-  const mistLayerRef = useRef<HTMLDivElement | null>(null);
+  // Shared 60-FPS refs passed directly into Three.js WebGL loop (ZERO React re-renders)
+  const progressRef = useRef(0);
+  const orbitRef = useRef({ x: 0, y: 0 });
+  const dragStartRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
 
-  // Chapter card refs
+  // Floating minimal typography refs
   const chGateRef = useRef<HTMLDivElement | null>(null);
-  const chCoupleIntroRef = useRef<HTMLDivElement | null>(null);
+  const chCoupleRef = useRef<HTMLDivElement | null>(null);
   const chGroomRef = useRef<HTMLDivElement | null>(null);
   const chBrideRef = useRef<HTMLDivElement | null>(null);
   const chEventsRef = useRef<HTMLDivElement | null>(null);
-  const chStoryRef = useRef<HTMLDivElement | null>(null);
-  const storyCardRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const chGalleryRef = useRef<HTMLDivElement | null>(null);
   const chFinaleRef = useRef<HTMLDivElement | null>(null);
   const progressFillRef = useRef<HTMLDivElement | null>(null);
 
-  const [isAutoPlaying, setIsAutoPlaying] = useState(true);
+  // Natural manual scroll by default (NO jarring auto-scroll hijack on open!)
+  const [isAutoPlaying, setIsAutoPlaying] = useState(false);
   const [activeChapterIdx, setActiveChapterIdx] = useState(0);
-  const [platesReady, setPlatesReady] = useState(false);
+  const [activeStoryIdx, setActiveStoryIdx] = useState(0);
+  const [sceneReady, setSceneReady] = useState(false);
   const [stageHeightPx, setStageHeightPx] = useState<number | null>(null);
 
-  const scrollParentRef = useRef<HTMLElement | null>(null);
-  const isAutoPlayingRef = useRef(true);
+  const isAutoPlayingRef = useRef(false);
   isAutoPlayingRef.current = isAutoPlaying;
-
-  const smoothProgressRef = useRef(0);
-  const pointerTiltRef = useRef({ tx: 0, ty: 0, cx: 0, cy: 0 });
   const activeChapterRef = useRef(0);
-  const userPausedByInteractionRef = useRef(false);
+  const activeStoryIdxRef = useRef(0);
+  const inViewRef = useRef(true);
 
   const monogram = useMemo(
     () => extractMonogram(displayTitleShort),
     [displayTitleShort]
   );
 
-  // Combine loveStory + galleryPhotos into 3 rich 3D floating memory cards
-  const storyCards = useMemo(() => {
-    const fallbackPhotos = galleryPhotos
-      .map((g) => g.imageUrl)
-      .filter(Boolean);
-    if (heroPhotoUrl && !fallbackPhotos.includes(heroPhotoUrl)) {
-      fallbackPhotos.unshift(heroPhotoUrl);
+  // Resolve 2.5D Alpha-Trimmed Standees (custom admin cutout > world neural cutout > framed photo)
+  const coupleCutoutUrl = useMemo(() => {
+    const custom = (settings.coupleCutoutUrl || '').trim();
+    return custom || world.plates.coupleCutout;
+  }, [settings.coupleCutoutUrl, world.plates.coupleCutout]);
+
+  const { groomStandeeUrl, groomIsCutout } = useMemo(() => {
+    const customCutout = (settings.groomCutoutUrl || '').trim();
+    if (customCutout) return { groomStandeeUrl: customCutout, groomIsCutout: true };
+    const raw = (groomPhotoUrl || '').trim();
+    if (!raw || raw.includes('/media/showcase/art-portrait-')) {
+      return { groomStandeeUrl: world.plates.groomCutout, groomIsCutout: true };
     }
+    return { groomStandeeUrl: raw, groomIsCutout: false };
+  }, [settings.groomCutoutUrl, groomPhotoUrl, world.plates.groomCutout]);
+
+  const { brideStandeeUrl, brideIsCutout } = useMemo(() => {
+    const customCutout = (settings.brideCutoutUrl || '').trim();
+    if (customCutout) return { brideStandeeUrl: customCutout, brideIsCutout: true };
+    const raw = (bridePhotoUrl || '').trim();
+    if (!raw || raw.includes('/media/showcase/art-portrait-')) {
+      return { brideStandeeUrl: world.plates.brideCutout, brideIsCutout: true };
+    }
+    return { brideStandeeUrl: raw, brideIsCutout: false };
+  }, [settings.brideCutoutUrl, bridePhotoUrl, world.plates.brideCutout]);
+
+  // Real photos mounted on the physical 3D gold gallery frames in WebGL
+  const galleryItems = useMemo(() => {
+    const photos = galleryPhotos.map((g) => g.imageUrl).filter(Boolean);
+    if (heroPhotoUrl && !photos.includes(heroPhotoUrl)) photos.unshift(heroPhotoUrl);
 
     if (loveStory.length > 0) {
       return loveStory.slice(0, 3).map((item, idx) => ({
-        id: item.id || `story-${idx}`,
-        dateLabel: item.dateLabel || `Bab ${idx + 1}`,
+        dateLabel: item.dateLabel || `Bab 0${idx + 1}`,
         title: item.title,
         subtitle: item.location || '',
         description: item.description,
         imageUrl:
-          fallbackPhotos[idx % Math.max(1, fallbackPhotos.length)] ||
-          heroPhotoUrl ||
-          world.plates.courtyard,
+          photos[idx % Math.max(1, photos.length)] ||
+          world.plates.coverCard,
       }));
     }
 
-    return fallbackPhotos.slice(0, 3).map((url, idx) => ({
-      id: `gal-${idx}`,
+    const baseList = photos.length > 0 ? photos : [world.plates.coverCard, world.plates.courtyard, world.plates.garden];
+    return baseList.slice(0, 3).map((url, idx) => ({
       dateLabel: galleryPhotos[idx]?.category || `Momen 0${idx + 1}`,
       title:
         galleryPhotos[idx]?.title ||
@@ -241,53 +259,63 @@ export const Invitation3DFlythrough: React.FC<Invitation3DFlythroughProps> = ({
       description:
         galleryPhotos[idx]?.caption ||
         (lang === 'ID'
-          ? 'Setiap langkah kecil membawa kami semakin dekat pada hari bahagia ini.'
-          : 'Every gentle step brought us closer to this unforgettable celebration.'),
+          ? 'Setiap langkah kecil mengantar kami menuju hari bahagia ini.'
+          : 'Every gentle step brought us closer to this celebration.'),
       imageUrl: url,
     }));
-  }, [loveStory, galleryPhotos, heroPhotoUrl, world.plates.courtyard, lang]);
+  }, [loveStory, galleryPhotos, heroPhotoUrl, world.plates, lang]);
 
-  // Preload the 4 lean WebP plates for the active 3D world
+  const galleryPhotoUrls = useMemo(
+    () => galleryItems.map((g) => g.imageUrl),
+    [galleryItems]
+  );
+
+  const handleStageReady = useCallback(() => {
+    setSceneReady(true);
+  }, []);
+
+  // Detect bounded demo modal scroll container vs full standalone window
   useEffect(() => {
-    let cancelled = false;
-    setPlatesReady(false);
-    const urls = [
-      world.plates.gateAlpha,
-      world.plates.courtyard,
-      world.plates.garden,
-      world.plates.horizon,
-    ];
-    let loaded = 0;
-    const safety = window.setTimeout(() => {
-      if (!cancelled) setPlatesReady(true);
-    }, 1200);
-    urls.forEach((src) => {
-      const img = new Image();
-      img.onload = img.onerror = () => {
-        loaded += 1;
-        if (loaded >= 2 && !cancelled) {
-          setPlatesReady(true);
-        }
-      };
-      img.src = src;
-    });
-    return () => {
-      cancelled = true;
-      window.clearTimeout(safety);
+    const syncContainer = () => {
+      const sp = findScrollContainer(trackRef.current);
+      scrollParentRef.current = sp;
+      if (sp && sp.clientHeight > 140) {
+        setStageHeightPx(sp.clientHeight);
+      } else {
+        setStageHeightPx(null);
+      }
     };
-  }, [world]);
+    syncContainer();
 
-  // Subtle pointer tilt on desktop
+    const pauseOnManualWheel = () => {
+      if (isAutoPlayingRef.current) {
+        setIsAutoPlaying(false);
+      }
+    };
+    const target: EventTarget = scrollParentRef.current || window;
+    target.addEventListener('wheel', pauseOnManualWheel, { passive: true });
+    window.addEventListener('resize', syncContainer);
+    return () => {
+      target.removeEventListener('wheel', pauseOnManualWheel);
+      window.removeEventListener('resize', syncContainer);
+      onCinema3DInViewChange?.(false);
+    };
+  }, [onCinema3DInViewChange]);
+
+  // Interactive mouse tilt on desktop
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
+      if (dragStartRef.current) return;
       const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
       const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
-      pointerTiltRef.current.tx = nx * 4.2;
-      pointerTiltRef.current.ty = -ny * 3.2;
+      orbitRef.current.x = nx * 0.48;
+      orbitRef.current.y = -ny * 0.32;
     };
     const onLeave = () => {
-      pointerTiltRef.current.tx = 0;
-      pointerTiltRef.current.ty = 0;
+      if (!dragStartRef.current) {
+        orbitRef.current.x = 0;
+        orbitRef.current.y = 0;
+      }
     };
     window.addEventListener('mousemove', onMove, { passive: true });
     window.addEventListener('mouseleave', onLeave);
@@ -297,97 +325,50 @@ export const Invitation3DFlythrough: React.FC<Invitation3DFlythroughProps> = ({
     };
   }, []);
 
-  // Pause auto-tour gracefully if guest grabs screen/wheel to scroll manually
-  useEffect(() => {
-    const scroller = findScrollContainer(trackRef.current);
-    scrollParentRef.current = scroller;
-    const syncStageHeight = () => {
-      const sp = findScrollContainer(trackRef.current);
-      scrollParentRef.current = sp;
-      if (sp && sp.clientHeight > 120) {
-        setStageHeightPx(sp.clientHeight);
-      } else {
-        setStageHeightPx(null);
-      }
+  // Horizontal touch drag to interactively orbit the 3D camera on mobile!
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (isAutoPlayingRef.current) setIsAutoPlaying(false);
+    const t = e.touches[0];
+    if (!t) return;
+    dragStartRef.current = {
+      x: t.clientX,
+      y: t.clientY,
+      ox: orbitRef.current.x,
+      oy: orbitRef.current.y,
     };
-    syncStageHeight();
+  };
 
-    const pauseOnManualInput = () => {
-      if (isAutoPlayingRef.current) {
-        userPausedByInteractionRef.current = true;
-        setIsAutoPlaying(false);
-      }
-    };
-    const target: EventTarget = scroller || window;
-    target.addEventListener('wheel', pauseOnManualInput, { passive: true });
-    target.addEventListener('touchstart', pauseOnManualInput, { passive: true });
-    window.addEventListener('resize', syncStageHeight);
-    return () => {
-      target.removeEventListener('wheel', pauseOnManualInput);
-      target.removeEventListener('touchstart', pauseOnManualInput);
-      window.removeEventListener('resize', syncStageHeight);
-    };
-  }, []);
+  const handleTouchMove = (e: React.TouchEvent) => {
+    const start = dragStartRef.current;
+    const t = e.touches[0];
+    if (!start || !t) return;
+    const dx = (t.clientX - start.x) / Math.max(180, window.innerWidth * 0.45);
+    orbitRef.current.x = Math.max(-1, Math.min(1, start.ox + dx));
+  };
 
-  // Respect prefers-reduced-motion
-  useEffect(() => {
-    if (
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    ) {
-      setIsAutoPlaying(false);
-    }
-  }, []);
+  const handleTouchEnd = () => {
+    dragStartRef.current = null;
+    orbitRef.current.x = 0;
+    orbitRef.current.y = 0;
+  };
 
-  // Main 60 FPS GPU 3D Flythrough Camera & Particle Loop
+  // Main 60-FPS Scroll-to-Spline Progress & Floating Typography Synchronization Loop
   useEffect(() => {
     let rafId = 0;
     let lastTime = performance.now();
-    let lastParticleDraw = 0;
 
-    // Seed lightweight 3D atmospheric particles
-    const particleCount =
-      typeof window !== 'undefined' && window.innerWidth < 640 ? 22 : 36;
-    const particles = Array.from({ length: particleCount }, (_, i) => {
-      const s = (i + 1) * 1.6180339;
-      return {
-        x: ((s * 97.3) % 1) * 100,
-        y: ((s * 53.7) % 1) * 100,
-        size: 2.2 + ((s * 17.1) % 1) * 4.6,
-        speedY: 4 + ((s * 29.3) % 1) * 9,
-        swayAmp: 6 + ((s * 13.7) % 1) * 14,
-        phase: (s * 41.2) % (Math.PI * 2),
-        colorIdx: i % world.particleColors.length,
-        alpha: 0.3 + ((s * 19.9) % 1) * 0.55,
-      };
-    });
-
-    const resizeCanvas = () => {
-      const c = particleCanvasRef.current;
-      if (!c) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      const w = c.clientWidth || window.innerWidth;
-      const h = c.clientHeight || window.innerHeight;
-      c.width = Math.round(w * dpr);
-      c.height = Math.round(h * dpr);
-      const ctx = c.getContext('2d');
-      if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    resizeCanvas();
-    window.addEventListener('resize', resizeCanvas);
-
-    const setLayer = (
+    const setOverlay = (
       el: HTMLDivElement | null,
       opacity: number,
-      transform: string,
-      pointerEvents = false
+      translateY = 0,
+      interactive = false
     ) => {
       if (!el) return;
-      const vis = opacity > 0.01;
-      el.style.opacity = vis ? opacity.toFixed(3) : '0';
-      el.style.transform = transform;
-      el.style.visibility = vis ? 'visible' : 'hidden';
-      el.style.pointerEvents = pointerEvents && opacity > 0.45 ? 'auto' : 'none';
+      const visible = opacity > 0.015;
+      el.style.opacity = visible ? opacity.toFixed(3) : '0';
+      el.style.transform = `translate3d(0, ${translateY.toFixed(1)}px, 0)`;
+      el.style.visibility = visible ? 'visible' : 'hidden';
+      el.style.pointerEvents = interactive && opacity > 0.45 ? 'auto' : 'none';
     };
 
     const tick = (now: number) => {
@@ -408,297 +389,98 @@ export const Invitation3DFlythrough: React.FC<Invitation3DFlythroughProps> = ({
       const viewportH = sp ? sp.clientHeight : window.innerHeight;
       const viewportTop = sp ? sp.getBoundingClientRect().top : 0;
       const relTop = trackRect.top - viewportTop;
+      const relBottom = trackRect.bottom - viewportTop;
       const scrollable = Math.max(1, track.offsetHeight - viewportH);
 
-      // Auto-Play Cinema Tour: smoothly scrolls down the 3D flythrough track (~36s full movie)
+      // Hide classic white bottom dock while the 3D stage fills the viewport (eliminates double-bar clutter!)
+      const is3DVisible = relBottom > viewportH * 0.35;
+      if (is3DVisible !== inViewRef.current) {
+        inViewRef.current = is3DVisible;
+        onCinema3DInViewChange?.(is3DVisible);
+      }
+
+      // Smooth hands-free 3D Auto-Tour only when user taps "Tur 3D"
       if (isAutoPlayingRef.current) {
-        const currentScrollOffset = -relTop;
-        if (currentScrollOffset >= -24 && currentScrollOffset < scrollable - 4) {
-          const pxPerSec = scrollable / 36;
+        const curScroll = -relTop;
+        if (curScroll >= -24 && curScroll < scrollable - 4) {
+          const pxPerSec = scrollable / 30;
           if (sp) {
             sp.scrollTop += pxPerSec * dt;
           } else {
             window.scrollBy({ top: pxPerSec * dt, behavior: 'auto' });
           }
-        } else if (currentScrollOffset >= scrollable - 4) {
+        } else if (curScroll >= scrollable - 4) {
           setIsAutoPlaying(false);
         }
       }
 
       const rawP = clamp01(-relTop / scrollable);
-      // Silky damped camera interpolation
-      const prevP = smoothProgressRef.current;
-      const p = prevP + (rawP - prevP) * Math.min(1, dt * 8.5);
-      smoothProgressRef.current = Math.abs(rawP - p) < 0.0002 ? rawP : p;
-
-      // Update active chapter indicator only when index actually changes
-      const nextChIdx =
-        p < 0.19 ? 0 : p < 0.43 ? 1 : p < 0.63 ? 2 : p < 0.83 ? 3 : 4;
-      if (nextChIdx !== activeChapterRef.current) {
-        activeChapterRef.current = nextChIdx;
-        setActiveChapterIdx(nextChIdx);
-      }
+      const prevP = progressRef.current;
+      const p = prevP + (rawP - prevP) * Math.min(1, dt * 9.5);
+      progressRef.current = Math.abs(rawP - p) < 0.0002 ? rawP : p;
 
       if (progressFillRef.current) {
         progressFillRef.current.style.transform = `scaleX(${p.toFixed(4)})`;
       }
 
-      // Smooth pointer / gentle autonomous breathing tilt
-      const pt = pointerTiltRef.current;
-      const breathX = Math.sin(now * 0.00055) * 1.1;
-      const breathY = Math.cos(now * 0.00042) * 0.8;
-      pt.cx += (pt.tx + breathX - pt.cx) * Math.min(1, dt * 4.5);
-      pt.cy += (pt.ty + breathY - pt.cy) * Math.min(1, dt * 4.5);
-      if (stageTiltRef.current) {
-        stageTiltRef.current.style.transform = `rotateX(${pt.cy.toFixed(2)}deg) rotateY(${pt.cx.toFixed(2)}deg)`;
+      const nextChIdx =
+        p < 0.16 ? 0 : p < 0.62 ? 1 : p < 0.77 ? 2 : p < 0.92 ? 3 : 4;
+      if (nextChIdx !== activeChapterRef.current) {
+        activeChapterRef.current = nextChIdx;
+        setActiveChapterIdx(nextChIdx);
       }
 
       // =====================================================================
-      // 1. MULTI-PLANE 3D ARCHITECTURAL DEPTH CAMERA
-      // =====================================================================
-      // Horizon (deepest vista — slow majestic parallax)
-      const horizonScale = 1.05 + p * 0.22;
-      const horizonY = (0.5 - p) * 28;
-      if (horizonLayerRef.current) {
-        horizonLayerRef.current.style.transform = `translate3d(${(-pt.cx * 1.4).toFixed(1)}px, ${(horizonY + pt.cy * 1.2).toFixed(1)}px, 0) scale(${horizonScale.toFixed(4)})`;
-      }
-
-      // Courtyard Sanctuary (visible right THROUGH the transparent gate portal from p=0!)
-      const courtOpacity = windowAlpha(p, -0.05, 0.02, 0.44, 0.56);
-      const courtScale = 0.96 + smoothstep(0, 0.46, p) * 0.34;
-      const courtPanX =
-        smoothstep(0.25, 0.33, p) * 24 - smoothstep(0.34, 0.42, p) * 48;
-      setLayer(
-        courtyardLayerRef.current,
-        courtOpacity,
-        `translate3d(${(courtPanX - pt.cx * 2.8).toFixed(1)}px, ${(pt.cy * 2.2).toFixed(1)}px, 0) scale(${courtScale.toFixed(4)})`
-      );
-
-      // Scenic Garden Pavilion (glides in smoothly for Schedule & 3D Story Corridor)
-      const gardenOpacity = windowAlpha(p, 0.41, 0.52, 0.80, 0.90);
-      const gardenScale = 1.0 + smoothstep(0.42, 0.88, p) * 0.28;
-      const gardenPanX = (0.64 - p) * 52;
-      setLayer(
-        gardenLayerRef.current,
-        gardenOpacity,
-        `translate3d(${(gardenPanX - pt.cx * 3.4).toFixed(1)}px, ${(pt.cy * 2.4).toFixed(1)}px, 0) scale(${gardenScale.toFixed(4)})`
-      );
-
-      // FOREGROUND ALPHA ARCHWAY PORTAL:
-      // Flies dramatically past the camera as guest enters (0.00 -> 0.23),
-      // and glides back gently during Finale zoom-out (0.86 -> 1.00)!
-      const enterFly = smoothstep(0.0, 0.22, p);
-      const finaleReturn = smoothstep(0.86, 0.99, p);
-      let gateOpacity = 0;
-      let gateScale = 1;
-      if (p < 0.35) {
-        gateOpacity = 1 - smoothstep(0.14, 0.23, p);
-        gateScale = 1.02 + Math.pow(enterFly, 1.55) * 3.4;
-      } else if (p > 0.82) {
-        gateOpacity = finaleReturn * 0.92;
-        gateScale = 2.8 - finaleReturn * 1.78;
-      }
-      setLayer(
-        gateLayerRef.current,
-        gateOpacity,
-        `translate3d(${(-pt.cx * 5.2).toFixed(1)}px, ${(pt.cy * 3.8).toFixed(1)}px, 0) scale(${gateScale.toFixed(4)})`
-      );
-
-      // Atmospheric depth mist swell right as camera passes through portal & transitions
-      const mistWave1 = Math.sin(clamp01((p - 0.10) / 0.16) * Math.PI) * 0.42;
-      const mistWave2 = Math.sin(clamp01((p - 0.42) / 0.14) * Math.PI) * 0.34;
-      const mistWave3 = Math.sin(clamp01((p - 0.80) / 0.14) * Math.PI) * 0.34;
-      if (mistLayerRef.current) {
-        mistLayerRef.current.style.opacity = Math.max(
-          0.08,
-          mistWave1,
-          mistWave2,
-          mistWave3
-        ).toFixed(3);
-      }
-
-      // =====================================================================
-      // 2. SIX SYNCHRONIZED 3D CONTENT CHAPTERS
+      // AIRY FLOATING EDITORIAL TYPOGRAPHY (NEVER BLOCKING THE 3D WORLD!)
       // =====================================================================
 
-      // Chapter 1: Portal Opening Title + Personalized Guest Card (0.00 -> 0.19)
-      const ch1A = 1 - smoothstep(0.11, 0.19, p);
-      const ch1Scale = 1 + smoothstep(0.0, 0.19, p) * 0.42;
-      const ch1Y = -smoothstep(0.0, 0.19, p) * 28;
-      setLayer(
-        chGateRef.current,
-        ch1A,
-        `translate3d(0, ${ch1Y.toFixed(1)}px, 0) scale(${ch1Scale.toFixed(4)})`,
-        true
-      );
+      // 1. Entrance Gate Opening Title (0.00 -> 0.14)
+      const aGate = 1 - smoothstep(0.08, 0.15, p);
+      setOverlay(chGateRef.current, aGate, -smoothstep(0, 0.15, p) * 18, false);
 
-      // Chapter 2A: Couple Sanctuary Centerpiece + Quote (0.16 -> 0.29)
-      const ch2aA = windowAlpha(p, 0.16, 0.21, 0.25, 0.30);
-      const ch2aScale = 0.86 + smoothstep(0.16, 0.29, p) * 0.22;
-      setLayer(
-        chCoupleIntroRef.current,
-        ch2aA,
-        `translate3d(0, ${((0.23 - p) * 140).toFixed(1)}px, 0) scale(${ch2aScale.toFixed(4)})`
-      );
+      // 2A. 2.5D Couple Standee Orbital Showcase (0.18 -> 0.39) — text tucked low!
+      const aCouple = windowAlpha(p, 0.18, 0.23, 0.35, 0.40);
+      setOverlay(chCoupleRef.current, aCouple, (1 - aCouple) * 12, false);
 
-      if (showSecondProfile) {
-        // Chapter 2B: Groom Bio Spotlight (pan from left -> center -> out left)
-        const ch2bA = windowAlpha(p, 0.27, 0.31, 0.35, 0.38);
-        const ch2bX = (0.33 - p) * 260;
-        setLayer(
-          chGroomRef.current,
-          ch2bA,
-          `translate3d(${ch2bX.toFixed(1)}px, 0, 0) scale(${(0.92 + ch2bA * 0.08).toFixed(4)})`
+      // 2B. Groom 2.5D Spotlight (0.41 -> 0.51)
+      const aGroom = showSecondProfile
+        ? windowAlpha(p, 0.41, 0.45, 0.49, 0.52)
+        : windowAlpha(p, 0.41, 0.46, 0.56, 0.61);
+      setOverlay(chGroomRef.current, aGroom, (1 - aGroom) * 12, false);
+
+      // 2C. Bride 2.5D Spotlight (0.52 -> 0.62)
+      const aBride = showSecondProfile
+        ? windowAlpha(p, 0.52, 0.56, 0.60, 0.63)
+        : 0;
+      setOverlay(chBrideRef.current, aBride, (1 - aBride) * 12, false);
+
+      // 3. Water Pavilion Schedule & Compact Countdown (0.64 -> 0.77)
+      const aEvents = windowAlpha(p, 0.64, 0.68, 0.74, 0.78);
+      setOverlay(chEventsRef.current, aEvents, (1 - aEvents) * 14, true);
+
+      // 4. 3D Floating Gold Gallery Caption Ribbon (0.79 -> 0.91)
+      const aGallery = windowAlpha(p, 0.79, 0.82, 0.89, 0.92);
+      setOverlay(chGalleryRef.current, aGallery, (1 - aGallery) * 10, false);
+      if (aGallery > 0.05) {
+        const localIdx = Math.min(
+          Math.max(0, galleryItems.length - 1),
+          Math.floor(clamp01((p - 0.79) / 0.12) * galleryItems.length)
         );
-
-        // Chapter 2C: Bride Bio Spotlight (pan from right -> center -> out right)
-        const ch2cA = windowAlpha(p, 0.35, 0.39, 0.42, 0.45);
-        const ch2cX = (p - 0.405) * -260;
-        setLayer(
-          chBrideRef.current,
-          ch2cA,
-          `translate3d(${ch2cX.toFixed(1)}px, 0, 0) scale(${(0.92 + ch2cA * 0.08).toFixed(4)})`
-        );
-      } else {
-        // Single Host Spotlight (Birthday / Graduation / Gala / Meeting)
-        const ch2bA = windowAlpha(p, 0.27, 0.32, 0.40, 0.45);
-        setLayer(
-          chGroomRef.current,
-          ch2bA,
-          `translate3d(0, ${((0.36 - p) * 90).toFixed(1)}px, 0) scale(${(0.92 + ch2bA * 0.08).toFixed(4)})`
-        );
-        setLayer(chBrideRef.current, 0, 'translate3d(0,0,0)');
-      }
-
-      // Chapter 3: Pavilion Schedule & Live Countdown (0.43 -> 0.64)
-      const ch3A = windowAlpha(p, 0.43, 0.49, 0.59, 0.64);
-      const ch3Scale = 0.88 + smoothstep(0.43, 0.52, p) * 0.12 + smoothstep(0.59, 0.64, p) * 0.14;
-      setLayer(
-        chEventsRef.current,
-        ch3A,
-        `translate3d(0, ${((0.535 - p) * 85).toFixed(1)}px, 0) scale(${ch3Scale.toFixed(4)})`,
-        true
-      );
-
-      // Chapter 4: 3D Floating Memory & Gallery Corridor (0.62 -> 0.84)
-      const ch4A = windowAlpha(p, 0.62, 0.66, 0.80, 0.85);
-      setLayer(chStoryRef.current, ch4A, 'translate3d(0, 0, 0)');
-      if (ch4A > 0.01) {
-        const storyLocal = clamp01((p - 0.64) / 0.18);
-        const totalCards = Math.max(1, storyCards.length);
-        const activeFloat = storyLocal * Math.max(0.001, totalCards - 1);
-        storyCardRefs.current.forEach((cardEl, idx) => {
-          if (!cardEl) return;
-          const rel = idx - activeFloat;
-          const dist = Math.abs(rel);
-          const cardOp = clamp01(1 - dist * 0.72);
-          const tx = rel * 235;
-          const ty = Math.abs(rel) * 20;
-          const tz = -dist * 140;
-          const ry = -rel * 16;
-          const rz = rel * 2.5;
-          const sc = Math.max(0.76, 1 - dist * 0.14);
-          cardEl.style.opacity = cardOp.toFixed(3);
-          cardEl.style.zIndex = String(20 - Math.round(dist * 10));
-          cardEl.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, ${tz.toFixed(1)}px) rotateY(${ry.toFixed(1)}deg) rotateZ(${rz.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
-        });
-      }
-
-      // Chapter 5: Grand Closing Monogram + CTA to RSVP/Gift (0.83 -> 1.00)
-      const ch5A = smoothstep(0.83, 0.89, p);
-      const ch5Scale = 0.86 + smoothstep(0.83, 0.94, p) * 0.14;
-      setLayer(
-        chFinaleRef.current,
-        ch5A,
-        `translate3d(0, ${((1 - ch5A) * 28).toFixed(1)}px, 0) scale(${ch5Scale.toFixed(4)})`,
-        true
-      );
-
-      // =====================================================================
-      // 3. LIGHTWEIGHT 30-FPS ATMOSPHERIC PARTICLES (Petals / Blencong / Lanterns)
-      // =====================================================================
-      if (now - lastParticleDraw >= 32) {
-        lastParticleDraw = now;
-        const c = particleCanvasRef.current;
-        const ctx = c?.getContext('2d');
-        if (c && ctx) {
-          const w = c.clientWidth || window.innerWidth;
-          const h = c.clientHeight || window.innerHeight;
-          ctx.clearRect(0, 0, w, h);
-          const tSec = now * 0.001;
-
-          // Subtle diagonal architectural sunbeams for Pendopo & Atrium
-          if (world.particleKind !== 'twilight_lantern') {
-            ctx.save();
-            const beamX = w * (0.28 + Math.sin(tSec * 0.25) * 0.06);
-            const g = ctx.createLinearGradient(beamX, 0, beamX + w * 0.35, h * 0.85);
-            g.addColorStop(0, `rgba(${world.mistRgb}, 0.14)`);
-            g.addColorStop(0.5, `rgba(${world.mistRgb}, 0.05)`);
-            g.addColorStop(1, `rgba(${world.mistRgb}, 0)`);
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.moveTo(beamX - w * 0.12, 0);
-            ctx.lineTo(beamX + w * 0.16, 0);
-            ctx.lineTo(beamX + w * 0.48, h);
-            ctx.lineTo(beamX + w * 0.05, h);
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
-          }
-
-          particles.forEach((ptItem) => {
-            const color = world.particleColors[ptItem.colorIdx];
-            const isLantern = world.particleKind === 'twilight_lantern';
-            const rawY = isLantern
-              ? ((ptItem.y - tSec * ptItem.speedY) % 108 + 108) % 108 - 4
-              : ((ptItem.y + tSec * ptItem.speedY) % 108 + 108) % 108 - 4;
-            const px =
-              (ptItem.x / 100) * w +
-              Math.sin(tSec * 0.9 + ptItem.phase) * ptItem.swayAmp;
-            const py = (rawY / 100) * h;
-
-            ctx.save();
-            ctx.translate(px, py);
-            if (isLantern) {
-              const twinkle = 0.55 + 0.45 * Math.sin(tSec * 2.2 + ptItem.phase);
-              ctx.globalAlpha = ptItem.alpha * twinkle;
-              const rad = ctx.createRadialGradient(0, 0, 0, 0, 0, ptItem.size * 2.8);
-              rad.addColorStop(0, color);
-              rad.addColorStop(0.45, color + '88');
-              rad.addColorStop(1, 'rgba(255,235,170,0)');
-              ctx.fillStyle = rad;
-              ctx.beginPath();
-              ctx.arc(0, 0, ptItem.size * 2.8, 0, Math.PI * 2);
-              ctx.fill();
-            } else {
-              // Delicate floating jasmine / orchid petal + golden dust
-              ctx.globalAlpha = ptItem.alpha * 0.72;
-              ctx.rotate(tSec * 0.7 + ptItem.phase);
-              ctx.fillStyle = color;
-              ctx.beginPath();
-              ctx.ellipse(
-                0,
-                0,
-                ptItem.size * 1.15,
-                ptItem.size * 0.52,
-                0,
-                0,
-                Math.PI * 2
-              );
-              ctx.fill();
-            }
-            ctx.restore();
-          });
+        if (localIdx !== activeStoryIdxRef.current) {
+          activeStoryIdxRef.current = localIdx;
+          setActiveStoryIdx(localIdx);
         }
       }
+
+      // 5. Sanctuary Horizon Finale (0.92 -> 1.00)
+      const aFinale = smoothstep(0.92, 0.96, p);
+      setOverlay(chFinaleRef.current, aFinale, (1 - aFinale) * 16, true);
     };
 
+    onCinema3DInViewChange?.(true);
     rafId = window.requestAnimationFrame(tick);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', resizeCanvas);
-    };
-  }, [world, showSecondProfile, storyCards.length]);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [showSecondProfile, galleryItems.length, onCinema3DInViewChange]);
 
   const scrollToChapter = (targetP: number) => {
     const track = trackRef.current;
@@ -706,24 +488,17 @@ export const Invitation3DFlythrough: React.FC<Invitation3DFlythroughProps> = ({
     setIsAutoPlaying(false);
     const sp = scrollParentRef.current || findScrollContainer(track);
     if (sp) {
-      const viewportH = sp.clientHeight;
       const trackTop =
         track.getBoundingClientRect().top -
         sp.getBoundingClientRect().top +
         sp.scrollTop;
-      const scrollable = Math.max(1, track.offsetHeight - viewportH);
-      sp.scrollTo({
-        top: trackTop + scrollable * targetP,
-        behavior: 'smooth',
-      });
+      const scrollable = Math.max(1, track.offsetHeight - sp.clientHeight);
+      sp.scrollTo({ top: trackTop + scrollable * targetP, behavior: 'smooth' });
       return;
     }
     const trackTop = track.getBoundingClientRect().top + window.scrollY;
     const scrollable = Math.max(1, track.offsetHeight - window.innerHeight);
-    window.scrollTo({
-      top: trackTop + scrollable * targetP,
-      behavior: 'smooth',
-    });
+    window.scrollTo({ top: trackTop + scrollable * targetP, behavior: 'smooth' });
   };
 
   const toggleAutoPlay = () => {
@@ -734,19 +509,21 @@ export const Invitation3DFlythrough: React.FC<Invitation3DFlythroughProps> = ({
       const viewportTop = sp ? sp.getBoundingClientRect().top : 0;
       const relTop = track.getBoundingClientRect().top - viewportTop;
       const scrollable = Math.max(1, track.offsetHeight - viewportH);
-      const curP = clamp01(-relTop / scrollable);
-      if (curP >= 0.94) {
+      if (clamp01(-relTop / scrollable) >= 0.94) {
         if (sp) {
-          const trackTop = relTop + sp.scrollTop;
-          sp.scrollTo({ top: trackTop, behavior: 'auto' });
+          sp.scrollTo({ top: relTop + sp.scrollTop, behavior: 'auto' });
         } else {
-          const trackTop = track.getBoundingClientRect().top + window.scrollY;
-          window.scrollTo({ top: trackTop, behavior: 'auto' });
+          window.scrollTo({
+            top: track.getBoundingClientRect().top + window.scrollY,
+            behavior: 'auto',
+          });
         }
       }
     }
     setIsAutoPlaying((v) => !v);
   };
+
+  const currentStory = galleryItems[activeStoryIdx] || galleryItems[0];
 
   return (
     <section
@@ -754,21 +531,23 @@ export const Invitation3DFlythrough: React.FC<Invitation3DFlythroughProps> = ({
       ref={trackRef}
       className="relative w-full select-none"
       style={{
-        height: stageHeightPx ? `${Math.round(stageHeightPx * 5.2)}px` : '540vh',
+        height: stageHeightPx ? `${Math.round(stageHeightPx * 5.8)}px` : '580vh',
         backgroundColor: world.backdropColor,
       }}
     >
-      {/* STICKY 3D VIEWPORT STAGE (fits both 100dvh standalone & bounded demo frames) */}
+      {/* STICKY REAL-TIME 3D WEBGL VIEWPORT */}
       <div
-        className="sticky top-0 w-full overflow-hidden flex items-center justify-center"
+        className="sticky top-0 w-full overflow-hidden"
         style={{
           height: stageHeightPx ? `${stageHeightPx}px` : '100dvh',
-          perspective: '1150px',
           backgroundColor: world.backdropColor,
         }}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
       >
-        {/* Top subtle cinema progress hairline */}
-        <div className="absolute top-[54px] sm:top-[60px] inset-x-0 z-40 h-[2px] bg-white/10 pointer-events-none">
+        {/* Top razor-thin cinema timeline bar */}
+        <div className="absolute top-[52px] sm:top-[58px] inset-x-0 z-30 h-[2px] bg-white/10 pointer-events-none">
           <div
             ref={progressFillRef}
             className="h-full origin-left will-change-transform"
@@ -779,634 +558,445 @@ export const Invitation3DFlythrough: React.FC<Invitation3DFlythroughProps> = ({
           />
         </div>
 
-        {/* 3D Tilt Wrapper */}
+        {/* REAL THREE.JS WEBGL 3D ARCHITECTURAL WORLD + 2.5D STANDEES */}
+        <Cinema3DWebGLStage
+          world={world}
+          progressRef={progressRef}
+          orbitRef={orbitRef}
+          coupleCutoutUrl={coupleCutoutUrl}
+          groomStandeeUrl={groomStandeeUrl}
+          groomIsCutout={groomIsCutout}
+          brideStandeeUrl={brideStandeeUrl}
+          brideIsCutout={brideIsCutout}
+          showSecondProfile={showSecondProfile}
+          galleryPhotoUrls={galleryPhotoUrls}
+          onReady={handleStageReady}
+        />
+
+        {/* Soft edge-only cinematic gradient scrim (NEVER blocks center 3D scene!) */}
         <div
-          ref={stageTiltRef}
-          className="relative w-full h-full overflow-hidden will-change-transform"
-          style={{ transformStyle: 'preserve-3d' }}
-        >
-          {/* LAYER 0: EXPANSIVE HORIZON BACKDROP */}
+          className="pointer-events-none absolute inset-0 z-10"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(8,6,4,0.46) 0%, rgba(8,6,4,0) 20%, rgba(8,6,4,0) 64%, rgba(8,6,4,0.78) 100%)',
+          }}
+        />
+
+        {/* Subtle Initial Shimmer while WebGL textures mount */}
+        {!sceneReady && (
           <div
-            ref={horizonLayerRef}
-            className={`absolute -inset-6 z-[1] will-change-transform transition-opacity duration-500 ${
-              platesReady ? 'opacity-100' : 'opacity-60'
-            }`}
+            className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center transition-opacity duration-500"
+            style={{ backgroundColor: world.backdropColor }}
           >
-            <img
-              src={world.plates.horizon}
-              alt=""
-              className="w-full h-full object-cover"
-            />
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  'radial-gradient(circle at 50% 45%, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.45) 100%)',
-              }}
-            />
-          </div>
-
-          {/* LAYER 1: INTERIOR COURTYARD SANCTUARY (VISIBLE THROUGH GATE PORTAL!) */}
-          <div
-            ref={courtyardLayerRef}
-            className="absolute -inset-6 z-[2] will-change-transform"
-          >
-            <img
-              src={world.plates.courtyard}
-              alt=""
-              className="w-full h-full object-cover"
-            />
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  'linear-gradient(to bottom, rgba(12,10,8,0.45) 0%, rgba(12,10,8,0.16) 45%, rgba(12,10,8,0.58) 100%)',
-              }}
-            />
-          </div>
-
-          {/* LAYER 2: SCENIC PAVILION & GARDEN CORRIDOR */}
-          <div
-            ref={gardenLayerRef}
-            className="absolute -inset-6 z-[3] will-change-transform opacity-0"
-          >
-            <img
-              src={world.plates.garden}
-              alt=""
-              className="w-full h-full object-cover"
-            />
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  'linear-gradient(to bottom, rgba(10,12,14,0.46) 0%, rgba(10,12,14,0.22) 48%, rgba(10,12,14,0.62) 100%)',
-              }}
-            />
-          </div>
-
-          {/* LAYER 3: ATMOSPHERIC DEPTH MIST GLOW */}
-          <div
-            ref={mistLayerRef}
-            className="absolute inset-0 z-[5] pointer-events-none"
-            style={{
-              background: `radial-gradient(circle at 50% 52%, rgba(${world.mistRgb}, 0.55) 0%, rgba(${world.mistRgb}, 0.14) 46%, rgba(${world.mistRgb}, 0) 78%)`,
-              opacity: 0.12,
-            }}
-          />
-
-          {/* LAYER 4: LIGHTWEIGHT GPU ATMOSPHERIC PARTICLES */}
-          <canvas
-            ref={particleCanvasRef}
-            className="absolute inset-0 z-[6] w-full h-full pointer-events-none"
-          />
-
-          {/* LAYER 5: FOREGROUND ALPHA-CUTOUT 3D ARCHWAY PORTAL (CAMERA FLIES THROUGH IT!) */}
-          <div
-            ref={gateLayerRef}
-            className="absolute -inset-2 z-[9] pointer-events-none will-change-transform"
-          >
-            <img
-              src={world.plates.gateAlpha}
-              alt=""
-              className="w-full h-full object-cover"
-            />
-          </div>
-
-          {/* =============================================================== */}
-          {/* LAYER 6: SYNCHRONIZED 3D CHAPTER CONTENT OVERLAYS               */}
-          {/* =============================================================== */}
-          <div className="absolute inset-0 z-[15] flex items-center justify-center px-4 pt-16 pb-28 pointer-events-none">
-            {/* CHAPTER 1: PORTAL TITLE & PERSONALIZED GUEST WELCOME */}
-            <div
-              ref={chGateRef}
-              className="absolute inset-x-4 max-w-md mx-auto text-center space-y-4 will-change-transform"
-            >
-              <div
-                className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-[0.24em] backdrop-blur-md"
-                style={{
-                  backgroundColor: world.surfaceBgRgba,
-                  border: `1px solid ${world.surfaceBorderRgba}`,
-                  color: world.accentSoftHex,
-                }}
-              >
-                <Sparkles className="w-3 h-3" style={{ color: world.accentHex }} />
-                <span>{editorialTopHeaderLabel}</span>
-              </div>
-
-              <div
-                className="rounded-[2rem] px-6 py-6 sm:px-8 sm:py-7 backdrop-blur-md shadow-[0_24px_70px_rgba(0,0,0,0.45)] space-y-3"
-                style={{
-                  backgroundColor: world.surfaceBgRgba,
-                  border: `1px solid ${world.surfaceBorderRgba}`,
-                }}
-              >
-                <h1
-                  className="font-editorial text-3xl sm:text-5xl font-bold leading-tight drop-shadow-md"
-                  style={{ color: world.textPrimaryHex }}
-                >
-                  {displayTitleShort}
-                </h1>
-                <p
-                  className="text-xs sm:text-sm italic opacity-90"
-                  style={{ color: world.textMutedHex }}
-                >
-                  {localizedPrimaryDate}
-                </p>
-
-                <div
-                  className="w-20 h-px mx-auto my-2"
-                  style={{
-                    background: `linear-gradient(90deg, transparent, ${world.accentHex}, transparent)`,
-                  }}
-                />
-
-                <div className="space-y-1 pt-0.5">
-                  <p
-                    className="text-[10px] uppercase tracking-[0.22em] font-bold opacity-80"
-                    style={{ color: world.accentSoftHex }}
-                  >
-                    {lang === 'ID' ? 'Kepada Yth.' : 'Cordially Inviting'}
-                  </p>
-                  <p
-                    className="font-editorial text-lg sm:text-xl font-bold break-words"
-                    style={{ color: world.textPrimaryHex }}
-                  >
-                    {guestDisplayName}
-                  </p>
-                  {guestInstitution && (
-                    <p
-                      className="text-[11px] italic opacity-85"
-                      style={{ color: world.textMutedHex }}
-                    >
-                      {guestInstitution}
-                    </p>
-                  )}
-                  <p
-                    className="text-[11px] opacity-75"
-                    style={{ color: world.textMutedHex }}
-                  >
-                    {guestLocationLabel}
-                  </p>
-                </div>
-              </div>
-
+            <div className="flex flex-col items-center gap-2 text-center">
+              <Sparkles
+                className="w-6 h-6 animate-pulse"
+                style={{ color: world.accentHex }}
+              />
               <p
-                className="text-[11px] font-semibold tracking-wide inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/40 text-white/90"
+                className="text-[11px] font-bold uppercase tracking-[0.24em]"
+                style={{ color: world.accentSoftHex }}
               >
-                <Compass className="w-3.5 h-3.5" style={{ color: world.accentHex }} />
+                {lang === 'ID' ? 'Memuat Ruang 3D...' : 'Loading 3D World...'}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* ================================================================= */}
+        {/* FLOATING MINIMAL EDITORIAL TYPOGRAPHY OVERLAYS (UNOBSTRUCTIVE!)   */}
+        {/* ================================================================= */}
+        <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-end pb-[74px] px-4 sm:px-8">
+          {/* CHAPTER 1: ENTRANCE GATE — AIRY FLOATING TITLE NEAR BOTTOM THIRD */}
+          <div
+            ref={chGateRef}
+            className="absolute inset-x-4 bottom-[86px] max-w-lg mx-auto text-center space-y-2 will-change-transform"
+          >
+            <p
+              className="text-[10px] font-extrabold uppercase tracking-[0.28em] drop-shadow"
+              style={{ color: world.accentSoftHex }}
+            >
+              {editorialTopHeaderLabel}
+            </p>
+            <h1
+              className="font-editorial italic text-4xl sm:text-5xl font-bold tracking-wide leading-tight"
+              style={{
+                color: world.textPrimaryHex,
+                textShadow: '0 4px 28px rgba(0,0,0,0.82)',
+              }}
+            >
+              {displayTitleShort}
+            </h1>
+            {localizedPrimaryDate && (
+              <p
+                className="text-xs sm:text-sm font-medium tracking-wider"
+                style={{
+                  color: world.textMutedHex,
+                  textShadow: '0 2px 14px rgba(0,0,0,0.85)',
+                }}
+              >
+                {localizedPrimaryDate}
+              </p>
+            )}
+            <div className="pt-1.5 flex flex-col items-center gap-1">
+              <p
+                className="text-[11px] font-semibold"
+                style={{
+                  color: world.textPrimaryHex,
+                  textShadow: '0 2px 14px rgba(0,0,0,0.9)',
+                }}
+              >
+                <span className="opacity-75 font-normal">
+                  {lang === 'ID' ? 'Kepada Yth. ' : 'Dear '}
+                </span>
+                {guestDisplayName}
+                {guestInstitution ? ` · ${guestInstitution}` : ''}
+                {!guestInstitution && guestLocationLabel
+                  ? ` · ${guestLocationLabel}`
+                  : ''}
+              </p>
+              <p
+                className="inline-flex items-center gap-1.5 text-[10px] font-semibold tracking-wide opacity-80 pt-1"
+                style={{ color: world.accentSoftHex }}
+              >
+                <ChevronDown className="w-3.5 h-3.5 animate-bounce" />
                 <span>
-                  {isAutoPlaying
-                    ? lang === 'ID'
-                      ? 'Tur 3D sedang berjalan — gulir kapan saja'
-                      : '3D Cinema Tour playing — scroll anytime'
-                    : lang === 'ID'
-                    ? 'Gulir ke bawah untuk menembus gerbang 3D'
-                    : 'Scroll down to fly through the 3D archway'}
+                  {lang === 'ID'
+                    ? 'Gulir masuk ke ruang 3D · Geser untuk lihat sekeliling'
+                    : 'Scroll into 3D space · Drag to look around'}
                 </span>
               </p>
             </div>
+          </div>
 
-            {/* CHAPTER 2A: COUPLE SANCTUARY CENTERPIECE & QUOTE */}
-            <div
-              ref={chCoupleIntroRef}
-              className="absolute inset-x-4 max-w-md mx-auto text-center space-y-4 opacity-0 will-change-transform"
+          {/* CHAPTER 2A: 2.5D COUPLE STANDEE — POETIC WHISPER AT BOTTOM SO COUPLE SHINES! */}
+          <div
+            ref={chCoupleRef}
+            className="absolute inset-x-5 bottom-[82px] max-w-md mx-auto text-center space-y-1.5 opacity-0 will-change-transform"
+          >
+            <span
+              className="inline-flex items-center gap-1 text-[9px] font-extrabold uppercase tracking-[0.26em]"
+              style={{ color: world.accentHex }}
             >
-              {heroPhotoUrl && (
+              <MoveHorizontal className="w-3 h-3" />
+              <span>{lang === 'ID' ? 'Kisah & Doa Restu' : 'Love & Blessing'}</span>
+            </span>
+            <p
+              className="font-editorial italic text-sm sm:text-base leading-relaxed"
+              style={{
+                color: world.textPrimaryHex,
+                textShadow: '0 2px 18px rgba(0,0,0,0.92)',
+              }}
+            >
+              “
+              {quoteVerse ||
+                (lang === 'ID'
+                  ? 'Dan di atas semuanya itu: kenakanlah kasih, sebagai pengikat yang mempersatukan dan menyempurnakan.'
+                  : 'Above all, love binds everything together in perfect harmony.')}
+              ”
+            </p>
+            {quoteSource && (
+              <p
+                className="text-[10px] font-bold uppercase tracking-[0.22em]"
+                style={{ color: world.accentSoftHex }}
+              >
+                — {quoteSource}
+              </p>
+            )}
+          </div>
+
+          {/* CHAPTER 2B: GROOM 2.5D SPOTLIGHT — CLEAN LOWER FLOATING CAPTION */}
+          <div
+            ref={chGroomRef}
+            className="absolute inset-x-5 bottom-[84px] max-w-md mx-auto text-center space-y-1 opacity-0 will-change-transform"
+          >
+            <p
+              className="text-[10px] font-extrabold uppercase tracking-[0.26em]"
+              style={{ color: world.accentHex }}
+            >
+              {showSecondProfile
+                ? lang === 'ID'
+                  ? 'Mempelai Pria'
+                  : 'The Groom'
+                : lang === 'ID'
+                ? 'Tuan Rumah'
+                : 'Host'}
+            </p>
+            <h2
+              className="font-editorial text-2xl sm:text-3xl font-bold leading-snug"
+              style={{
+                color: world.textPrimaryHex,
+                textShadow: '0 3px 22px rgba(0,0,0,0.92)',
+              }}
+            >
+              {settings.groomFullName || settings.groomNickname}
+            </h2>
+            {settings.groomParents && (
+              <p
+                className="text-xs leading-snug max-w-sm mx-auto"
+                style={{
+                  color: world.textMutedHex,
+                  textShadow: '0 2px 12px rgba(0,0,0,0.92)',
+                }}
+              >
+                {settings.groomParents}
+              </p>
+            )}
+          </div>
+
+          {/* CHAPTER 2C: BRIDE 2.5D SPOTLIGHT — CLEAN LOWER FLOATING CAPTION */}
+          <div
+            ref={chBrideRef}
+            className="absolute inset-x-5 bottom-[84px] max-w-md mx-auto text-center space-y-1 opacity-0 will-change-transform"
+          >
+            <p
+              className="text-[10px] font-extrabold uppercase tracking-[0.26em]"
+              style={{ color: world.accentHex }}
+            >
+              {lang === 'ID' ? 'Mempelai Wanita' : 'The Bride'}
+            </p>
+            <h2
+              className="font-editorial text-2xl sm:text-3xl font-bold leading-snug"
+              style={{
+                color: world.textPrimaryHex,
+                textShadow: '0 3px 22px rgba(0,0,0,0.92)',
+              }}
+            >
+              {settings.brideFullName || settings.brideNickname}
+            </h2>
+            {settings.brideParents && (
+              <p
+                className="text-xs leading-snug max-w-sm mx-auto"
+                style={{
+                  color: world.textMutedHex,
+                  textShadow: '0 2px 12px rgba(0,0,0,0.92)',
+                }}
+              >
+                {settings.brideParents}
+              </p>
+            )}
+          </div>
+
+          {/* CHAPTER 3: WATER PAVILION SCHEDULE — AIRY TRANSLUCENT FLOATING CARDS */}
+          <div
+            ref={chEventsRef}
+            className="absolute inset-x-3 sm:inset-x-6 bottom-[78px] max-w-2xl mx-auto opacity-0 will-change-transform space-y-2.5"
+          >
+            {/* Compact Floating Countdown Row */}
+            <div className="flex items-center justify-center gap-2">
+              {[
+                { v: countdown.days, l: lang === 'ID' ? 'Hr' : 'D' },
+                { v: countdown.hours, l: lang === 'ID' ? 'Jm' : 'H' },
+                { v: countdown.minutes, l: lang === 'ID' ? 'Mnt' : 'M' },
+                { v: countdown.seconds, l: lang === 'ID' ? 'Dtk' : 'S' },
+              ].map((item) => (
                 <div
-                  className="w-44 h-56 sm:w-52 sm:h-64 mx-auto rounded-t-[999px] rounded-b-3xl overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.5)] p-1.5"
+                  key={item.l}
+                  className="px-2.5 py-1 rounded-full backdrop-blur-md flex items-baseline gap-1"
                   style={{
-                    background: `linear-gradient(180deg, ${world.accentHex}, rgba(255,255,255,0.2))`,
+                    backgroundColor: 'rgba(10, 8, 6, 0.48)',
+                    border: `1px solid ${world.surfaceBorderRgba}`,
                   }}
                 >
-                  <img
-                    src={heroPhotoUrl}
-                    alt={displayTitleShort}
-                    className="w-full h-full object-cover rounded-t-[999px] rounded-b-2xl"
-                    style={{ objectPosition: '50% 24%' }}
-                  />
+                  <span
+                    className="font-editorial text-sm font-bold tabular-nums"
+                    style={{ color: world.textPrimaryHex }}
+                  >
+                    {String(item.v).padStart(2, '0')}
+                  </span>
+                  <span
+                    className="text-[9px] uppercase font-bold"
+                    style={{ color: world.accentSoftHex }}
+                  >
+                    {item.l}
+                  </span>
                 </div>
-              )}
-
-              <div
-                className="rounded-3xl px-5 py-4 sm:px-6 sm:py-5 backdrop-blur-md shadow-2xl space-y-2"
-                style={{
-                  backgroundColor: world.surfaceBgRgba,
-                  border: `1px solid ${world.surfaceBorderRgba}`,
-                }}
-              >
-                <p
-                  className="text-[10px] font-extrabold uppercase tracking-[0.22em]"
-                  style={{ color: world.accentHex }}
-                >
-                  {lang === 'ID' ? 'Kisah & Doa Restu' : 'With Love & Gratitude'}
-                </p>
-                <p
-                  className="font-editorial text-sm sm:text-base italic leading-relaxed"
-                  style={{ color: world.textPrimaryHex }}
-                >
-                  &ldquo;
-                  {(
-                    quoteVerse ||
-                    openingText ||
-                    (lang === 'ID'
-                      ? 'Dua hati dipersatukan dalam kasih yang tulus untuk melangkah bersama selamanya.'
-                      : 'Two hearts united in timeless love to walk together forever.')
-                  ).slice(0, 185)}
-                  &rdquo;
-                </p>
-                {quoteSource && (
-                  <p
-                    className="text-[11px] font-bold tracking-wider"
-                    style={{ color: world.accentSoftHex }}
-                  >
-                    — {quoteSource}
-                  </p>
-                )}
-              </div>
+              ))}
             </div>
 
-            {/* CHAPTER 2B: GROOM / PRIMARY HOST SPOTLIGHT */}
             <div
-              ref={chGroomRef}
-              className="absolute inset-x-4 max-w-sm mx-auto text-center opacity-0 will-change-transform"
+              className={`grid gap-2 ${
+                visibleEvents.length >= 2
+                  ? 'grid-cols-1 sm:grid-cols-2'
+                  : 'grid-cols-1 max-w-sm mx-auto'
+              }`}
             >
-              <div
-                className="rounded-[2rem] p-6 sm:p-7 backdrop-blur-md shadow-[0_24px_70px_rgba(0,0,0,0.5)] space-y-3.5"
-                style={{
-                  backgroundColor: world.surfaceBgRgba,
-                  border: `1px solid ${world.surfaceBorderRgba}`,
-                }}
-              >
-                <span
-                  className="inline-block text-[10px] font-extrabold uppercase tracking-[0.22em]"
-                  style={{ color: world.accentHex }}
+              {visibleEvents.slice(0, 2).map((ev) => (
+                <div
+                  key={ev.id}
+                  className="rounded-2xl px-3.5 py-3 backdrop-blur-md text-left space-y-1"
+                  style={{
+                    backgroundColor: 'rgba(12, 10, 8, 0.46)',
+                    border: `1px solid ${world.surfaceBorderRgba}`,
+                  }}
                 >
-                  {showSecondProfile
-                    ? lang === 'ID'
-                      ? 'Mempelai Pria'
-                      : 'The Groom'
-                    : settings.eventHostRoleLabel ||
-                      (lang === 'ID' ? 'Tuan Rumah Acara' : 'Event Host')}
-                </span>
-                {groomPhotoUrl && (
-                  <div
-                    className="w-36 h-44 sm:w-40 sm:h-48 mx-auto rounded-t-[999px] rounded-b-2xl overflow-hidden p-1 shadow-xl"
-                    style={{
-                      background: `linear-gradient(180deg, ${world.accentHex}, transparent)`,
-                    }}
-                  >
-                    <img
-                      src={groomPhotoUrl}
-                      alt={settings.groomFullName}
-                      className="w-full h-full object-cover rounded-t-[999px] rounded-b-xl"
-                      style={{ objectPosition: '50% 20%' }}
-                    />
-                  </div>
-                )}
-                <h2
-                  className="font-editorial text-xl sm:text-2xl font-bold leading-snug"
-                  style={{ color: world.textPrimaryHex }}
-                >
-                  {settings.groomFullName || settings.groomNickname}
-                </h2>
-                {settings.groomParents && (
-                  <p
-                    className="text-xs leading-relaxed"
-                    style={{ color: world.textMutedHex }}
-                  >
-                    {settings.groomParents}
-                  </p>
-                )}
-                {settings.groomOrigin && (
-                  <p
-                    className="text-[11px] font-semibold opacity-85"
-                    style={{ color: world.accentSoftHex }}
-                  >
-                    {settings.groomOrigin}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* CHAPTER 2C: BRIDE SPOTLIGHT */}
-            <div
-              ref={chBrideRef}
-              className="absolute inset-x-4 max-w-sm mx-auto text-center opacity-0 will-change-transform"
-            >
-              <div
-                className="rounded-[2rem] p-6 sm:p-7 backdrop-blur-md shadow-[0_24px_70px_rgba(0,0,0,0.5)] space-y-3.5"
-                style={{
-                  backgroundColor: world.surfaceBgRgba,
-                  border: `1px solid ${world.surfaceBorderRgba}`,
-                }}
-              >
-                <span
-                  className="inline-block text-[10px] font-extrabold uppercase tracking-[0.22em]"
-                  style={{ color: world.accentHex }}
-                >
-                  {lang === 'ID' ? 'Mempelai Wanita' : 'The Bride'}
-                </span>
-                {bridePhotoUrl && (
-                  <div
-                    className="w-36 h-44 sm:w-40 sm:h-48 mx-auto rounded-t-[999px] rounded-b-2xl overflow-hidden p-1 shadow-xl"
-                    style={{
-                      background: `linear-gradient(180deg, ${world.accentHex}, transparent)`,
-                    }}
-                  >
-                    <img
-                      src={bridePhotoUrl}
-                      alt={settings.brideFullName}
-                      className="w-full h-full object-cover rounded-t-[999px] rounded-b-xl"
-                      style={{ objectPosition: '50% 20%' }}
-                    />
-                  </div>
-                )}
-                <h2
-                  className="font-editorial text-xl sm:text-2xl font-bold leading-snug"
-                  style={{ color: world.textPrimaryHex }}
-                >
-                  {settings.brideFullName || settings.brideNickname}
-                </h2>
-                {settings.brideParents && (
-                  <p
-                    className="text-xs leading-relaxed"
-                    style={{ color: world.textMutedHex }}
-                  >
-                    {settings.brideParents}
-                  </p>
-                )}
-                {settings.brideOrigin && (
-                  <p
-                    className="text-[11px] font-semibold opacity-85"
-                    style={{ color: world.accentSoftHex }}
-                  >
-                    {settings.brideOrigin}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* CHAPTER 3: PAVILION SCHEDULE & LIVE COUNTDOWN */}
-            <div
-              ref={chEventsRef}
-              className="absolute inset-x-3 sm:inset-x-6 max-w-2xl mx-auto opacity-0 will-change-transform space-y-3"
-            >
-              {/* Compact Live Countdown Strip */}
-              <div className="text-center space-y-2">
-                <p
-                  className="text-[10px] font-extrabold uppercase tracking-[0.24em]"
-                  style={{ color: world.accentSoftHex }}
-                >
-                  {lang === 'ID' ? 'Rangkaian Acara' : 'Event Schedule'}
-                </p>
-                <div className="inline-grid grid-cols-4 gap-2">
-                  {[
-                    { v: countdown.days, l: lang === 'ID' ? 'Hari' : 'Days' },
-                    { v: countdown.hours, l: lang === 'ID' ? 'Jam' : 'Hrs' },
-                    { v: countdown.minutes, l: lang === 'ID' ? 'Menit' : 'Min' },
-                    { v: countdown.seconds, l: lang === 'ID' ? 'Detik' : 'Sec' },
-                  ].map((item) => (
-                    <div
-                      key={item.l}
-                      className="w-14 sm:w-16 py-1.5 rounded-xl backdrop-blur-md text-center"
-                      style={{
-                        backgroundColor: world.surfaceBgRgba,
-                        border: `1px solid ${world.surfaceBorderRgba}`,
-                      }}
-                    >
-                      <p
-                        className="font-editorial text-base sm:text-lg font-bold leading-none"
-                        style={{ color: world.textPrimaryHex }}
-                      >
-                        {String(item.v).padStart(2, '0')}
-                      </p>
-                      <p
-                        className="text-[9px] uppercase tracking-wider mt-0.5 opacity-80"
-                        style={{ color: world.accentSoftHex }}
-                      >
-                        {item.l}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Visible Events Cards */}
-              <div
-                className={`grid gap-2.5 ${
-                  visibleEvents.length >= 2
-                    ? 'grid-cols-1 sm:grid-cols-2'
-                    : 'grid-cols-1 max-w-md mx-auto'
-                }`}
-              >
-                {visibleEvents.slice(0, 2).map((ev) => (
-                  <div
-                    key={ev.id}
-                    className="rounded-2xl p-4 backdrop-blur-md shadow-xl text-left space-y-1.5"
-                    style={{
-                      backgroundColor: world.surfaceBgRgba,
-                      border: `1px solid ${world.surfaceBorderRgba}`,
-                    }}
-                  >
-                    <span
-                      className="inline-block text-[9px] font-extrabold uppercase tracking-[0.2em]"
-                      style={{ color: world.accentHex }}
-                    >
-                      {ev.badge || ev.title}
-                    </span>
+                  <div className="flex items-center justify-between gap-2">
                     <h3
-                      className="font-editorial text-base sm:text-lg font-bold leading-snug"
+                      className="font-editorial text-sm sm:text-base font-bold leading-snug truncate"
                       style={{ color: world.textPrimaryHex }}
                     >
                       {ev.title}
                     </h3>
-                    <div
-                      className="space-y-1 text-[11px] sm:text-xs"
-                      style={{ color: world.textMutedHex }}
-                    >
-                      <p className="flex items-center gap-1.5">
-                        <Calendar className="w-3.5 h-3.5 shrink-0" style={{ color: world.accentHex }} />
-                        <span>{('date' in ev && ev.date) || ev.dateLabel || ''}</span>
-                      </p>
-                      <p className="flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5 shrink-0" style={{ color: world.accentHex }} />
-                        <span>{('time' in ev && ev.time) || ev.timeLabel || ''}</span>
-                      </p>
-                      <p className="flex items-start gap-1.5">
-                        <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: world.accentHex }} />
-                        <span className="line-clamp-2">
-                          <strong style={{ color: world.textPrimaryHex }}>{ev.venue}</strong>
-                          {ev.address ? ` — ${ev.address}` : ''}
-                        </span>
-                      </p>
-                    </div>
                     {ev.mapsUrl && (
                       <a
                         href={ev.mapsUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold transition-transform hover:scale-[1.03]"
+                        className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold"
                         style={{
                           backgroundColor: world.accentHex,
                           color: '#160E08',
                         }}
                       >
-                        <MapPin className="w-3 h-3" />
-                        <span>{lang === 'ID' ? 'Buka Peta' : 'Open Maps'}</span>
-                        <ExternalLink className="w-3 h-3" />
+                        <MapPin className="w-2.5 h-2.5" />
+                        <span>Maps</span>
+                        <ExternalLink className="w-2.5 h-2.5" />
                       </a>
                     )}
                   </div>
-                ))}
-              </div>
-
-              {googleCalendarUrl && (
-                <div className="text-center pt-1">
-                  <a
-                    href={googleCalendarUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold backdrop-blur-md transition-all hover:scale-[1.03]"
-                    style={{
-                      backgroundColor: world.surfaceBgRgba,
-                      border: `1px solid ${world.surfaceBorderRgba}`,
-                      color: world.accentSoftHex,
-                    }}
-                  >
-                    <Calendar className="w-3.5 h-3.5" style={{ color: world.accentHex }} />
-                    <span>{lang === 'ID' ? 'Simpan ke Google Kalender' : 'Save to Calendar'}</span>
-                  </a>
-                </div>
-              )}
-            </div>
-
-            {/* CHAPTER 4: 3D FLOATING MEMORY & STORY CORRIDOR */}
-            <div
-              ref={chStoryRef}
-              className="absolute inset-0 flex items-center justify-center opacity-0 will-change-transform"
-              style={{ perspective: '1000px' }}
-            >
-              <div
-                className="relative w-[270px] sm:w-[310px] h-[390px] sm:h-[430px]"
-                style={{ transformStyle: 'preserve-3d' }}
-              >
-                {storyCards.map((card, idx) => (
                   <div
-                    key={card.id}
-                    ref={(el) => {
-                      storyCardRefs.current[idx] = el;
-                    }}
-                    className="absolute inset-0 rounded-[1.75rem] bg-[#FFFDF9] p-3 pb-4 shadow-[0_28px_70px_rgba(0,0,0,0.52)] border border-[#E6D6B3] flex flex-col will-change-transform"
-                  >
-                    <div className="relative w-full h-[215px] sm:h-[245px] rounded-2xl overflow-hidden bg-stone-200 shrink-0">
-                      <img
-                        src={card.imageUrl}
-                        alt={card.title}
-                        className="w-full h-full object-cover"
-                        style={{ objectPosition: '50% 24%' }}
-                      />
-                      <span
-                        className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-stone-950/75 text-[#FAF3E3] border border-[#D4AF37]/50"
-                      >
-                        {card.dateLabel}
-                      </span>
-                    </div>
-                    <div className="pt-3 px-1.5 text-center space-y-1 flex-1 flex flex-col justify-center">
-                      <h3 className="font-editorial text-lg sm:text-xl font-bold text-stone-900 leading-tight">
-                        {card.title}
-                      </h3>
-                      {card.subtitle && (
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#9A742B]">
-                          {card.subtitle}
-                        </p>
-                      )}
-                      <p className="text-[11px] sm:text-xs text-stone-600 leading-relaxed line-clamp-3">
-                        {card.description}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* CHAPTER 5: GRAND CLOSING MONOGRAM & TRANSITION TO INTERACTIVE RSVP */}
-            <div
-              ref={chFinaleRef}
-              className="absolute inset-x-4 max-w-md mx-auto text-center opacity-0 will-change-transform space-y-4"
-            >
-              <div
-                className="rounded-[2rem] px-6 py-7 sm:px-8 sm:py-8 backdrop-blur-md shadow-[0_24px_75px_rgba(0,0,0,0.55)] space-y-3.5"
-                style={{
-                  backgroundColor: world.surfaceBgRgba,
-                  border: `1px solid ${world.surfaceBorderRgba}`,
-                }}
-              >
-                <div
-                  className="w-16 h-16 mx-auto rounded-full flex items-center justify-center font-editorial text-2xl font-bold shadow-lg"
-                  style={{
-                    background: `linear-gradient(135deg, ${world.accentHex}, ${world.accentSoftHex})`,
-                    color: '#1A120A',
-                  }}
-                >
-                  {monogram}
-                </div>
-                <p
-                  className="text-[10px] font-extrabold uppercase tracking-[0.24em]"
-                  style={{ color: world.accentHex }}
-                >
-                  {lang === 'ID' ? 'Dengan Penuh Kasih' : 'With All Our Love'}
-                </p>
-                <h2
-                  className="font-editorial text-2xl sm:text-3xl font-bold"
-                  style={{ color: world.textPrimaryHex }}
-                >
-                  {displayTitleShort}
-                </h2>
-                <p
-                  className="text-xs italic opacity-85"
-                  style={{ color: world.textMutedHex }}
-                >
-                  {displayTitleFull}
-                </p>
-                {closingText && (
-                  <p
-                    className="text-xs leading-relaxed opacity-90 pt-1 line-clamp-3"
+                    className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px]"
                     style={{ color: world.textMutedHex }}
                   >
-                    {closingText}
-                  </p>
-                )}
-
-                <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={onJumpToInteractive}
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full text-xs sm:text-sm font-extrabold shadow-lg transition-transform hover:scale-[1.03] cursor-pointer"
-                    style={{
-                      background: `linear-gradient(90deg, ${world.accentHex}, ${world.accentSoftHex})`,
-                      color: '#181008',
-                    }}
-                  >
-                    <Heart className="w-4 h-4" />
-                    <span>
-                      {lang === 'ID'
-                        ? 'Isi RSVP, Ucapan & Kado'
-                        : 'RSVP, Wishes & Gift'}
+                    <span className="inline-flex items-center gap-1">
+                      <Calendar className="w-3 h-3" style={{ color: world.accentHex }} />
+                      {('date' in ev && ev.date) || ev.dateLabel || ''}
                     </span>
-                    <ChevronDown className="w-4 h-4" />
-                  </button>
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="w-3 h-3" style={{ color: world.accentHex }} />
+                      {('time' in ev && ev.time) || ev.timeLabel || ''}
+                    </span>
+                  </div>
+                  <p
+                    className="text-[11px] truncate opacity-90"
+                    style={{ color: world.textPrimaryHex }}
+                  >
+                    {ev.venue}
+                  </p>
                 </div>
+              ))}
+            </div>
+
+            {googleCalendarUrl && (
+              <div className="text-center">
+                <a
+                  href={googleCalendarUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-bold backdrop-blur-md"
+                  style={{
+                    backgroundColor: 'rgba(12, 10, 8, 0.52)',
+                    border: `1px solid ${world.surfaceBorderRgba}`,
+                    color: world.accentSoftHex,
+                  }}
+                >
+                  <Calendar className="w-3 h-3" />
+                  <span>
+                    {lang === 'ID' ? 'Simpan Kalender' : 'Save Calendar'}
+                  </span>
+                </a>
               </div>
+            )}
+          </div>
+
+          {/* CHAPTER 4: 3D FLOATING GOLD GALLERY — MINIMAL BOTTOM CAPTION RIBBON */}
+          <div
+            ref={chGalleryRef}
+            className="absolute inset-x-5 bottom-[84px] max-w-md mx-auto text-center space-y-1 opacity-0 will-change-transform"
+          >
+            {currentStory && (
+              <>
+                <p
+                  className="text-[10px] font-extrabold uppercase tracking-[0.26em]"
+                  style={{ color: world.accentHex }}
+                >
+                  {currentStory.dateLabel}
+                  {currentStory.subtitle ? ` · ${currentStory.subtitle}` : ''}
+                </p>
+                <h3
+                  className="font-editorial text-xl sm:text-2xl font-bold"
+                  style={{
+                    color: world.textPrimaryHex,
+                    textShadow: '0 3px 20px rgba(0,0,0,0.92)',
+                  }}
+                >
+                  {currentStory.title}
+                </h3>
+                <p
+                  className="text-xs leading-relaxed line-clamp-2 max-w-sm mx-auto"
+                  style={{
+                    color: world.textMutedHex,
+                    textShadow: '0 2px 12px rgba(0,0,0,0.92)',
+                  }}
+                >
+                  {currentStory.description}
+                </p>
+              </>
+            )}
+          </div>
+
+          {/* CHAPTER 5: GRAND SANCTUARY FINALE — AIRY CREST & SINGLE CTA */}
+          <div
+            ref={chFinaleRef}
+            className="absolute inset-x-5 bottom-[94px] max-w-md mx-auto text-center space-y-3 opacity-0 will-change-transform"
+          >
+            <div
+              className="w-12 h-12 mx-auto rounded-full flex items-center justify-center font-editorial text-base font-bold shadow-lg"
+              style={{
+                background: `linear-gradient(135deg, ${world.accentHex}, ${world.accentSoftHex})`,
+                color: '#181008',
+              }}
+            >
+              {monogram}
+            </div>
+            <div className="space-y-1">
+              <h2
+                className="font-editorial italic text-3xl sm:text-4xl font-bold"
+                style={{
+                  color: world.textPrimaryHex,
+                  textShadow: '0 4px 26px rgba(0,0,0,0.9)',
+                }}
+              >
+                {displayTitleShort}
+              </h2>
+              <p
+                className="text-xs opacity-90 max-w-sm mx-auto line-clamp-2"
+                style={{
+                  color: world.textMutedHex,
+                  textShadow: '0 2px 12px rgba(0,0,0,0.92)',
+                }}
+              >
+                {closingText || displayTitleFull}
+              </p>
+            </div>
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={onJumpToInteractive}
+                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full text-xs sm:text-sm font-extrabold shadow-[0_10px_30px_rgba(0,0,0,0.45)] transition-transform hover:scale-[1.03] cursor-pointer"
+                style={{
+                  background: `linear-gradient(90deg, ${world.accentHex}, ${world.accentSoftHex})`,
+                  color: '#181008',
+                }}
+              >
+                <Heart className="w-3.5 h-3.5" />
+                <span>
+                  {lang === 'ID' ? 'Isi RSVP, Ucapan & Kado' : 'RSVP, Wishes & Gift'}
+                </span>
+                <ChevronDown className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
         </div>
 
-        {/* FLOATING CINEMA 3D CONTROL BAR (Compact, Clean, Mobile-First, clears bottom dock) */}
-        <div className="absolute bottom-[76px] sm:bottom-[72px] inset-x-3 z-30 flex justify-center pointer-events-none">
+        {/* ================================================================= */}
+        {/* SINGLE ULTRA-SLIM 1-ROW FLOATING CINEMA PILL (NO DOUBLE DOCK!)    */}
+        {/* ================================================================= */}
+        <div className="absolute bottom-4 inset-x-3 z-30 flex justify-center pointer-events-none">
           <div
-            className="pointer-events-auto inline-flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2 rounded-2xl backdrop-blur-xl shadow-[0_12px_36px_rgba(0,0,0,0.45)] max-w-full"
+            className="pointer-events-auto inline-flex items-center gap-2 px-2.5 py-1.5 rounded-full backdrop-blur-xl shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
             style={{
-              backgroundColor: 'rgba(18, 14, 10, 0.84)',
+              backgroundColor: 'rgba(14, 11, 8, 0.78)',
               border: `1px solid ${world.surfaceBorderRgba}`,
             }}
           >
@@ -1414,105 +1004,77 @@ export const Invitation3DFlythrough: React.FC<Invitation3DFlythroughProps> = ({
             <button
               type="button"
               onClick={toggleAutoPlay}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition-all cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold transition-all cursor-pointer shrink-0"
               style={{
                 backgroundColor: isAutoPlaying
                   ? world.accentHex
                   : 'rgba(255,255,255,0.12)',
                 color: isAutoPlaying ? '#181008' : '#FFFDF9',
               }}
-              title={
-                isAutoPlaying
-                  ? lang === 'ID'
-                    ? 'Jeda Tur 3D Otomatis'
-                    : 'Pause 3D Auto-Tour'
-                  : lang === 'ID'
-                  ? 'Putar Tur 3D Otomatis'
-                  : 'Play 3D Auto-Tour'
-              }
             >
               {isAutoPlaying ? (
-                <Pause className="w-3.5 h-3.5" />
+                <Pause className="w-3 h-3" />
               ) : (
-                <Play className="w-3.5 h-3.5" />
+                <Play className="w-3 h-3" />
               )}
               <span>
                 {isAutoPlaying
                   ? lang === 'ID'
-                    ? 'Jeda 3D'
-                    : 'Pause 3D'
+                    ? 'Jeda'
+                    : 'Pause'
                   : lang === 'ID'
-                  ? 'Putar 3D'
-                  : 'Play 3D'}
+                  ? 'Tur 3D'
+                  : '3D Tour'}
               </span>
             </button>
 
-            {/* Chapter Pills */}
-            <div className="hidden sm:flex items-center gap-1">
+            {/* Compact 5-Chapter Progress Dots (NEVER wraps on narrow screens!) */}
+            <div className="flex items-center gap-1.5 px-1">
               {CHAPTERS.map((ch, idx) => {
-                const isActive = activeChapterIdx === idx;
+                const active = activeChapterIdx === idx;
                 return (
                   <button
                     key={ch.id}
                     type="button"
                     onClick={() => scrollToChapter(ch.targetP)}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
-                      isActive
-                        ? 'bg-white/20 text-white'
-                        : 'text-white/65 hover:text-white hover:bg-white/10'
-                    }`}
-                  >
-                    {lang === 'ID' ? ch.labelId : ch.labelEn}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Compact mobile chapter dots */}
-            <div className="flex sm:hidden items-center gap-1.5 px-1">
-              {CHAPTERS.map((ch, idx) => {
-                const isActive = activeChapterIdx === idx;
-                return (
-                  <button
-                    key={ch.id}
-                    type="button"
-                    onClick={() => scrollToChapter(ch.targetP)}
+                    title={lang === 'ID' ? ch.labelId : ch.labelEn}
                     aria-label={lang === 'ID' ? ch.labelId : ch.labelEn}
                     className="h-2 rounded-full transition-all cursor-pointer"
                     style={{
-                      width: isActive ? '18px' : '7px',
-                      backgroundColor: isActive
+                      width: active ? '18px' : '7px',
+                      backgroundColor: active
                         ? world.accentHex
-                        : 'rgba(255,255,255,0.35)',
+                        : 'rgba(255,255,255,0.32)',
                     }}
                   />
                 );
               })}
             </div>
 
-            {/* Jump straight to RSVP & Digital Gift */}
+            {/* Jump directly to RSVP / Wishes / Gift */}
             <button
               type="button"
               onClick={onJumpToInteractive}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] font-bold text-[#FAF3E3] transition-all cursor-pointer shrink-0"
+              className="inline-flex items-center gap-0.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold cursor-pointer shrink-0"
+              style={{
+                backgroundColor: 'rgba(255,255,255,0.12)',
+                color: world.accentSoftHex,
+              }}
             >
               <span>RSVP</span>
-              <ChevronDown className="w-3.5 h-3.5" />
+              <ChevronDown className="w-3 h-3" />
             </button>
 
-            {/* Switch to Classic view */}
+            {/* Switch cleanly to Classic Mode */}
             <button
               type="button"
               onClick={onSwitchToClassicMode}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/15 text-[10px] font-semibold text-white/75 hover:text-white transition-all cursor-pointer shrink-0"
-              title={
-                lang === 'ID'
-                  ? 'Beralih ke Tampilan Undangan Klasik'
-                  : 'Switch to Classic Invitation Layout'
-              }
+              title={lang === 'ID' ? 'Mode Klasik' : 'Classic Mode'}
+              aria-label={lang === 'ID' ? 'Mode Klasik' : 'Classic Mode'}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-semibold text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
             >
               <Layers className="w-3 h-3" />
-              <span className="hidden xs:inline">
+              <span className="hidden sm:inline">
                 {lang === 'ID' ? 'Klasik' : 'Classic'}
               </span>
             </button>
