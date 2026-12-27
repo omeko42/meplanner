@@ -3778,6 +3778,7 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
   const storyVideoUrl = (
     settings.pageVideoUrl?.trim() ||
     settings.coverVideoUrl?.trim() ||
+    activeCinema3DWorld?.cinemaVideoUrl ||
     ''
   ).trim();
 
@@ -5573,6 +5574,17 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     videoUrl={settings.coverVideoUrl}
                     posterUrl={coverFeatureImageUrl}
                     focusY={videoFocusY}
+                    desktopMode={videoDesktopMode}
+                  />
+                ) : layoutArchetype === 'CINEMA_3D' &&
+                  activeCinema3DWorld?.cinemaVideoUrl &&
+                  coverSlidesList.length === 0 ? (
+                  <AdaptiveVideoLayer
+                    videoUrl={activeCinema3DWorld.cinemaVideoUrl}
+                    posterUrl={
+                      activeCinema3DWorld.cinemaPosterUrl || coverFeatureImageUrl
+                    }
+                    focusY={50}
                     desktopMode={videoDesktopMode}
                   />
                 ) : coverSlidesList.length > 0 ? (

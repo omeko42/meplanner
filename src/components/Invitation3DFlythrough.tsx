@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Clock,
   ExternalLink,
+  Film,
   Heart,
   Layers,
   MapPin,
@@ -25,6 +26,7 @@ import {
   resolveCinema3DWorld,
 } from '@/lib/cinema3dWorlds';
 import { Cinema3DWebGLStage } from '@/components/Cinema3DWebGLStage';
+import { Cinema3DVideoStage } from '@/components/Cinema3DVideoStage';
 
 export interface Cinema3DEventItem {
   id: string;
@@ -81,11 +83,11 @@ export interface Invitation3DFlythroughProps {
 }
 
 const CHAPTERS = [
-  { id: 'gate', labelId: 'Gerbang', labelEn: 'Gate', targetP: 0.02 },
-  { id: 'couple', labelId: 'Mempelai', labelEn: 'Couple', targetP: 0.28 },
-  { id: 'events', labelId: 'Acara', labelEn: 'Events', targetP: 0.70 },
-  { id: 'story', labelId: 'Galeri 3D', labelEn: '3D Gallery', targetP: 0.85 },
-  { id: 'finale', labelId: 'Penutup', labelEn: 'Finale', targetP: 0.97 },
+  { id: 'gate', labelId: 'Gerbang', labelEn: 'Gate', targetP: 0.03 },
+  { id: 'couple', labelId: 'Mempelai', labelEn: 'Couple', targetP: 0.50 },
+  { id: 'events', labelId: 'Acara', labelEn: 'Events', targetP: 0.81 },
+  { id: 'story', labelId: 'Galeri 3D', labelEn: '3D Gallery', targetP: 0.89 },
+  { id: 'finale', labelId: 'Penutup', labelEn: 'Finale', targetP: 0.98 },
 ] as const;
 
 function clamp01(v: number): number {
@@ -194,6 +196,9 @@ export const Invitation3DFlythrough: React.FC<Invitation3DFlythroughProps> = ({
   const [activeStoryIdx, setActiveStoryIdx] = useState(0);
   const [sceneReady, setSceneReady] = useState(false);
   const [stageHeightPx, setStageHeightPx] = useState<number | null>(null);
+  const [renderEngine, setRenderEngine] = useState<'cinema' | 'webgl'>('cinema');
+  const renderEngineRef = useRef<'cinema' | 'webgl'>('cinema');
+  renderEngineRef.current = renderEngine;
 
   const isAutoPlayingRef = useRef(false);
   isAutoPlayingRef.current = isAutoPlaying;
@@ -424,47 +429,63 @@ export const Invitation3DFlythrough: React.FC<Invitation3DFlythroughProps> = ({
       }
 
       const nextChIdx =
-        p < 0.16 ? 0 : p < 0.62 ? 1 : p < 0.77 ? 2 : p < 0.92 ? 3 : 4;
+        p < 0.20 ? 0 : p < 0.71 ? 1 : p < 0.81 ? 2 : p < 0.92 ? 3 : 4;
       if (nextChIdx !== activeChapterRef.current) {
         activeChapterRef.current = nextChIdx;
         setActiveChapterIdx(nextChIdx);
       }
 
+      const isCinemaMode = renderEngineRef.current === 'cinema';
+
       // =====================================================================
-      // AIRY FLOATING EDITORIAL TYPOGRAPHY (NEVER BLOCKING THE 3D WORLD!)
+      // AIRY FLOATING EDITORIAL TYPOGRAPHY (SYNCED TO 3D CINEMA & WEBGL!)
       // =====================================================================
 
-      // 1. Entrance Gate Opening Title (0.00 -> 0.14)
-      const aGate = 1 - smoothstep(0.08, 0.15, p);
-      setOverlay(chGateRef.current, aGate, -smoothstep(0, 0.15, p) * 18, false);
+      // 1. Entrance Gate Opening Title (00:00..00:02.6 while double doors swing wide open!)
+      const aGate = isCinemaMode
+        ? 1 - smoothstep(0.16, 0.26, p)
+        : 1 - smoothstep(0.08, 0.15, p);
+      setOverlay(chGateRef.current, aGate, -smoothstep(0, 0.24, p) * 18, false);
 
-      // 2A. 2.5D Couple Standee Orbital Showcase (0.18 -> 0.39) — text tucked low!
-      const aCouple = windowAlpha(p, 0.18, 0.23, 0.35, 0.40);
+      // 2A. 2.5D Couple Standee Showcase on the Empty Circular Dais (00:04.0..00:07.2)
+      const aCouple = isCinemaMode
+        ? windowAlpha(p, 0.34, 0.40, 0.55, 0.60)
+        : windowAlpha(p, 0.18, 0.23, 0.35, 0.40);
       setOverlay(chCoupleRef.current, aCouple, (1 - aCouple) * 12, false);
 
-      // 2B. Groom 2.5D Spotlight (0.41 -> 0.51)
-      const aGroom = showSecondProfile
-        ? windowAlpha(p, 0.41, 0.45, 0.49, 0.52)
-        : windowAlpha(p, 0.41, 0.46, 0.56, 0.61);
+      // 2B. Groom 2.5D Spotlight (00:07.2..00:08.4)
+      const aGroom = isCinemaMode
+        ? showSecondProfile
+          ? windowAlpha(p, 0.60, 0.635, 0.675, 0.705)
+          : windowAlpha(p, 0.60, 0.64, 0.72, 0.76)
+        : showSecondProfile
+          ? windowAlpha(p, 0.41, 0.45, 0.49, 0.52)
+          : windowAlpha(p, 0.41, 0.46, 0.56, 0.61);
       setOverlay(chGroomRef.current, aGroom, (1 - aGroom) * 12, false);
 
-      // 2C. Bride 2.5D Spotlight (0.52 -> 0.62)
+      // 2C. Bride 2.5D Spotlight (00:08.3..00:09.4)
       const aBride = showSecondProfile
-        ? windowAlpha(p, 0.52, 0.56, 0.60, 0.63)
+        ? isCinemaMode
+          ? windowAlpha(p, 0.69, 0.72, 0.755, 0.785)
+          : windowAlpha(p, 0.52, 0.56, 0.60, 0.63)
         : 0;
       setOverlay(chBrideRef.current, aBride, (1 - aBride) * 12, false);
 
-      // 3. Water Pavilion Schedule & Compact Countdown (0.64 -> 0.77)
-      const aEvents = windowAlpha(p, 0.64, 0.68, 0.74, 0.78);
+      // 3. Water Pavilion Schedule & Compact Countdown (00:09.4..00:10.3)
+      const aEvents = isCinemaMode
+        ? windowAlpha(p, 0.77, 0.80, 0.835, 0.86)
+        : windowAlpha(p, 0.64, 0.68, 0.74, 0.78);
       setOverlay(chEventsRef.current, aEvents, (1 - aEvents) * 14, true);
 
-      // 4. 3D Floating Gold Gallery Caption Ribbon (0.79 -> 0.91)
-      const aGallery = windowAlpha(p, 0.79, 0.82, 0.89, 0.92);
+      // 4. 3D Floating Gold Gallery Caption Ribbon (00:10.2..00:11.3)
+      const aGallery = isCinemaMode
+        ? windowAlpha(p, 0.84, 0.865, 0.915, 0.945)
+        : windowAlpha(p, 0.79, 0.82, 0.89, 0.92);
       setOverlay(chGalleryRef.current, aGallery, (1 - aGallery) * 10, false);
       if (aGallery > 0.05) {
         const localIdx = Math.min(
           Math.max(0, galleryItems.length - 1),
-          Math.floor(clamp01((p - 0.79) / 0.12) * galleryItems.length)
+          Math.floor(clamp01((p - (isCinemaMode ? 0.84 : 0.79)) / (isCinemaMode ? 0.10 : 0.12)) * galleryItems.length)
         );
         if (localIdx !== activeStoryIdxRef.current) {
           activeStoryIdxRef.current = localIdx;
@@ -472,8 +493,8 @@ export const Invitation3DFlythrough: React.FC<Invitation3DFlythroughProps> = ({
         }
       }
 
-      // 5. Sanctuary Horizon Finale (0.92 -> 1.00)
-      const aFinale = smoothstep(0.92, 0.96, p);
+      // 5. Sanctuary Horizon Finale (00:11.1..00:12.0 — chandeliers & starry sky lanterns!)
+      const aFinale = smoothstep(0.925, 0.955, p);
       setOverlay(chFinaleRef.current, aFinale, (1 - aFinale) * 16, true);
     };
 
@@ -558,20 +579,37 @@ export const Invitation3DFlythrough: React.FC<Invitation3DFlythroughProps> = ({
           />
         </div>
 
-        {/* REAL THREE.JS WEBGL 3D ARCHITECTURAL WORLD + 2.5D STANDEES */}
-        <Cinema3DWebGLStage
-          world={world}
-          progressRef={progressRef}
-          orbitRef={orbitRef}
-          coupleCutoutUrl={coupleCutoutUrl}
-          groomStandeeUrl={groomStandeeUrl}
-          groomIsCutout={groomIsCutout}
-          brideStandeeUrl={brideStandeeUrl}
-          brideIsCutout={brideIsCutout}
-          showSecondProfile={showSecondProfile}
-          galleryPhotoUrls={galleryPhotoUrls}
-          onReady={handleStageReady}
-        />
+        {/* 3D CINEMA FLYTHROUGH STAGE (DEFAULT: 3D-GUIDED PHOTOREALISTIC FILM | OPTIONAL: LIVE WEBGL) */}
+        {renderEngine === 'cinema' && world.cinemaVideoUrl ? (
+          <Cinema3DVideoStage
+            world={world}
+            progressRef={progressRef}
+            orbitRef={orbitRef}
+            coupleCutoutUrl={coupleCutoutUrl}
+            groomStandeeUrl={groomStandeeUrl}
+            groomIsCutout={groomIsCutout}
+            brideStandeeUrl={brideStandeeUrl}
+            brideIsCutout={brideIsCutout}
+            showSecondProfile={showSecondProfile}
+            galleryPhotoUrls={galleryPhotoUrls}
+            onReady={handleStageReady}
+            onVideoError={() => setRenderEngine('webgl')}
+          />
+        ) : (
+          <Cinema3DWebGLStage
+            world={world}
+            progressRef={progressRef}
+            orbitRef={orbitRef}
+            coupleCutoutUrl={coupleCutoutUrl}
+            groomStandeeUrl={groomStandeeUrl}
+            groomIsCutout={groomIsCutout}
+            brideStandeeUrl={brideStandeeUrl}
+            brideIsCutout={brideIsCutout}
+            showSecondProfile={showSecondProfile}
+            galleryPhotoUrls={galleryPhotoUrls}
+            onReady={handleStageReady}
+          />
+        )}
 
         {/* Soft edge-only cinematic gradient scrim (NEVER blocks center 3D scene!) */}
         <div
@@ -1063,6 +1101,29 @@ export const Invitation3DFlythrough: React.FC<Invitation3DFlythroughProps> = ({
             >
               <span>RSVP</span>
               <ChevronDown className="w-3 h-3" />
+            </button>
+
+            {/* Toggle between 3D Cinema Film (default) & Live Three.js WebGL */}
+            <button
+              type="button"
+              onClick={() =>
+                setRenderEngine((prev) => (prev === 'cinema' ? 'webgl' : 'cinema'))
+              }
+              title={
+                renderEngine === 'cinema'
+                  ? lang === 'ID'
+                    ? 'Pindah ke Panggung WebGL 3D'
+                    : 'Switch to Live WebGL 3D'
+                  : lang === 'ID'
+                  ? 'Pindah ke Film 3D Sinematik'
+                  : 'Switch to 3D Cinema Film'
+              }
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-semibold text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+            >
+              <Film className="w-3 h-3" />
+              <span className="hidden sm:inline">
+                {renderEngine === 'cinema' ? 'WebGL' : 'Film 3D'}
+              </span>
             </button>
 
             {/* Switch cleanly to Classic Mode */}

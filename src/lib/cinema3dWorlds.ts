@@ -46,6 +46,10 @@ export interface Cinema3DWorldConfig {
   backdropColor: string;
   particleKind: 'blencong_jasmine' | 'orchid_sunbeam' | 'twilight_lantern';
   particleColors: string[];
+  /** Real 3D-guided Muse 2.0 r2v single-take 9:16 cinema flythrough MP4 (fast-seek GOP=4) */
+  cinemaVideoUrl: string;
+  /** Instant first-paint hero poster frame extracted from cinemaVideoUrl */
+  cinemaPosterUrl: string;
   scene3d: Cinema3DScenePalette;
   plates: {
     coverCard: string;
@@ -79,6 +83,8 @@ export const CINEMA_3D_WORLDS: Record<Cinema3DWorldId, Cinema3DWorldConfig> = {
     backdropColor: '#160E08',
     particleKind: 'blencong_jasmine',
     particleColors: ['#FFFDF7', '#F5D689', '#D9A441', '#F7E7C4'],
+    cinemaVideoUrl: '/media/cinema3d/pendopo-flythrough.mp4',
+    cinemaPosterUrl: '/media/cinema3d/pendopo-poster.webp',
     scene3d: {
       pillarColor: 0x3b2314,
       trimColor: 0xd4a648,
@@ -122,6 +128,8 @@ export const CINEMA_3D_WORLDS: Record<Cinema3DWorldId, Cinema3DWorldConfig> = {
     backdropColor: '#131F18',
     particleKind: 'orchid_sunbeam',
     particleColors: ['#FFFFFF', '#F6E8C8', '#C6DEC9', '#FCEFE4'],
+    cinemaVideoUrl: '/media/cinema3d/atrium-flythrough.mp4',
+    cinemaPosterUrl: '/media/cinema3d/atrium-poster.webp',
     scene3d: {
       pillarColor: 0xd9d2c5,
       trimColor: 0x8f774d,
@@ -165,6 +173,8 @@ export const CINEMA_3D_WORLDS: Record<Cinema3DWorldId, Cinema3DWorldConfig> = {
     backdropColor: '#0A1221',
     particleKind: 'twilight_lantern',
     particleColors: ['#FFE7A8', '#F2C567', '#DCE8FF', '#FFF6DA'],
+    cinemaVideoUrl: '/media/cinema3d/starlight-flythrough.mp4',
+    cinemaPosterUrl: '/media/cinema3d/starlight-poster.webp',
     scene3d: {
       pillarColor: 0x26334a,
       trimColor: 0xd8b263,
