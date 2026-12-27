@@ -22349,6 +22349,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                     try {
                                       const res = await fetch('/api/payment/orders', {
                                         method: 'POST',
+                                        credentials: 'same-origin',
                                         headers: { 'Content-Type': 'application/json' },
                                         body: JSON.stringify({
                                           packageId: pkg.tierKey,
@@ -22375,7 +22376,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                       const data = await res.json().catch(() => ({}));
                                       if (res.ok && data?.redirectUrl) {
                                         showToast(
-                                          `Order ${data.order?.orderId || ''} tercatat. Mengarahkan ke halaman pembayaran aman...`
+                                          `Order ${data.order?.orderId || ''} tercatat. Mengarahkan ke halaman pembayaran aman Mayar...`
                                         );
                                         window.open(
                                           data.redirectUrl,
@@ -22383,6 +22384,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                           'noopener,noreferrer'
                                         );
                                         return;
+                                      }
+                                      if (data?.error) {
+                                        showToast(String(data.error));
                                       }
                                     } catch {
                                       // Fall through to landing checkout page

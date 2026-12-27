@@ -82,6 +82,8 @@ import {
   applyCatalogThemeToSettings,
 } from '@/data/showcaseDummyClients';
 import { PublicInvitationView } from '@/components/PublicInvitationView';
+import TurnstileWidget from '@/components/TurnstileWidget';
+import { TURNSTILE_PUBLIC_SITE_KEY } from '@/lib/turnstileClient';
 import {
   MotionWords,
   useMotionSectionChoreography,
@@ -443,11 +445,11 @@ const DUMMY_ENVELOPE_CHANNELS = [
     badge: 'Bebas Biaya Admin',
   },
   {
-    id: 'usdt',
-    label: 'Crypto USDT TRC20',
-    provider: 'Tether USD (TRON Network TRC20)',
-    accountNumber: 'TX9k8mQ2vR7pL4nW6yB3cH1jF5dG8sK2mP',
-    badge: 'Web3 On-Chain',
+    id: 'ewallet',
+    label: 'Mayar Instan',
+    provider: 'QRIS, Virtual Account & E-Wallet (GoPay, OVO, DANA)',
+    accountNumber: 'Checkout Otomatis Terverifikasi',
+    badge: 'Otomatis Aktif',
   },
   {
     id: 'paypal',
@@ -1722,6 +1724,9 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
     useState<ExtendedPaymentTransaction | null>(null);
   const [hasCompletedPayment, setHasCompletedPayment] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [checkoutTurnstileToken, setCheckoutTurnstileToken] = useState<string>('');
+  const [isLaunchingMayar, setIsLaunchingMayar] = useState(false);
+  const [mayarRedirectUrl, setMayarRedirectUrl] = useState<string | null>(null);
 
   // Commercial Catalog Modals & Interactive States
   const [selectedCatalogThemeId, setSelectedCatalogThemeId] = useState<string>(
@@ -1771,15 +1776,42 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
     return () => window.clearInterval(timer);
   }, [isCheckoutPageOpen, checkoutWizardStep]);
 
-  // Dynamic Superadmin Wallets / Payment Channels Strictly Filtered by Market (lang)
+  // Sanitized Official Payment Channels (KYC-compliant: excludes Crypto & unfinished placeholders, prioritizes Mayar Instan for ID)
   const allConfiguredChannels = useMemo<CommercialPaymentChannel[]>(() => {
-    const list = primarySettings.commercialPaymentChannels;
-    return list && list.length > 0 ? list : DEFAULT_COMMERCIAL_PAYMENT_CHANNELS;
+    const raw =
+      primarySettings.commercialPaymentChannels &&
+      primarySettings.commercialPaymentChannels.length > 0
+        ? primarySettings.commercialPaymentChannels
+        : DEFAULT_COMMERCIAL_PAYMENT_CHANNELS;
+
+    const isUnfinishedPlaceholder = (ch: CommercialPaymentChannel): boolean => {
+      const addr = (ch.accountOrWalletAddress || '').toLowerCase();
+      if (addr.includes('atur alamat wallet') || addr.includes('konfirmasi di dashboard')) {
+        return true;
+      }
+      if (
+        ch.id === 'ch-qris-id' &&
+        !ch.qrCodeImageUrl &&
+        addr.includes('nmid: my event planner indonesia')
+      ) {
+        return true;
+      }
+      return false;
+    };
+
+    const cleaned = raw.filter(
+      (ch) => ch.isActive && ch.category !== 'CRYPTO' && !isUnfinishedPlaceholder(ch)
+    );
+
+    const mayarPrimary = DEFAULT_COMMERCIAL_PAYMENT_CHANNELS[0];
+    const hasMayar = cleaned.some((ch) => ch.id === 'ch-mayar-id');
+    const merged = hasMayar ? cleaned : [mayarPrimary, ...cleaned];
+    return merged.length > 0 ? merged : DEFAULT_COMMERCIAL_PAYMENT_CHANNELS;
   }, [primarySettings.commercialPaymentChannels]);
 
   const activeMarketChannels = useMemo<CommercialPaymentChannel[]>(() => {
     return allConfiguredChannels.filter((ch) => {
-      if (!ch.isActive) return false;
+      if (!ch.isActive || ch.category === 'CRYPTO') return false;
       if (lang === 'ID') {
         return ch.marketScope === 'ID' || ch.marketScope === 'BOTH';
       } else {
@@ -2813,11 +2845,11 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
   );
 
   const activeCheckoutAmountDisplay = useMemo(() => {
-    if (lang === 'EN' && selectedChannel?.category === 'CRYPTO') {
-      return `${activeSelectedPackage.priceCryptoDisplay} (${activeSelectedPackage.priceMain})`;
+    if (activeSelectedPackage.amountNumeric > 0) {
+      return `Rp ${activeSelectedPackage.amountNumeric.toLocaleString('id-ID')}`;
     }
     return activeSelectedPackage.priceMain;
-  }, [lang, selectedChannel, activeSelectedPackage]);
+  }, [activeSelectedPackage]);
 
   const openGoogleOnboardingModal = (
     pkgId:
@@ -3039,6 +3071,82 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
     setCheckoutWizardStep(2);
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  // Official Mayar Instant Checkout (QRIS, Virtual Account & E-Wallet) via POST /api/payment/orders
+  const handleLaunchMayarCheckout = async () => {
+    if (!buyerEmail.trim() || !buyerEmail.includes('@')) {
+      setCheckoutError('Mohon masukkan email aktif Anda terlebih dahulu.');
+      return;
+    }
+    if (TURNSTILE_PUBLIC_SITE_KEY && !checkoutTurnstileToken) {
+      setCheckoutError(
+        'Mohon selesaikan verifikasi keamanan (centang Cloudflare Turnstile) di atas sebelum melanjutkan pembayaran.'
+      );
+      return;
+    }
+
+    setIsLaunchingMayar(true);
+    setCheckoutError(null);
+    setVerificationFeedback(null);
+    try {
+      const res = await fetch('/api/payment/orders', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          packageId: activeSelectedPackage.id,
+          billingCycle: pricingBillingCycle,
+          extraDays:
+            pricingBillingCycle === 'daily'
+              ? activeSelectedPackage.extraDaysToBill || 5
+              : undefined,
+          channelCategory: 'MAYAR',
+          provider: 'MAYAR',
+          buyerEmail: buyerEmail.trim(),
+          buyerCoupleName: buyerCoupleName.trim() || buyerEmail.trim(),
+          buyerWhatsapp: buyerWhatsapp.trim() || undefined,
+          currency: 'IDR',
+          turnstileToken: checkoutTurnstileToken || undefined,
+          returnUrl:
+            typeof window !== 'undefined' ? window.location.href : undefined,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        redirectUrl?: string;
+        error?: string;
+        code?: string;
+        order?: { orderId?: string };
+      };
+
+      if (res.ok && data.redirectUrl) {
+        const officialOrderId = data.order?.orderId || currentOrderId;
+        setMayarRedirectUrl(data.redirectUrl);
+        setPaymentReference(officialOrderId);
+        setVerificationFeedback(
+          `Tautan pembayaran resmi Mayar (${officialOrderId}) berhasil dibuat! Selesaikan pembayaran via QRIS / Virtual Account / E-Wallet di jendela baru. Paket aktif otomatis setelah lunas.`
+        );
+        window.open(data.redirectUrl, '_blank', 'noopener,noreferrer');
+        return;
+      }
+
+      if (data.code === 'GATEWAY_NOT_CONFIGURED' || res.status === 503) {
+        setCheckoutError(
+          'Pembayaran instan Mayar sedang dalam proses aktivasi merchant. Anda dapat menggunakan metode Kartu Kredit/Debit atau PayPal, atau hubungi support@meplan.biz.id untuk penerbitan invoice resmi.'
+        );
+      } else {
+        setCheckoutError(
+          data.error || 'Gagal membuat tautan pembayaran Mayar. Silakan coba lagi.'
+        );
+      }
+    } catch {
+      setCheckoutError(
+        'Koneksi ke server pembayaran terputus. Silakan coba beberapa saat lagi.'
+      );
+    } finally {
+      setIsLaunchingMayar(false);
     }
   };
 
@@ -4555,9 +4663,9 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                         {
                           key: 'gift' as const,
                           num: '08',
-                          title: 'Amplop Digital EMV',
+                          title: 'Amplop Digital',
                           desc: isRoyalTier
-                            ? 'Bank, QRIS, PayPal & Crypto USDT'
+                            ? 'QRIS, Virtual Account, E-Wallet & Bank'
                             : 'Transfer Bank & QRIS (Domestik)',
                         },
                         {
@@ -6247,7 +6355,7 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                       <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FAF3E3] border border-[#D4AF37]/40 text-[#8B6914] text-[10px] font-extrabold uppercase tracking-wider self-start sm:self-auto shrink-0">
                         <Lock className="w-3.5 h-3.5" />
                         <span>
-                          {lang === 'ID' ? 'Enkripsi SSL/Web3' : 'SSL/Web3 Secured'}
+                          {lang === 'ID' ? 'Transaksi Terenkripsi SSL' : 'SSL Secured Checkout'}
                         </span>
                       </span>
                     </div>
@@ -6323,7 +6431,7 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                             : `Select Official Payment Method (${activeMarketChannels.length} Active Channels)`}
                         </label>
                         <span className="text-[10px] font-bold text-[#8B6914]">
-                          {lang === 'ID' ? 'Pasar Indonesia (IDR)' : 'Global Market (USD / USDT)'}
+                          {lang === 'ID' ? 'Pasar Indonesia (IDR)' : 'Global Market (USD)'}
                         </span>
                       </div>
 
@@ -6503,10 +6611,8 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
-                              {selectedChannel.category === 'CRYPTO'
-                                ? lang === 'ID'
-                                  ? 'Alamat Wallet Crypto Resmi'
-                                  : 'Official Crypto Wallet Address'
+                              {selectedChannel.id === 'ch-mayar-id'
+                                ? 'Payment Gateway Resmi'
                                 : selectedChannel.category === 'PAYPAL'
                                   ? lang === 'ID'
                                     ? 'Merchant PayPal Resmi'
@@ -6521,7 +6627,7 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                               </span>
                             )}
                           </div>
-                          <p className="font-mono text-xs font-extrabold text-stone-900 break-all mt-1">
+                          <p className="font-mono text-xs font-extrabold text-stone-900 break-words mt-1">
                             {selectedChannel.accountOrWalletAddress}
                           </p>
                           {selectedChannel.accountHolder && (
@@ -6533,40 +6639,43 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                             </p>
                           )}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleCopyPaymentValue(
-                              'target-wallet',
-                              selectedChannel.accountOrWalletAddress
-                            )
-                          }
-                          className="w-full max-w-full py-2 px-3 rounded-xl bg-gradient-to-r from-[#C5A059] to-[#B68D40] hover:from-[#B68D40] hover:to-[#9A742B] text-white font-extrabold text-[11px] inline-flex items-center justify-center gap-1.5 shadow-2xs transition-all"
-                        >
-                          {copiedPaymentKey === 'target-wallet' ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-white shrink-0" />
-                              <span className="truncate">
-                                {lang === 'ID'
-                                  ? 'Alamat / Rekening Tersalin!'
-                                  : 'Address / Account Copied!'}
-                              </span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5 shrink-0" />
-                              <span className="truncate">
-                                {selectedChannel.category === 'CRYPTO'
-                                  ? lang === 'ID'
-                                    ? 'Salin Alamat Wallet Crypto'
-                                    : 'Copy Crypto Wallet Address'
-                                  : lang === 'ID'
+                        {selectedChannel.id === 'ch-mayar-id' ? (
+                          <div className="w-full py-2 px-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-[11px] inline-flex items-center justify-center gap-1.5">
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>Verifikasi Otomatis via Webhook Mayar</span>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCopyPaymentValue(
+                                'target-wallet',
+                                selectedChannel.accountOrWalletAddress
+                              )
+                            }
+                            className="w-full max-w-full py-2 px-3 rounded-xl bg-gradient-to-r from-[#C5A059] to-[#B68D40] hover:from-[#B68D40] hover:to-[#9A742B] text-white font-extrabold text-[11px] inline-flex items-center justify-center gap-1.5 shadow-2xs transition-all"
+                          >
+                            {copiedPaymentKey === 'target-wallet' ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 text-white shrink-0" />
+                                <span className="truncate">
+                                  {lang === 'ID'
+                                    ? 'Alamat / Rekening Tersalin!'
+                                    : 'Address / Account Copied!'}
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate">
+                                  {lang === 'ID'
                                     ? 'Salin Tujuan Pembayaran'
                                     : 'Copy Payment Destination'}
-                              </span>
-                            </>
-                          )}
-                        </button>
+                                </span>
+                              </>
+                            )}
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -6690,7 +6799,7 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                     )}
 
                     {/* =============================================================== */}
-                    {/* PLUGIN 3: QRIS / BANK TRANSFER / E-WALLET (INDONESIA IDR)       */}
+                    {/* PLUGIN 3: MAYAR INSTANT / QRIS / BANK TRANSFER / E-WALLET (IDR) */}
                     {/* =============================================================== */}
                     {(selectedChannel.category === 'QRIS' ||
                       selectedChannel.category === 'BANK_TRANSFER' ||
@@ -6700,13 +6809,66 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                           <span className="text-[11px] font-extrabold uppercase tracking-wider text-stone-900 flex items-center gap-1.5">
                             <QrCode className="w-4 h-4 text-[#8B6914] shrink-0" />
                             <span>
-                              Pembayaran Instan Nasional (QRIS / BI-FAST / E-Wallet)
+                              {selectedChannel.id === 'ch-mayar-id'
+                                ? 'Pembayaran Otomatis Mayar (QRIS, Virtual Account & E-Wallet)'
+                                : 'Pembayaran Nasional (QRIS / Transfer Bank / E-Wallet)'}
                             </span>
                           </span>
                           <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">
-                            IDR Verified
+                            IDR Resmi
                           </span>
                         </div>
+
+                        {selectedChannel.id === 'ch-mayar-id' && (
+                          <div className="space-y-3">
+                            {TURNSTILE_PUBLIC_SITE_KEY && (
+                              <div className="flex justify-center py-1">
+                                <TurnstileWidget
+                                  siteKey={TURNSTILE_PUBLIC_SITE_KEY}
+                                  action="checkout"
+                                  onToken={(tok) => setCheckoutTurnstileToken(tok)}
+                                  onError={() => setCheckoutTurnstileToken('')}
+                                />
+                              </div>
+                            )}
+
+                            <button
+                              type="button"
+                              disabled={isLaunchingMayar}
+                              onClick={() => void handleLaunchMayarCheckout()}
+                              className="w-full max-w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-60 text-white font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer"
+                            >
+                              {isLaunchingMayar ? (
+                                <>
+                                  <RefreshCw className="w-4 h-4 animate-spin shrink-0" />
+                                  <span>Membuat Tautan Pembayaran Mayar...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <QrCode className="w-4 h-4 shrink-0" />
+                                  <span>
+                                    Bayar Sekarang via Mayar (QRIS / VA / E-Wallet)
+                                  </span>
+                                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                                </>
+                              )}
+                            </button>
+
+                            {mayarRedirectUrl && (
+                              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-center">
+                                <a
+                                  href={mayarRedirectUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-xs font-extrabold text-emerald-800 underline inline-flex items-center gap-1"
+                                >
+                                  <span>Buka ulang halaman pembayaran Mayar</span>
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                         {selectedChannel.qrCodeImageUrl && (
                           <div className="p-3.5 rounded-2xl bg-white border border-[#D4AF37]/40 flex flex-col items-center text-center space-y-2">
@@ -7901,8 +8063,9 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
             </section>
 
             {/* ================================================================= */}
-            {/* SECTION 5: 4 PAKET RESMI MEPLAN (#paket)                          */}
+            {/* SECTION 5: 4 PAKET RESMI MEPLAN (#paket / #harga alias)           */}
             {/* ================================================================= */}
+            <div id="harga" className="scroll-mt-16" aria-hidden="true" />
             <section
               id="paket"
               className="py-16 sm:py-20 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 scroll-mt-16"

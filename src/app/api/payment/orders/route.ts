@@ -5,6 +5,7 @@ import {
   normalizePlanCatalogConfig,
 } from '@/lib/packageCatalog';
 import { verifyTurnstileToken } from '@/lib/turnstile';
+import { verifyRequestSession } from '@/lib/sessionResolver';
 import { resolveClientIp, SITE_URL } from '@/lib/env';
 import { serverStore } from '@/lib/serverStore';
 import type { CommercialPaymentCategory, CommercialPaymentTransaction } from '@/types';
@@ -68,19 +69,23 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json().catch(() => null);
 
-    // Anti-bot guard for public checkout order creation when Turnstile is active
-    const captcha = await verifyTurnstileToken(body?.turnstileToken, {
-      expectedAction: 'checkout',
-      remoteIp: resolveClientIp(req.headers),
-    });
-    if (!captcha.success) {
-      return apiError(
-        captcha.skipped
-          ? 'Verifikasi keamanan sedang tidak tersedia. Coba lagi nanti.'
-          : 'Verifikasi keamanan Cloudflare Turnstile gagal. Silakan coba lagi.',
-        403,
-        { code: 'CAPTCHA_FAILED' }
-      );
+    // Authenticated dashboard users already passed login + session verification;
+    // require Cloudflare Turnstile only for unauthenticated public checkout requests.
+    const verifiedSession = await verifyRequestSession(req);
+    if (!verifiedSession) {
+      const captcha = await verifyTurnstileToken(body?.turnstileToken, {
+        expectedAction: 'checkout',
+        remoteIp: resolveClientIp(req.headers),
+      });
+      if (!captcha.success) {
+        return apiError(
+          captcha.skipped
+            ? 'Verifikasi keamanan sedang tidak tersedia. Coba lagi nanti.'
+            : 'Verifikasi keamanan Cloudflare Turnstile gagal. Silakan centang verifikasi lalu coba lagi.',
+          403,
+          { code: 'CAPTCHA_FAILED' }
+        );
+      }
     }
     const packageId = String(body?.packageId || '').trim().toUpperCase();
     const rawCycle = String(body?.billingCycle || 'monthly').trim().toLowerCase();
