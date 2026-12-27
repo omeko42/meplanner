@@ -703,6 +703,10 @@ export interface CommercialGatewayConfig {
   paypalClientId?: string;
   midtransClientKey?: string;
   midtransEnvironment?: 'sandbox' | 'production';
+  /** Toggle ON once Mayar KYC is approved & MAYAR_API_KEY is active on Vercel */
+  enableMayarAutoCheckout?: boolean;
+  /** Keep Manual QRIS (e.g. DANA Bisnis + receipt upload) active */
+  enableManualQrisCheckout?: boolean;
   enableWeb3AutoConnect?: boolean;
   enableOnChainAutoVerify?: boolean;
   autoProvisionClientOnPaid?: boolean;
@@ -763,6 +767,10 @@ export interface CommercialPaymentTransaction {
   buyerCoupleName: string;
   buyerWhatsapp?: string;
   paymentReference?: string;
+  /** Compressed receipt screenshot uploaded by buyer for manual QRIS / Bank Transfer */
+  proofImageUrl?: string;
+  proofFileName?: string;
+  proofUploadedAt?: string;
   status: CommercialPaymentStatus;
   retryCount: number;
   lastErrorOrTimeoutReason?: string;

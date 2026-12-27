@@ -22346,56 +22346,62 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={async () => {
-                                    try {
-                                      const res = await fetch('/api/payment/orders', {
-                                        method: 'POST',
-                                        credentials: 'same-origin',
-                                        headers: { 'Content-Type': 'application/json' },
-                                        body: JSON.stringify({
-                                          packageId: pkg.tierKey,
-                                          billingCycle: upgradeBillingCycle,
-                                          extraDays:
-                                            upgradeBillingCycle === 'daily'
-                                              ? pkg.extraDaysToBill
-                                              : undefined,
-                                          channelCategory: 'MAYAR',
-                                          provider: 'MAYAR',
-                                          clientId: activeWorkspaceClientId,
-                                          buyerEmail:
-                                            adminUser.email ||
-                                            `${adminUser.username}@meplan.biz.id`,
-                                          buyerCoupleName:
-                                            state.settings.siteTitle ||
-                                            `${state.settings.groomNickname} & ${state.settings.brideNickname}`,
-                                          returnUrl:
-                                            typeof window !== 'undefined'
-                                              ? window.location.href
-                                              : undefined,
-                                        }),
-                                      });
-                                      const data = await res.json().catch(() => ({}));
-                                      if (res.ok && data?.redirectUrl) {
-                                        showToast(
-                                          `Order ${data.order?.orderId || ''} tercatat. Mengarahkan ke halaman pembayaran aman Mayar...`
-                                        );
-                                        window.open(
-                                          data.redirectUrl,
-                                          '_blank',
-                                          'noopener,noreferrer'
-                                        );
-                                        return;
+                                    const mayarAutoActive = Boolean(
+                                      state.settings.commercialGatewayConfig
+                                        ?.enableMayarAutoCheckout
+                                    );
+                                    if (mayarAutoActive) {
+                                      try {
+                                        const res = await fetch('/api/payment/orders', {
+                                          method: 'POST',
+                                          credentials: 'same-origin',
+                                          headers: { 'Content-Type': 'application/json' },
+                                          body: JSON.stringify({
+                                            packageId: pkg.tierKey,
+                                            billingCycle: upgradeBillingCycle,
+                                            extraDays:
+                                              upgradeBillingCycle === 'daily'
+                                                ? pkg.extraDaysToBill
+                                                : undefined,
+                                            channelCategory: 'MAYAR',
+                                            provider: 'MAYAR',
+                                            clientId: activeWorkspaceClientId,
+                                            buyerEmail:
+                                              adminUser.email ||
+                                              `${adminUser.username}@meplan.biz.id`,
+                                            buyerCoupleName:
+                                              state.settings.siteTitle ||
+                                              `${state.settings.groomNickname} & ${state.settings.brideNickname}`,
+                                            returnUrl:
+                                              typeof window !== 'undefined'
+                                                ? window.location.href
+                                                : undefined,
+                                          }),
+                                        });
+                                        const data = await res.json().catch(() => ({}));
+                                        if (res.ok && data?.redirectUrl) {
+                                          showToast(
+                                            `Order ${data.order?.orderId || ''} tercatat. Mengarahkan ke halaman pembayaran aman Mayar...`
+                                          );
+                                          window.open(
+                                            data.redirectUrl,
+                                            '_blank',
+                                            'noopener,noreferrer'
+                                          );
+                                          return;
+                                        }
+                                        if (data?.error) {
+                                          showToast(String(data.error));
+                                        }
+                                      } catch {
+                                        // Fall through to landing checkout page
                                       }
-                                      if (data?.error) {
-                                        showToast(String(data.error));
-                                      }
-                                    } catch {
-                                      // Fall through to landing checkout page
                                     }
                                     if (onOpenLandingPage) {
                                       onOpenLandingPage();
                                     } else {
                                       showToast(
-                                        `Buka halaman Checkout MEPlan untuk mengaktifkan ${pkg.name} (${pkg.price}).`
+                                        `Buka halaman Checkout MEPlan (QRIS Manual / Upload Bukti) untuk mengaktifkan ${pkg.name} (${pkg.price}).`
                                       );
                                     }
                                   }}
@@ -23575,24 +23581,25 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             </div>
                           </div>
 
-                          {/* 3 Interactive Feature Toggles */}
+                          {/* Dual QRIS Mode Controls (Manual DANA QRIS + Auto Mayar Toggle) */}
                           <div className="grid grid-cols-1 gap-2.5">
                             {[
                               {
-                                key: 'enableWeb3AutoConnect' as const,
+                                key: 'enableManualQrisCheckout' as const,
                                 title:
-                                  '🦊 Dompet Kripto Instan (Web3)',
-                                desc: 'Memungkinkan klien membayar USDT (TRC20 / BEP20 / ERC20) secara instan dari dompet ekstensi/mobile dan otomatis menangkap TXID transaksi.',
+                                  '📱 QRIS Manual (DANA Bisnis + Upload Bukti Bayar)',
+                                desc: 'Aktifkan pembayaran via scan gambar QRIS DANA Bisnis di halaman checkout. Pembeli wajib unggah bukti bayar dan Anda klik Verifikasi di daftar transaksi.',
                                 checked:
-                                  gatewayCfg.enableWeb3AutoConnect !== false,
+                                  gatewayCfg.enableManualQrisCheckout !== false,
                               },
                               {
-                                key: 'enableOnChainAutoVerify' as const,
+                                key: 'enableMayarAutoCheckout' as const,
                                 title:
-                                  '⛓️ Cek Mutasi Blockchain Otomatis',
-                                desc: 'Memverifikasi validitas hash transaksi (TXID) langsung ke node publik blockchain tanpa biaya perantara dan otomatis mengubah status menjadi PAID_VERIFIED.',
-                                checked:
-                                  gatewayCfg.enableOnChainAutoVerify !== false,
+                                  '⚡ QRIS & VA Otomatis (Mayar Webhook)',
+                                desc: 'Nyalakan saklar ini begitu KYC Mayar sudah ACC & MAYAR_API_KEY aktif di Vercel. Saat OFF, Mayar tampil "Segera Aktif" di checkout agar pembeli langsung memakai QRIS Manual.',
+                                checked: Boolean(
+                                  gatewayCfg.enableMayarAutoCheckout
+                                ),
                               },
                               {
                                 key: 'autoProvisionClientOnPaid' as const,
@@ -23608,32 +23615,98 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                 key={toggle.key}
                                 className="p-3 rounded-xl bg-white border border-stone-200/90 hover:border-[#D4AF37]/60 flex items-center justify-between gap-3 cursor-pointer transition-all"
                               >
-                                <div className="flex items-center gap-1.5">
-                                  <span className="text-xs font-extrabold text-stone-900">
-                                    {toggle.title}
-                                  </span>
-                                  <InfoTooltip text={toggle.desc} />
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="text-xs font-extrabold text-stone-900">
+                                      {toggle.title}
+                                    </span>
+                                    <InfoTooltip text={toggle.desc} />
+                                  </div>
+                                  <p className="text-[10px] text-stone-500 mt-0.5 leading-snug">
+                                    {toggle.desc}
+                                  </p>
                                 </div>
                                 <input
                                   type="checkbox"
                                   checked={toggle.checked}
-                                  onChange={(e) =>
-                                    setSettingsForm((prev) => ({
-                                      ...prev,
-                                      commercialGatewayConfig: {
-                                        ...(prev.commercialGatewayConfig ??
-                                          state.settings
-                                            .commercialGatewayConfig ??
-                                          {}),
-                                        [toggle.key]: e.target.checked,
-                                      },
-                                    }))
-                                  }
+                                  onChange={async (e) => {
+                                    const nextGw = {
+                                      ...(settingsForm.commercialGatewayConfig ??
+                                        state.settings
+                                          .commercialGatewayConfig ??
+                                        {}),
+                                      [toggle.key]: e.target.checked,
+                                    };
+                                    const nextSettings: WeddingSettings = {
+                                      ...state.settings,
+                                      ...settingsForm,
+                                      commercialGatewayConfig: nextGw,
+                                      updatedBy: adminUser.username,
+                                    };
+                                    setSettingsFormInternal(nextSettings);
+                                    await commitImmediateSettings(nextSettings);
+                                    showToast(
+                                      `${toggle.title}: ${e.target.checked ? 'AKTIF' : 'NONAKTIF'} (tersimpan langsung)`
+                                    );
+                                  }}
                                   className="w-4 h-4 accent-[#B68D40] rounded cursor-pointer shrink-0"
                                 />
                               </label>
                             ))}
                           </div>
+
+                          {/* Quick Upload Box for Manual QRIS Image (DANA Bisnis) */}
+                          {(() => {
+                            const rawQris =
+                              settingsForm.commercialQrisImageUrl ||
+                              state.settings.commercialQrisImageUrl ||
+                              '';
+                            const validManualQris =
+                              rawQris && !rawQris.includes('paypal-qr')
+                                ? rawQris
+                                : '';
+                            return (
+                              <div className="p-3.5 rounded-xl bg-white border border-[#D4AF37]/45 flex flex-col sm:flex-row items-center justify-between gap-3">
+                                <div className="flex items-center gap-3 min-w-0">
+                                  {validManualQris ? (
+                                    <img
+                                      src={validManualQris}
+                                      alt="QRIS Manual DANA"
+                                      className="w-16 h-16 object-contain rounded-lg border border-stone-200 bg-white p-1 shrink-0"
+                                    />
+                                  ) : (
+                                    <div className="w-16 h-16 rounded-lg border border-dashed border-stone-300 bg-stone-50 flex items-center justify-center text-stone-400 text-[10px] font-bold text-center px-1 shrink-0">
+                                      Belum Ada QRIS
+                                    </div>
+                                  )}
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-extrabold text-stone-900">
+                                      Gambar QRIS Manual (DANA Bisnis)
+                                    </p>
+                                    <p className="text-[11px] text-stone-500 leading-snug mt-0.5">
+                                      {validManualQris
+                                        ? 'QRIS Manual sudah terpasang dan langsung tampil di Langkah 2 halaman Checkout.'
+                                        : 'Unggah gambar QRIS DANA Bisnis kamu di sini supaya langsung tampil di halaman Checkout.'}
+                                    </p>
+                                  </div>
+                                </div>
+                                <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-[#F9E8BE] font-extrabold text-[11px] cursor-pointer shrink-0">
+                                  <Upload className="w-3.5 h-3.5" />
+                                  <span>
+                                    {validManualQris
+                                      ? 'Ganti QRIS Manual'
+                                      : 'Upload QRIS DANA'}
+                                  </span>
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={handleUploadCommercialQrisFile}
+                                    className="hidden"
+                                  />
+                                </label>
+                              </div>
+                            );
+                          })()}
 
                           {/* Optional SDK Keys Grid */}
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
@@ -25267,6 +25340,52 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                         </p>
                                       </div>
                                     </div>
+
+                                    {tx.proofImageUrl && (
+                                      <div className="p-2.5 rounded-xl bg-amber-50/80 border border-amber-300/80 flex flex-wrap items-center justify-between gap-3">
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                          <img
+                                            src={tx.proofImageUrl}
+                                            alt={`Bukti bayar ${tx.orderId}`}
+                                            className="w-14 h-14 object-cover rounded-lg border border-amber-300 bg-white shrink-0"
+                                          />
+                                          <div className="min-w-0 text-[11px]">
+                                            <p className="font-extrabold text-amber-950">
+                                              📎 Bukti Pembayaran Diunggah Pembeli
+                                            </p>
+                                            <p className="text-amber-900/80 text-[10px] truncate">
+                                              {tx.proofFileName || 'bukti-qris.webp'}
+                                            </p>
+                                          </div>
+                                        </div>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const safeUrl =
+                                              tx.proofImageUrl &&
+                                              (tx.proofImageUrl.startsWith('data:image/') ||
+                                                tx.proofImageUrl.startsWith('https://'))
+                                                ? tx.proofImageUrl
+                                                : '';
+                                            if (!safeUrl) return;
+                                            const w = window.open('', '_blank');
+                                            if (w) {
+                                              w.document.title = `Bukti Bayar ${tx.orderId}`;
+                                              w.document.body.style.cssText =
+                                                'margin:0;background:#111;display:flex;align-items:center;justify-content:center;min-height:100vh;';
+                                              const imgEl = w.document.createElement('img');
+                                              imgEl.src = safeUrl;
+                                              imgEl.style.cssText =
+                                                'max-width:96vw;max-height:96vh;border-radius:12px;';
+                                              w.document.body.appendChild(imgEl);
+                                            }
+                                          }}
+                                          className="px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-[#F9E8BE] text-[10px] font-extrabold cursor-pointer shrink-0"
+                                        >
+                                          Perbesar Bukti ↗
+                                        </button>
+                                      </div>
+                                    )}
 
                                     {tx.lastErrorOrTimeoutReason && (
                                       <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-[11px] text-rose-800">

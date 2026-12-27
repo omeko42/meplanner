@@ -11,19 +11,34 @@ import {
 
 export const DEFAULT_COMMERCIAL_PAYMENT_CHANNELS: CommercialPaymentChannel[] = [
   {
+    id: 'ch-qris-manual-id',
+    category: 'QRIS',
+    marketScope: 'ID',
+    providerName: 'QRIS Manual (DANA Bisnis / Semua Bank & E-Wallet)',
+    accountOrWalletAddress: 'Scan QRIS DANA Bisnis • Upload Bukti Bayar',
+    accountHolder: 'MEPlan (My Event Planner)',
+    networkOrBranch: 'DANA, GoPay, OVO, ShopeePay & Semua M-Banking',
+    qrCodeImageUrl: '',
+    minAmountNote: 'Mulai Rp 10.000',
+    instructions:
+      'Scan kode QRIS di atas melalui aplikasi DANA, GoPay, OVO, ShopeePay, atau M-Banking sesuai nominal paket, lalu unggah screenshot bukti pembayaran di bawah untuk verifikasi admin.',
+    isActive: true,
+    updatedAt: '2026-12-27T11:50:00+07:00',
+  },
+  {
     id: 'ch-mayar-id',
     category: 'QRIS',
     marketScope: 'ID',
-    providerName: 'Mayar Instan (QRIS, Virtual Account & E-Wallet)',
+    providerName: 'QRIS & VA Otomatis (Mayar)',
     accountOrWalletAddress: 'Checkout Otomatis Mayar • QRIS, VA Bank & E-Wallet',
     accountHolder: 'MEPlan (My Event Planner)',
-    networkOrBranch: 'QRIS, VA BCA/BRI/BNI/Mandiri, GoPay, OVO, DANA, ShopeePay',
+    networkOrBranch: 'Aktif Otomatis via Webhook Mayar',
     qrCodeImageUrl: '',
     minAmountNote: 'Mulai Rp 10.000',
     instructions:
       'Klik tombol Bayar Sekarang via Mayar untuk menyelesaikan pembayaran secara otomatis melalui QRIS, Virtual Account bank nasional, atau e-wallet. Paket aktif otomatis setelah transaksi berhasil.',
-    isActive: true,
-    updatedAt: '2026-12-27T11:30:00+07:00',
+    isActive: false,
+    updatedAt: '2026-12-27T11:50:00+07:00',
   },
   {
     id: 'ch-card-global',
@@ -39,7 +54,7 @@ export const DEFAULT_COMMERCIAL_PAYMENT_CHANNELS: CommercialPaymentChannel[] = [
     instructions:
       'Klik tombol Checkout Kartu Kredit/Debit untuk menyelesaikan pembayaran aman via gateway Visa/Mastercard resmi, lalu catat referensi transaksi Anda.',
     isActive: true,
-    updatedAt: '2026-12-27T11:30:00+07:00',
+    updatedAt: '2026-12-27T11:50:00+07:00',
   },
   {
     id: 'ch-paypal-global',
@@ -55,7 +70,7 @@ export const DEFAULT_COMMERCIAL_PAYMENT_CHANNELS: CommercialPaymentChannel[] = [
     instructions:
       'Scan QR Code PayPal resmi di bawah atau klik tombol PayPal Checkout, lalu masukkan Transaction ID PayPal Anda untuk verifikasi.',
     isActive: true,
-    updatedAt: '2026-12-27T11:30:00+07:00',
+    updatedAt: '2026-12-27T11:50:00+07:00',
   },
 ];
 
@@ -326,14 +341,19 @@ export const INITIAL_SETTINGS: WeddingSettings = {
   contactWhatsappNumber: '',
   contactBusinessEmail: 'support@meplan.biz.id',
   defaultLanguage: 'ID',
-  commercialBankTransferInfo: 'Mayar (QRIS / Virtual Account / E-Wallet)',
-  commercialQrisImageUrl: '/paypal-qr-mwm.png',
+  commercialBankTransferInfo: 'QRIS Manual (DANA Bisnis) & Mayar Otomatis',
+  commercialQrisImageUrl: '',
   commercialCreditCardUrl: 'https://www.paypal.com/ncp/payment/GJNLQTV45Y9NY',
   commercialPaypalUrl: 'https://www.paypal.com/ncp/payment/GJNLQTV45Y9NY',
   commercialCryptoWalletAddress: '',
   commercialCryptoNetwork: '',
   commercialPaymentChannels: DEFAULT_COMMERCIAL_PAYMENT_CHANNELS,
   commercialPayments: [],
+  commercialGatewayConfig: {
+    enableManualQrisCheckout: true,
+    enableMayarAutoCheckout: false,
+    autoProvisionClientOnPaid: true,
+  },
   autoHideFlaggedWishes: true,
   moderationBlockedKeywords: '',
 

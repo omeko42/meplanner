@@ -41,6 +41,8 @@ import {
   Music,
   BookOpen,
   Menu,
+  Upload,
+  Trash2,
 } from 'lucide-react';
 import {
   computeEffectiveMonthlyFromYearly,
@@ -1727,6 +1729,9 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
   const [checkoutTurnstileToken, setCheckoutTurnstileToken] = useState<string>('');
   const [isLaunchingMayar, setIsLaunchingMayar] = useState(false);
   const [mayarRedirectUrl, setMayarRedirectUrl] = useState<string | null>(null);
+  const [proofImageUrl, setProofImageUrl] = useState<string>('');
+  const [proofFileName, setProofFileName] = useState<string>('');
+  const [isCompressingProof, setIsCompressingProof] = useState<boolean>(false);
 
   // Commercial Catalog Modals & Interactive States
   const [selectedCatalogThemeId, setSelectedCatalogThemeId] = useState<string>(
@@ -1776,7 +1781,33 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
     return () => window.clearInterval(timer);
   }, [isCheckoutPageOpen, checkoutWizardStep]);
 
-  // Sanitized Official Payment Channels (KYC-compliant: excludes Crypto & unfinished placeholders, prioritizes Mayar Instan for ID)
+  const isMayarAutoEnabled = Boolean(
+    primarySettings.commercialGatewayConfig?.enableMayarAutoCheckout
+  );
+  const isManualQrisEnabled =
+    primarySettings.commercialGatewayConfig?.enableManualQrisCheckout !== false;
+
+  const resolvedManualQrisImage = useMemo<string>(() => {
+    const channels = primarySettings.commercialPaymentChannels || [];
+    const customQrisCh = channels.find(
+      (c) =>
+        c.category === 'QRIS' &&
+        c.id !== 'ch-mayar-id' &&
+        c.qrCodeImageUrl &&
+        !c.qrCodeImageUrl.includes('paypal-qr')
+    );
+    if (customQrisCh?.qrCodeImageUrl) return customQrisCh.qrCodeImageUrl;
+    const rawSettingsQr = (primarySettings.commercialQrisImageUrl || '').trim();
+    if (rawSettingsQr && !rawSettingsQr.includes('paypal-qr')) {
+      return rawSettingsQr;
+    }
+    return '';
+  }, [
+    primarySettings.commercialPaymentChannels,
+    primarySettings.commercialQrisImageUrl,
+  ]);
+
+  // Sanitized Official Payment Channels (KYC-compliant: Dual QRIS Manual + Mayar Auto controlled via Superadmin toggle, zero Crypto/placeholders)
   const allConfiguredChannels = useMemo<CommercialPaymentChannel[]>(() => {
     const raw =
       primarySettings.commercialPaymentChannels &&
@@ -1799,15 +1830,50 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
       return false;
     };
 
-    const cleaned = raw.filter(
-      (ch) => ch.isActive && ch.category !== 'CRYPTO' && !isUnfinishedPlaceholder(ch)
+    const cleanedOther = raw.filter(
+      (ch) =>
+        ch.isActive &&
+        ch.category !== 'CRYPTO' &&
+        ch.id !== 'ch-mayar-id' &&
+        ch.id !== 'ch-qris-manual-id' &&
+        !(ch.id === 'ch-qris-id' && isManualQrisEnabled) &&
+        !isUnfinishedPlaceholder(ch)
     );
 
-    const mayarPrimary = DEFAULT_COMMERCIAL_PAYMENT_CHANNELS[0];
-    const hasMayar = cleaned.some((ch) => ch.id === 'ch-mayar-id');
-    const merged = hasMayar ? cleaned : [mayarPrimary, ...cleaned];
-    return merged.length > 0 ? merged : DEFAULT_COMMERCIAL_PAYMENT_CHANNELS;
-  }, [primarySettings.commercialPaymentChannels]);
+    const existingManualCh = raw.find(
+      (ch) => ch.id === 'ch-qris-manual-id' || (ch.id === 'ch-qris-id' && !isUnfinishedPlaceholder(ch))
+    );
+    const manualQrisDefault = DEFAULT_COMMERCIAL_PAYMENT_CHANNELS[0];
+    const manualQrisChannel: CommercialPaymentChannel = {
+      ...manualQrisDefault,
+      ...(existingManualCh || {}),
+      id: 'ch-qris-manual-id',
+      isActive: isManualQrisEnabled,
+      qrCodeImageUrl:
+        (existingManualCh?.qrCodeImageUrl && !existingManualCh.qrCodeImageUrl.includes('paypal-qr')
+          ? existingManualCh.qrCodeImageUrl
+          : '') || resolvedManualQrisImage,
+    };
+
+    const mayarAutoDefault = DEFAULT_COMMERCIAL_PAYMENT_CHANNELS[1];
+    const mayarAutoChannel: CommercialPaymentChannel = {
+      ...mayarAutoDefault,
+      id: 'ch-mayar-id',
+      isActive: isMayarAutoEnabled,
+    };
+
+    const ordered: CommercialPaymentChannel[] = [];
+    if (isMayarAutoEnabled) ordered.push(mayarAutoChannel);
+    if (isManualQrisEnabled) ordered.push(manualQrisChannel);
+    ordered.push(...cleanedOther);
+
+    return ordered.length > 0 ? ordered : [manualQrisChannel];
+  }, [
+    primarySettings.commercialPaymentChannels,
+    isMayarAutoEnabled,
+    isManualQrisEnabled,
+    resolvedManualQrisImage,
+  ]);
 
   const activeMarketChannels = useMemo<CommercialPaymentChannel[]>(() => {
     return allConfiguredChannels.filter((ch) => {
@@ -3074,6 +3140,60 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
     }
   };
 
+  // Client-side lightweight receipt compressor for Manual QRIS / Bank Transfer proof uploads (~40-90 KB)
+  const handleProofFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setCheckoutError('Mohon pilih file gambar bukti transfer (JPG, PNG, atau WEBP).');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setCheckoutError('Ukuran gambar bukti maksimal 10 MB.');
+      return;
+    }
+    setIsCompressingProof(true);
+    setCheckoutError(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') {
+        setIsCompressingProof(false);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 960;
+        const scale = Math.min(
+          1,
+          maxSide / Math.max(1, img.naturalWidth || img.width, img.naturalHeight || img.height)
+        );
+        const w = Math.max(64, Math.round((img.naturalWidth || img.width) * scale));
+        const h = Math.max(64, Math.round((img.naturalHeight || img.height) * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, w, h);
+          let out = canvas.toDataURL('image/webp', 0.78);
+          if (!out.startsWith('data:image/webp')) {
+            out = canvas.toDataURL('image/jpeg', 0.78);
+          }
+          setProofImageUrl(out);
+          setProofFileName(file.name);
+        }
+        setIsCompressingProof(false);
+      };
+      img.onerror = () => {
+        setCheckoutError('Gagal memproses gambar bukti pembayaran. Coba foto lain.');
+        setIsCompressingProof(false);
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  };
+
   // Official Mayar Instant Checkout (QRIS, Virtual Account & E-Wallet) via POST /api/payment/orders
   const handleLaunchMayarCheckout = async () => {
     if (!buyerEmail.trim() || !buyerEmail.includes('@')) {
@@ -3266,7 +3386,15 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
   const executeIdempotentPaymentSubmission = async () => {
     const trimmedEmail = buyerEmail.trim();
     const trimmedCouple = buyerCoupleName.trim();
-    const trimmedRef = paymentReference.trim();
+    const isManualProofChannel =
+      Boolean(selectedChannel) &&
+      selectedChannel!.id !== 'ch-mayar-id' &&
+      (selectedChannel!.category === 'QRIS' ||
+        selectedChannel!.category === 'BANK_TRANSFER' ||
+        selectedChannel!.category === 'EWALLET');
+    const trimmedRef =
+      paymentReference.trim() ||
+      (isManualProofChannel && proofImageUrl ? `BUKTI-${currentOrderId}` : '');
 
     if (!trimmedEmail || !trimmedEmail.includes('@')) {
       setCheckoutError(
@@ -3284,19 +3412,27 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
       );
       return;
     }
-    if (!trimmedRef) {
-      setCheckoutError(
-        lang === 'ID'
-          ? 'Mohon masukkan Nomor Referensi / TXID / ID Transaksi atau gunakan tombol isi otomatis.'
-          : 'Please enter your Payment Reference / TXID / Transaction ID.'
-      );
-      return;
-    }
     if (!selectedChannel) {
       setCheckoutError(
         lang === 'ID'
           ? 'Pilih metode pembayaran terlebih dahulu.'
           : 'Please select a payment method first.'
+      );
+      return;
+    }
+    if (isManualProofChannel && !proofImageUrl) {
+      setCheckoutError(
+        lang === 'ID'
+          ? 'Mohon unggah screenshot / foto bukti pembayaran QRIS terlebih dahulu sebelum mengirim konfirmasi.'
+          : 'Please upload a screenshot/photo of your payment receipt first.'
+      );
+      return;
+    }
+    if (!trimmedRef) {
+      setCheckoutError(
+        lang === 'ID'
+          ? 'Mohon masukkan Nomor Referensi / ID Transaksi atau gunakan tombol isi otomatis.'
+          : 'Please enter your Payment Reference / Transaction ID.'
       );
       return;
     }
@@ -3468,13 +3604,16 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
         buyerCoupleName: trimmedCouple,
         buyerWhatsapp: buyerWhatsapp.trim() || undefined,
         paymentReference: trimmedRef,
+        proofImageUrl: proofImageUrl || undefined,
+        proofFileName: proofFileName || undefined,
+        proofUploadedAt: proofImageUrl ? nowIso : undefined,
         status: verifiedStatus,
         retryCount: nextRetryCount,
         verifiedAt: verifiedStatus === 'PAID_VERIFIED' ? nowIso : undefined,
         verifiedBy: verifiedByActor,
         onChainVerified: isOnChainConfirmed,
         blockchainExplorerUrl: explorerUrl,
-        verificationMethod: verifiedMethodText,
+        verificationMethod: isManualProofChannel ? 'MANUAL_RECEIPT' : verifiedMethodText,
         expiresAt:
           isSameIdempotencyKey && activeTransaction?.expiresAt
             ? activeTransaction.expiresAt
@@ -6486,6 +6625,36 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                             </button>
                           );
                         })}
+
+                        {/* Show upcoming Auto-Mayar QRIS card cleanly when Mayar toggle is OFF in Superadmin */}
+                        {lang === 'ID' && !isMayarAutoEnabled && (
+                          <div
+                            aria-disabled="true"
+                            className="min-w-0 overflow-hidden p-3.5 rounded-2xl border border-dashed border-stone-300 bg-stone-50/90 text-left flex items-start justify-between gap-2.5 opacity-80 select-none"
+                          >
+                            <div className="flex items-start gap-2.5 min-w-0">
+                              <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 bg-white border border-stone-200 text-stone-400">
+                                <QrCode className="w-4 h-4" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1 mb-1">
+                                  <span className="inline-block text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-800">
+                                    SEGERA AKTIF
+                                  </span>
+                                  <span className="inline-block text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-white border border-stone-200 text-stone-500">
+                                    OTOMATIS
+                                  </span>
+                                </div>
+                                <p className="text-xs font-extrabold text-stone-700 leading-snug break-words">
+                                  QRIS &amp; VA Otomatis (Mayar)
+                                </p>
+                                <p className="text-[10px] text-stone-500 mt-0.5">
+                                  Menunggu aktivasi merchant Mayar • Gunakan QRIS Manual di samping
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -6799,7 +6968,7 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                     )}
 
                     {/* =============================================================== */}
-                    {/* PLUGIN 3: MAYAR INSTANT / QRIS / BANK TRANSFER / E-WALLET (IDR) */}
+                    {/* PLUGIN 3: MAYAR INSTANT / QRIS MANUAL + UPLOAD BUKTI BAYAR (IDR)*/}
                     {/* =============================================================== */}
                     {(selectedChannel.category === 'QRIS' ||
                       selectedChannel.category === 'BANK_TRANSFER' ||
@@ -6811,15 +6980,23 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                             <span>
                               {selectedChannel.id === 'ch-mayar-id'
                                 ? 'Pembayaran Otomatis Mayar (QRIS, Virtual Account & E-Wallet)'
-                                : 'Pembayaran Nasional (QRIS / Transfer Bank / E-Wallet)'}
+                                : 'QRIS Manual (DANA Bisnis / Semua Bank & E-Wallet)'}
                             </span>
                           </span>
-                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">
-                            IDR Resmi
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                              selectedChannel.id === 'ch-mayar-id'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-amber-100 text-amber-900'
+                            }`}
+                          >
+                            {selectedChannel.id === 'ch-mayar-id'
+                              ? 'Otomatis Aktif'
+                              : 'Manual • Upload Bukti'}
                           </span>
                         </div>
 
-                        {selectedChannel.id === 'ch-mayar-id' && (
+                        {selectedChannel.id === 'ch-mayar-id' ? (
                           <div className="space-y-3">
                             {TURNSTILE_PUBLIC_SITE_KEY && (
                               <div className="flex justify-center py-1">
@@ -6868,19 +7045,114 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                               </div>
                             )}
                           </div>
-                        )}
+                        ) : (
+                          <div className="space-y-4">
+                            {/* Manual QRIS Image Display (DANA Bisnis / Custom QRIS uploaded in Superadmin) */}
+                            {selectedChannel.qrCodeImageUrl || resolvedManualQrisImage ? (
+                              <div className="p-4 rounded-2xl bg-white border border-[#D4AF37]/40 flex flex-col items-center text-center space-y-2 shadow-2xs">
+                                <p className="text-xs font-extrabold text-stone-900">
+                                  Scan QRIS Resmi — {selectedChannel.providerName}
+                                </p>
+                                <img
+                                  src={selectedChannel.qrCodeImageUrl || resolvedManualQrisImage}
+                                  alt="QRIS Manual MEPlan"
+                                  className="max-h-64 w-auto rounded-xl border border-stone-200 p-2 bg-white shadow-xs"
+                                />
+                                <p className="text-[11px] text-stone-500">
+                                  Bayar tepat sebesar{' '}
+                                  <strong className="text-stone-900">
+                                    {activeCheckoutAmountDisplay}
+                                  </strong>{' '}
+                                  menggunakan DANA, GoPay, OVO, ShopeePay, atau M-Banking.
+                                </p>
+                              </div>
+                            ) : (
+                              <div className="p-3.5 rounded-2xl bg-amber-50/90 border border-amber-200 text-xs text-amber-950 space-y-1">
+                                <p className="font-extrabold">
+                                  Kode QRIS Manual sedang disiapkan admin.
+                                </p>
+                                <p className="text-[11px] text-amber-900/90 leading-relaxed">
+                                  Admin dapat langsung mengunggah gambar QRIS DANA Bisnis di{' '}
+                                  <strong>Superadmin → Pembayaran → QRIS Manual</strong>, atau pembeli dapat meminta QRIS resmi lewat{' '}
+                                  <strong>support@meplan.biz.id</strong> lalu mengunggah bukti transfer di bawah.
+                                </p>
+                              </div>
+                            )}
 
-                        {selectedChannel.qrCodeImageUrl && (
-                          <div className="p-3.5 rounded-2xl bg-white border border-[#D4AF37]/40 flex flex-col items-center text-center space-y-2">
-                            <p className="text-xs font-extrabold text-stone-900">
-                              Scan Barcode QRIS Resmi —{' '}
-                              {selectedChannel.providerName}
-                            </p>
-                            <img
-                              src={selectedChannel.qrCodeImageUrl}
-                              alt="QRIS Barcode"
-                              className="max-h-56 w-auto rounded-xl border border-stone-200 p-2 bg-white shadow-xs"
-                            />
+                            {/* Upload Bukti Pembayaran (Required for Manual QRIS / Transfer) */}
+                            <div className="p-4 rounded-2xl bg-white border-2 border-dashed border-[#D4AF37]/60 space-y-3">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-xs font-extrabold text-stone-900 flex items-center gap-1.5">
+                                  <Upload className="w-4 h-4 text-[#B68D40] shrink-0" />
+                                  <span>Unggah Bukti Pembayaran (Screenshot / Struk) *</span>
+                                </p>
+                                {proofImageUrl && (
+                                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">
+                                    ✓ Bukti Terlampir
+                                  </span>
+                                )}
+                              </div>
+
+                              {proofImageUrl ? (
+                                <div className="flex flex-col sm:flex-row items-center gap-3 p-2.5 rounded-xl bg-[#FAF8F5] border border-stone-200">
+                                  <img
+                                    src={proofImageUrl}
+                                    alt="Preview Bukti Pembayaran"
+                                    className="w-24 h-24 object-cover rounded-lg border border-stone-300 bg-white shrink-0"
+                                  />
+                                  <div className="flex-1 min-w-0 text-center sm:text-left space-y-1.5">
+                                    <p className="text-xs font-bold text-stone-900 truncate">
+                                      {proofFileName || 'bukti-pembayaran.webp'}
+                                    </p>
+                                    <p className="text-[11px] text-emerald-700 font-semibold">
+                                      Bukti berhasil dikompresi &amp; siap dikirim untuk verifikasi admin.
+                                    </p>
+                                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-0.5">
+                                      <label className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-white text-[11px] font-bold cursor-pointer">
+                                        <Upload className="w-3 h-3" />
+                                        <span>Ganti Foto</span>
+                                        <input
+                                          type="file"
+                                          accept="image/*"
+                                          onChange={handleProofFileChange}
+                                          className="hidden"
+                                        />
+                                      </label>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setProofImageUrl('');
+                                          setProofFileName('');
+                                        }}
+                                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                        <span>Hapus</span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
+                              ) : (
+                                <label className="flex flex-col items-center justify-center gap-1.5 py-5 px-4 rounded-xl bg-[#FAF8F5] hover:bg-[#FAF3E3]/70 border border-stone-200 cursor-pointer transition-all text-center">
+                                  <Upload className="w-6 h-6 text-[#B68D40]" />
+                                  <span className="text-xs font-extrabold text-stone-900">
+                                    {isCompressingProof
+                                      ? 'Mengompresi gambar bukti...'
+                                      : 'Klik untuk Pilih Foto / Screenshot Bukti Bayar'}
+                                  </span>
+                                  <span className="text-[10px] text-stone-500">
+                                    Format JPG, PNG, atau WEBP (maks. 10 MB, otomatis dikompresi ringan)
+                                  </span>
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    disabled={isCompressingProof}
+                                    onChange={handleProofFileChange}
+                                    className="hidden"
+                                  />
+                                </label>
+                              )}
+                            </div>
                           </div>
                         )}
 
@@ -6947,43 +7219,42 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                           <label className="text-[11px] font-extrabold uppercase tracking-wider text-stone-700">
-                            {selectedChannel.category === 'CRYPTO'
+                            {selectedChannel.category === 'PAYPAL' ||
+                            selectedChannel.category === 'CREDIT_CARD'
                               ? lang === 'ID'
-                                ? 'TXID / Transaction Hash Blockchain *'
-                                : 'Blockchain TXID / Transaction Hash *'
-                              : selectedChannel.category === 'PAYPAL' ||
-                                  selectedChannel.category === 'CREDIT_CARD'
-                                ? lang === 'ID'
-                                  ? 'ID Transaksi PayPal / 4 Digit Terakhir Kartu *'
-                                  : 'PayPal Transaction ID / Card Last 4 Digits *'
-                                : 'Nomor Referensi Transfer / RRN QRIS *'}
+                                ? 'ID Transaksi PayPal / 4 Digit Terakhir Kartu *'
+                                : 'PayPal Transaction ID / Card Last 4 Digits *'
+                              : selectedChannel.id === 'ch-mayar-id'
+                                ? 'Nomor Order / Referensi Mayar *'
+                                : 'Nomor Referensi / Catatan Transfer (Opsional jika sudah unggah bukti)'}
                           </label>
-                          {selectedChannel.category !== 'CRYPTO' && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPaymentReference(`INV-${currentOrderId}`)
-                              }
-                              className="text-[10px] font-extrabold text-[#8B6914] hover:underline text-left"
-                            >
-                              {lang === 'ID'
-                                ? `+ Gunakan ID Invoice Otomatis (INV-${currentOrderId})`
-                                : `+ Auto-Fill Invoice ID (INV-${currentOrderId})`}
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPaymentReference(`INV-${currentOrderId}`)
+                            }
+                            className="text-[10px] font-extrabold text-[#8B6914] hover:underline text-left"
+                          >
+                            {lang === 'ID'
+                              ? `+ Gunakan ID Invoice Otomatis (INV-${currentOrderId})`
+                              : `+ Auto-Fill Invoice ID (INV-${currentOrderId})`}
+                          </button>
                         </div>
                         <input
                           type="text"
-                          required
+                          required={
+                            selectedChannel.id === 'ch-mayar-id' ||
+                            selectedChannel.category === 'PAYPAL' ||
+                            selectedChannel.category === 'CREDIT_CARD' ||
+                            !proofImageUrl
+                          }
                           value={paymentReference}
                           onChange={(e) => setPaymentReference(e.target.value)}
                           placeholder={
-                            selectedChannel.category === 'CRYPTO'
-                              ? '0x... / TRC20 Transaction Hash (64 hex chars)'
-                              : selectedChannel.category === 'PAYPAL' ||
-                                  selectedChannel.category === 'CREDIT_CARD'
-                                ? `PAYPAL-${currentOrderId}`
-                                : `INV-${currentOrderId} / Nomor Referensi Bank`
+                            selectedChannel.category === 'PAYPAL' ||
+                            selectedChannel.category === 'CREDIT_CARD'
+                              ? `PAYPAL-${currentOrderId}`
+                              : `Opsional: Nomor RRN / nama pengirim di DANA / M-Banking`
                           }
                           className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-[#FAF8F5] text-xs font-mono font-bold text-stone-900 focus:border-[#B68D40] focus:bg-white focus:outline-none"
                         />
@@ -7137,6 +7408,24 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                         </strong>
                       </div>
                     </div>
+
+                    {(activeTransaction?.proofImageUrl || proofImageUrl) && (
+                      <div className="p-3.5 rounded-2xl bg-white border border-emerald-200 flex items-center gap-3.5">
+                        <img
+                          src={activeTransaction?.proofImageUrl || proofImageUrl}
+                          alt="Bukti Pembayaran Terlampir"
+                          className="w-16 h-16 object-cover rounded-xl border border-stone-200 shrink-0"
+                        />
+                        <div className="min-w-0 text-xs">
+                          <p className="font-extrabold text-emerald-900">
+                            ✓ Bukti Pembayaran Terlampir
+                          </p>
+                          <p className="text-stone-600 text-[11px] mt-0.5">
+                            Tangkapan layar bukti transfer Anda sudah diterima admin MEPlan untuk verifikasi &amp; aktivasi paket.
+                          </p>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Optional Blockchain Explorer Proof & Provisioned Client Badges */}
                     {(activeTransaction?.blockchainExplorerUrl ||
