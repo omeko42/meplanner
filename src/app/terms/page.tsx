@@ -3,9 +3,9 @@ import Link from 'next/link';
 import { ArrowLeft, FileText } from 'lucide-react';
 
 export const metadata: Metadata = {
-  title: 'Syarat & Ketentuan — MEPlanner',
+  title: 'Syarat & Ketentuan — MEPlan',
   description:
-    'Syarat dan ketentuan penggunaan platform manajemen acara dan undangan digital MEPlanner.',
+    'Syarat dan ketentuan penggunaan platform manajemen acara dan undangan digital MEPlan sesuai hukum Indonesia termasuk UU PDP & PP No. 33/2026.',
 };
 
 export default function TermsOfServicePage() {
@@ -18,7 +18,7 @@ export default function TermsOfServicePage() {
             className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-500 hover:text-[#8B6914] transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Kembali ke MEPlanner</span>
+            <span>Kembali ke MEPlan</span>
           </Link>
           <Link
             href="/privacy"
@@ -38,7 +38,7 @@ export default function TermsOfServicePage() {
               Syarat &amp; Ketentuan Layanan (Terms of Service)
             </h1>
             <p className="text-xs text-stone-500 mt-1.5">
-              Terakhir diperbarui: 25 November 2026 &bull; MEPlanner (My Event Planner)
+              Terakhir diperbarui: 29 Desember 2026 &bull; MEPlan (meplan.biz.id)
             </p>
           </header>
 
@@ -46,12 +46,13 @@ export default function TermsOfServicePage() {
             <section className="space-y-2">
               <h2 className="text-base font-extrabold text-stone-900">1. Penerimaan Ketentuan</h2>
               <p>
-                Dengan mengakses situs, membuat ruang kerja acara, atau menggunakan fitur undangan
-                digital MEPlanner, Anda menyetujui Syarat &amp; Ketentuan ini beserta{' '}
+                Dengan mendaftar, membuat ruang kerja acara, melakukan pembayaran paket, atau
+                menggunakan fitur undangan digital MEPlan, Anda menyetujui Syarat &amp; Ketentuan ini
+                beserta{' '}
                 <Link href="/privacy" className="font-bold text-[#8B6914] hover:underline">
                   Kebijakan Privasi
                 </Link>{' '}
-                kami.
+                kami yang disusun mengacu pada UU PDP No. 27 Tahun 2022 dan PP No. 33 Tahun 2026.
               </p>
             </section>
 
@@ -59,8 +60,8 @@ export default function TermsOfServicePage() {
               <h2 className="text-base font-extrabold text-stone-900">2. Akun, Peran &amp; Keamanan</h2>
               <ul className="list-disc pl-5 space-y-1.5">
                 <li>
-                  Pemilik akun bertanggung jawab menjaga kerahasiaan kata sandi dan akun Google yang
-                  terhubung dengan ruang kerja MEPlanner.
+                  Pemilik akun bertanggung jawab menjaga kerahasiaan kata sandi, PIN panitia, tautan
+                  gabung tim, dan akun Google yang terhubung dengan ruang kerja MEPlan.
                 </li>
                 <li>
                   Pengguna dilarang mencoba mengakses ruang kerja klien lain, memanipulasi token
@@ -70,21 +71,30 @@ export default function TermsOfServicePage() {
             </section>
 
             <section className="space-y-2">
-              <h2 className="text-base font-extrabold text-stone-900">3. Paket Layanan &amp; Pembayaran</h2>
+              <h2 className="text-base font-extrabold text-stone-900">3. Paket Layanan, Masa Aktif &amp; Pembayaran</h2>
               <p>
-                Nominal, mata uang, dan aktivasi paket berlangganan MEPlanner diverifikasi secara
-                otoritatif di sisi server. Setelah paket diaktifkan dan tautan undangan publik
-                digunakan untuk acara, biaya paket bersifat final kecuali terjadi kegagalan sistem
-                yang terverifikasi dari pihak MEPlanner.
+                Nominal, mata uang, dan aktivasi paket berlangganan MEPlan diverifikasi secara
+                otoritatif di sisi server (termasuk melalui QRIS manual maupun gerbang pembayaran
+                resmi Mayar). Setelah paket diaktifkan dan ruang kerja digunakan, biaya paket bersifat
+                final kecuali terjadi kegagalan sistem yang terverifikasi dari pihak MEPlan.
+              </p>
+              <p>
+                Saat masa aktif paket berakhir dan melewati masa tenggang, MEPlan mengirimkan arsip
+                data lengkap acara ke email/Google Drive yang Anda tentukan sebelum membersihkan data
+                ruang kerja dari server demi keamanan privasi.
               </p>
             </section>
 
             <section className="space-y-2">
-              <h2 className="text-base font-extrabold text-stone-900">4. Konten Pengguna &amp; Moderasi</h2>
+              <h2 className="text-base font-extrabold text-stone-900">
+                4. Konten Pengguna &amp; Tanggung Jawab Data Tamu (UU PDP)
+              </h2>
               <p>
                 Seluruh foto, musik, teks acara, dan daftar tamu yang diunggah sepenuhnya menjadi
-                tanggung jawab pemilik acara. Pengguna wajib memastikan konten yang diunggah tidak
-                melanggar hak cipta pihak lain maupun hukum yang berlaku di Indonesia.
+                tanggung jawab pemilik acara/EO selaku Pengendali Data atas daftar tamunya. Pengguna
+                wajib memastikan memiliki dasar yang sah untuk memasukkan data tamu (seperti nama dan
+                nomor WhatsApp) serta memastikan konten tidak melanggar hak cipta atau hukum yang
+                berlaku di Indonesia.
               </p>
             </section>
 
@@ -100,8 +110,8 @@ export default function TermsOfServicePage() {
             <section className="space-y-2">
               <h2 className="text-base font-extrabold text-stone-900">6. Kontak Resmi</h2>
               <p>
-                Pertanyaan mengenai ketentuan layanan, kerja sama komersial, atau dukungan teknis
-                dapat dikirim ke{' '}
+                Pertanyaan mengenai ketentuan layanan, hak data pribadi (UU PDP), kerja sama
+                komersial, atau dukungan teknis dapat dikirim ke{' '}
                 <a
                   href="mailto:support@meplan.biz.id"
                   className="font-bold text-[#8B6914] hover:underline"

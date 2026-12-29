@@ -20838,6 +20838,47 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         </button>
                       </div>
 
+                      {/* Hak Privasi & Penghapusan Data Mandiri (UU PDP & PP No. 33/2026) */}
+                      <div className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
+                            <ShieldCheck className="w-4 h-4" />
+                          </div>
+                          <div className="space-y-0.5">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <p className="font-bold text-stone-900">
+                                Hak Privasi &amp; Hapus Data (UU PDP)
+                              </p>
+                              <InfoTooltip text="Sesuai UU PDP No. 27/2022 & PP No. 33/2026, Anda dapat mengekspor salinan lengkap data (CSV/HTML/JSON) atau menutup & menghapus permanen ruang kerja acara kapan saja." />
+                            </div>
+                            <p className="text-[11px] text-stone-500">
+                              Ekspor 4 file arsip lengkap ke email/Drive atau hapus permanen data acara setelah selesai.
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 self-end sm:self-center shrink-0 flex-wrap justify-end">
+                          <a
+                            href="/privacy"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 font-bold text-xs"
+                          >
+                            <span>Kebijakan Privasi</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                          {!isPanitia && (
+                            <button
+                              type="button"
+                              onClick={() => setSettingsMenuTab('paket')}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Arsip &amp; Hapus Data</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
                       {/* Reset Seed Default */}
                       {isSuperadmin && (
                         <div className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -21309,9 +21350,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           <div className="flex items-center gap-1.5 min-w-0">
                             <Download className="w-4 h-4 text-[#8B6914] shrink-0" />
                             <span className="font-extrabold text-xs text-stone-900 truncate">
-                              Arsip Data
+                              Arsip &amp; Hapus Data (UU PDP)
                             </span>
-                            <InfoTooltip text="Kirim 4 file arsip lengkap (Tamu CSV, Buku Kas Kado CSV, Buku Ucapan HTML, Backup JSON) ke email / Google Drive Anda." />
+                            <InfoTooltip text="Hak subjek data UU PDP & PP 33/2026: kirim 4 file arsip lengkap (Tamu CSV, Buku Kas Kado CSV, Buku Ucapan HTML, Backup JSON) ke email / Google Drive Anda, atau tutup & hapus permanen data ruang kerja setelah arsip terkirim." />
                           </div>
                           <div className="flex items-center gap-1 shrink-0">
                             <button
@@ -21357,12 +21398,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                 <button
                                   type="button"
                                   disabled={isArchivingWorkspace}
-                                  title="Tutup acara, kirim arsip & kosongkan slot EO"
+                                  title="Tutup acara, kirim 4 file arsip & hapus permanen data ruang kerja (UU PDP)"
                                   onClick={() =>
                                     setConfirmDialog({
-                                      title: 'Tutup Acara & Kosongkan Slot?',
-                                      message: `Arsip akan dikirim ke ${archiveTargetEmail.trim() || 'tujuan arsip'}. Setelah terkirim, data & login klien dihapus untuk mengosongkan slot.`,
-                                      confirmLabel: 'Setujui & Tutup',
+                                      title: 'Tutup Acara & Hapus Permanen Data?',
+                                      message: `Sesuai hak penghapusan data (UU PDP), 4 file arsip lengkap akan dikirim dulu ke ${archiveTargetEmail.trim() || 'tujuan arsip'}. Setelah terkirim, seluruh data acara, daftar tamu, dan login ruang kerja ini akan dihapus permanen dari server MEPlan.`,
+                                      confirmLabel: 'Arsipkan & Hapus Permanen',
                                       variant: 'danger',
                                       onConfirm: () => handleWorkspaceArchiveRequest(true),
                                     })
@@ -21370,7 +21411,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                   className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] cursor-pointer"
                                 >
                                   <Trash2 className="w-3 h-3" />
-                                  <span className="hidden sm:inline">Tutup</span>
+                                  <span className="hidden sm:inline">Tutup &amp; Hapus</span>
                                 </button>
                               )}
                           </div>

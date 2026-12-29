@@ -44,6 +44,7 @@ export default function LoginPage() {
   const [regEmail, setRegEmail] = useState('');
   const [regName, setRegName] = useState('');
   const [regEventType, setRegEventType] = useState('WEDDING');
+  const [regConsentAccepted, setRegConsentAccepted] = useState(false);
 
   // Shared state
   const [turnstileToken, setTurnstileToken] = useState('');
@@ -124,6 +125,13 @@ export default function LoginPage() {
 
     if (!regEmail.trim() || !regName.trim()) {
       setErrorMsg('Nama acara/pasangan dan alamat email wajib diisi.');
+      return;
+    }
+
+    if (!regConsentAccepted) {
+      setErrorMsg(
+        'Mohon centang persetujuan Kebijakan Privasi & pemrosesan data (UU PDP) terlebih dahulu.'
+      );
       return;
     }
 
@@ -402,6 +410,37 @@ export default function LoginPage() {
                     />
                   </div>
                 )}
+
+                <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#FAF8F5] border border-stone-200/90 text-[11px] text-stone-600 leading-relaxed cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={regConsentAccepted}
+                    onChange={(e) => setRegConsentAccepted(e.target.checked)}
+                    required
+                    className="mt-0.5 w-4 h-4 accent-[#8B6914] rounded shrink-0 cursor-pointer"
+                  />
+                  <span>
+                    Saya menyetujui{' '}
+                    <Link
+                      href="/privacy"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold text-[#8B6914] underline hover:text-stone-900"
+                    >
+                      Kebijakan Privasi
+                    </Link>{' '}
+                    dan{' '}
+                    <Link
+                      href="/terms"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold text-[#8B6914] underline hover:text-stone-900"
+                    >
+                      Syarat &amp; Ketentuan
+                    </Link>{' '}
+                    MEPlan, termasuk pemrosesan data acara sesuai UU PDP &amp; PP No. 33/2026.
+                  </span>
+                </label>
 
                 <button
                   type="submit"

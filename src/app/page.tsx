@@ -578,6 +578,7 @@ function WeddingAppContent() {
   const [showCustomGoogleInput, setShowCustomGoogleInput] = useState(false);
   const [accessCodeInput, setAccessCodeInput] = useState('');
   const [registerPasswordInput, setRegisterPasswordInput] = useState('');
+  const [registerConsentAccepted, setRegisterConsentAccepted] = useState(false);
   const [isGmailExpanded, setIsGmailExpanded] = useState(false);
   const [gmailAddressInput, setGmailAddressInput] = useState('');
   const [gmailEventTitleInput, setGmailEventTitleInput] = useState('');
@@ -1554,6 +1555,7 @@ function WeddingAppContent() {
       setShowCustomGoogleInput(false);
       setLoginErrorMsg('');
       setGooglePostAuthSession(null);
+      setRegisterConsentAccepted(false);
     }
   }, [isLoginModalOpen]);
 
@@ -2269,6 +2271,14 @@ function WeddingAppContent() {
         loginLang === 'ID'
           ? 'Mohon isi alamat Email Anda.'
           : 'Please enter your Email address.'
+      );
+      return;
+    }
+    if (!registerConsentAccepted) {
+      setLoginErrorMsg(
+        loginLang === 'ID'
+          ? 'Mohon centang persetujuan Kebijakan Privasi & pemrosesan data (UU PDP) terlebih dahulu.'
+          : 'Please agree to the Privacy Policy and Terms of Service first.'
       );
       return;
     }
@@ -5366,6 +5376,65 @@ function WeddingAppContent() {
                         )}
                       </div>
                     )}
+
+                    <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-[#FAF8F5] border border-stone-200/90 text-[11px] text-stone-600 leading-relaxed cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={registerConsentAccepted}
+                        onChange={(e) =>
+                          setRegisterConsentAccepted(e.target.checked)
+                        }
+                        required
+                        className="mt-0.5 w-4 h-4 accent-[#8B6914] rounded shrink-0 cursor-pointer"
+                      />
+                      <span>
+                        {loginLang === 'EN' ? (
+                          <>
+                            I agree to the{' '}
+                            <a
+                              href="/privacy"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-bold text-[#8B6914] underline hover:text-stone-900"
+                            >
+                              Privacy Policy
+                            </a>{' '}
+                            and{' '}
+                            <a
+                              href="/terms"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-bold text-[#8B6914] underline hover:text-stone-900"
+                            >
+                              Terms of Service
+                            </a>{' '}
+                            for event data processing (Indonesia PDP Law).
+                          </>
+                        ) : (
+                          <>
+                            Saya menyetujui{' '}
+                            <a
+                              href="/privacy"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-bold text-[#8B6914] underline hover:text-stone-900"
+                            >
+                              Kebijakan Privasi
+                            </a>{' '}
+                            dan{' '}
+                            <a
+                              href="/terms"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-bold text-[#8B6914] underline hover:text-stone-900"
+                            >
+                              Syarat &amp; Ketentuan
+                            </a>{' '}
+                            MEPlan terkait pemrosesan data acara (UU PDP &amp; PP No. 33/2026).
+                          </>
+                        )}
+                      </span>
+                    </label>
 
                     <button
                       type="submit"

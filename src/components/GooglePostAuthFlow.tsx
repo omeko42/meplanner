@@ -76,6 +76,7 @@ export const GooglePostAuthFlow: React.FC<GooglePostAuthFlowProps> = ({
   const [accountMode, setAccountMode] = useState<'CLIENT' | 'PLANNER'>('CLIENT');
   const [newWorkspaceTitle, setNewWorkspaceTitle] = useState(session.name || '');
   const [newEventType, setNewEventType] = useState<EventCategoryType>('WEDDING');
+  const [createConsentAccepted, setCreateConsentAccepted] = useState(false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -235,6 +236,14 @@ export const GooglePostAuthFlow: React.FC<GooglePostAuthFlowProps> = ({
         isEn
           ? 'Please enter your couple, event, or studio name.'
           : 'Masukkan nama pasangan, acara, atau studio EO/WO Anda.'
+      );
+      return;
+    }
+    if (!createConsentAccepted) {
+      setErrorMsg(
+        isEn
+          ? 'Please agree to the Privacy Policy and Terms of Service first.'
+          : 'Mohon centang persetujuan Kebijakan Privasi & Syarat Ketentuan (UU PDP) terlebih dahulu.'
       );
       return;
     }
@@ -725,6 +734,63 @@ export const GooglePostAuthFlow: React.FC<GooglePostAuthFlowProps> = ({
               <option value="GALA_DINNER">Gala Dinner &amp; Penghargaan</option>
             </select>
           </div>
+
+          <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-[#FAF8F5] border border-stone-200/90 text-[11px] text-stone-600 leading-relaxed cursor-pointer">
+            <input
+              type="checkbox"
+              checked={createConsentAccepted}
+              onChange={(e) => setCreateConsentAccepted(e.target.checked)}
+              required
+              className="mt-0.5 w-4 h-4 accent-[#8B6914] rounded shrink-0 cursor-pointer"
+            />
+            <span>
+              {isEn ? (
+                <>
+                  I agree to the{' '}
+                  <a
+                    href="/privacy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold text-[#8B6914] underline hover:text-stone-900"
+                  >
+                    Privacy Policy
+                  </a>{' '}
+                  and{' '}
+                  <a
+                    href="/terms"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold text-[#8B6914] underline hover:text-stone-900"
+                  >
+                    Terms of Service
+                  </a>{' '}
+                  for event data processing (Indonesia PDP Law).
+                </>
+              ) : (
+                <>
+                  Saya menyetujui{' '}
+                  <a
+                    href="/privacy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold text-[#8B6914] underline hover:text-stone-900"
+                  >
+                    Kebijakan Privasi
+                  </a>{' '}
+                  dan{' '}
+                  <a
+                    href="/terms"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold text-[#8B6914] underline hover:text-stone-900"
+                  >
+                    Syarat &amp; Ketentuan
+                  </a>{' '}
+                  MEPlan terkait pemrosesan data acara (UU PDP &amp; PP No. 33/2026).
+                </>
+              )}
+            </span>
+          </label>
 
           <button
             type="submit"

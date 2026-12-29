@@ -4813,6 +4813,20 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
             >
               Affiliate
             </a>
+
+            <a
+              href="/privacy"
+              target="_blank"
+              rel="noopener noreferrer"
+              title={
+                lang === 'ID'
+                  ? 'Kebijakan Privasi & Perlindungan Data (UU PDP)'
+                  : 'Privacy Policy & Data Protection'
+              }
+              className="px-2.5 py-1 rounded-full bg-white hover:bg-[#FAF6EE] border border-stone-200/90 text-stone-500 hover:text-[#8B6914] text-[10px] sm:text-[11px] font-medium transition-colors"
+            >
+              {lang === 'ID' ? 'Privasi' : 'Privacy'}
+            </a>
           </div>
         </div>
       </div>
@@ -8997,6 +9011,35 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     )}
                   </div>
                 )}
+                <p className="text-[11px] text-stone-500 leading-relaxed text-center">
+                  {lang === 'ID' ? (
+                    <>
+                      Data nama, nomor WhatsApp, dan ucapan Anda hanya digunakan untuk keperluan acara ini sesuai{' '}
+                      <a
+                        href="/privacy"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-[#8B6914] underline hover:text-stone-900"
+                      >
+                        Kebijakan Privasi
+                      </a>
+                      .
+                    </>
+                  ) : (
+                    <>
+                      Your name, WhatsApp number, and wishes are used solely for this event under our{' '}
+                      <a
+                        href="/privacy"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-[#8B6914] underline hover:text-stone-900"
+                      >
+                        Privacy Policy
+                      </a>
+                      .
+                    </>
+                  )}
+                </p>
                 <button
                   type="submit"
                   disabled={
@@ -10944,6 +10987,36 @@ export const PublicInvitationView: React.FC<PublicInvitationViewProps> = ({
                     {giftFormError}
                   </p>
                 )}
+
+                <p className="text-[10.5px] text-stone-500 leading-relaxed text-center">
+                  {lang === 'ID' ? (
+                    <>
+                      Data pengirim &amp; kehadiran hanya dicatat untuk tuan rumah acara sesuai{' '}
+                      <a
+                        href="/privacy"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-[#8B6914] underline hover:text-stone-900"
+                      >
+                        Kebijakan Privasi
+                      </a>
+                      .
+                    </>
+                  ) : (
+                    <>
+                      Sender and attendance details are recorded solely for the event hosts under our{' '}
+                      <a
+                        href="/privacy"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-[#8B6914] underline hover:text-stone-900"
+                      >
+                        Privacy Policy
+                      </a>
+                      .
+                    </>
+                  )}
+                </p>
 
                 <button
                   type="submit"

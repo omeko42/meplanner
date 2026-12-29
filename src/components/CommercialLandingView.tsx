@@ -1726,6 +1726,7 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
     useState<ExtendedPaymentTransaction | null>(null);
   const [hasCompletedPayment, setHasCompletedPayment] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [checkoutConsentAccepted, setCheckoutConsentAccepted] = useState(false);
   const [checkoutTurnstileToken, setCheckoutTurnstileToken] = useState<string>('');
   const [isLaunchingMayar, setIsLaunchingMayar] = useState(false);
   const [mayarRedirectUrl, setMayarRedirectUrl] = useState<string | null>(null);
@@ -1771,6 +1772,8 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
     useState<EventCategoryType>('WEDDING');
   const [googleOnboardingThemeId, setGoogleOnboardingThemeId] =
     useState<string>('timeless-snapshot');
+  const [googleOnboardingConsent, setGoogleOnboardingConsent] =
+    useState<boolean>(false);
 
   // 24-hour price lock countdown timer during Step 2
   useEffect(() => {
@@ -2943,6 +2946,7 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
 
   const handleGoogleOnboardingSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!googleOnboardingConsent) return;
     const chosenTheme =
       MULTI_EVENT_THEME_CATALOG.find((t) => t.id === googleOnboardingThemeId) ||
       activeCatalogTheme ||
@@ -3085,6 +3089,14 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
         lang === 'ID'
           ? 'Pilih salah satu metode pembayaran di bawah.'
           : 'Please select a payment method below.'
+      );
+      return;
+    }
+    if (!checkoutConsentAccepted) {
+      setCheckoutError(
+        lang === 'ID'
+          ? 'Mohon centang persetujuan Kebijakan Privasi & pemrosesan data (UU PDP) sebelum melanjutkan.'
+          : 'Please agree to the Privacy Policy and Terms of Service before continuing.'
       );
       return;
     }
@@ -6658,6 +6670,68 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                       </div>
                     </div>
 
+                    <label className="flex items-start gap-2.5 p-3 rounded-2xl bg-[#FAF8F5] border border-stone-200/90 text-[11px] text-stone-600 leading-relaxed cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={checkoutConsentAccepted}
+                        onChange={(e) => {
+                          setCheckoutConsentAccepted(e.target.checked);
+                          if (e.target.checked && checkoutError) {
+                            setCheckoutError(null);
+                          }
+                        }}
+                        required
+                        className="mt-0.5 w-4 h-4 accent-[#8B6914] rounded shrink-0 cursor-pointer"
+                      />
+                      <span>
+                        {lang === 'ID' ? (
+                          <>
+                            Saya menyetujui{' '}
+                            <a
+                              href="/privacy"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-bold text-[#8B6914] underline hover:text-stone-900"
+                            >
+                              Kebijakan Privasi
+                            </a>{' '}
+                            &amp;{' '}
+                            <a
+                              href="/terms"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-bold text-[#8B6914] underline hover:text-stone-900"
+                            >
+                              Syarat Ketentuan
+                            </a>{' '}
+                            MEPlan, termasuk pemrosesan data transaksi &amp; acara sesuai UU PDP dan PP No. 33/2026.
+                          </>
+                        ) : (
+                          <>
+                            I agree to MEPlan&apos;s{' '}
+                            <a
+                              href="/privacy"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-bold text-[#8B6914] underline hover:text-stone-900"
+                            >
+                              Privacy Policy
+                            </a>{' '}
+                            &amp;{' '}
+                            <a
+                              href="/terms"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-bold text-[#8B6914] underline hover:text-stone-900"
+                            >
+                              Terms of Service
+                            </a>{' '}
+                            for order and event data processing under Indonesia&apos;s PDP Law.
+                          </>
+                        )}
+                      </span>
+                    </label>
+
                     {checkoutError && (
                       <p className="text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 px-3.5 py-2.5 rounded-xl">
                         {checkoutError}
@@ -8720,6 +8794,35 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                         {entError && (
                           <p className="text-xs font-semibold text-rose-600">{entError}</p>
                         )}
+                        <p className="text-[11px] text-stone-500 leading-relaxed">
+                          {lang === 'ID' ? (
+                            <>
+                              Dengan mengirim permintaan ini, Anda menyetujui pemrosesan data kontak sesuai{' '}
+                              <a
+                                href="/privacy"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-bold text-[#8B6914] underline hover:text-stone-900"
+                              >
+                                Kebijakan Privasi
+                              </a>{' '}
+                              MEPlan (UU PDP).
+                            </>
+                          ) : (
+                            <>
+                              By submitting, you agree to contact data processing under MEPlan&apos;s{' '}
+                              <a
+                                href="/privacy"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-bold text-[#8B6914] underline hover:text-stone-900"
+                              >
+                                Privacy Policy
+                              </a>
+                              .
+                            </>
+                          )}
+                        </p>
                         <button
                           type="submit"
                           disabled={entSubmitting}
@@ -9753,6 +9856,63 @@ export const CommercialLandingView: React.FC<CommercialLandingViewProps> = ({
                   ))}
                 </select>
               </div>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#FAF8F5] border border-stone-200/90 text-[11px] text-stone-600 leading-relaxed cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={googleOnboardingConsent}
+                  onChange={(e) => setGoogleOnboardingConsent(e.target.checked)}
+                  required
+                  className="mt-0.5 w-4 h-4 accent-[#8B6914] rounded shrink-0 cursor-pointer"
+                />
+                <span>
+                  {lang === 'ID' ? (
+                    <>
+                      Saya menyetujui{' '}
+                      <a
+                        href="/privacy"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-bold text-[#8B6914] underline hover:text-stone-900"
+                      >
+                        Kebijakan Privasi
+                      </a>{' '}
+                      dan{' '}
+                      <a
+                        href="/terms"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-bold text-[#8B6914] underline hover:text-stone-900"
+                      >
+                        Syarat &amp; Ketentuan
+                      </a>{' '}
+                      MEPlan (UU PDP &amp; PP No. 33/2026).
+                    </>
+                  ) : (
+                    <>
+                      I agree to MEPlan&apos;s{' '}
+                      <a
+                        href="/privacy"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-bold text-[#8B6914] underline hover:text-stone-900"
+                      >
+                        Privacy Policy
+                      </a>{' '}
+                      and{' '}
+                      <a
+                        href="/terms"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-bold text-[#8B6914] underline hover:text-stone-900"
+                      >
+                        Terms of Service
+                      </a>{' '}
+                      (Indonesia PDP Law).
+                    </>
+                  )}
+                </span>
+              </label>
 
               {/* Primary CTA Button */}
               <div className="pt-2">
